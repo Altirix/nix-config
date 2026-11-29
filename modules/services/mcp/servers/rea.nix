@@ -99,7 +99,7 @@ in
 
   # Only show agents the tools in config/rea-tools-<toolset>.txt, for clients that load every schema up front.
   # Claude Code only loads a tool's schema when it's searched for, and with the compact schemas all 207 names
-  # cost ~1.6k tokens, so null (all of them) is the better default: agents can reach any category they need.
+  # cost ~1.6k tokens (6.5.0, 263 in 6.10.1), so null (all of them) is the better default: agents can reach any category they need.
   options.homelab.mcp.rea.toolset = lib.mkOption {
     type = lib.types.nullOr (lib.types.enum [ "firmware" ]);
     default = null;
@@ -182,7 +182,7 @@ in
           GHIDRA_INSTALL_DIR = "${rea.ghidra}/lib/ghidra";
           GHIDRA_HEADLESS_MAXMEM = cfg.ghidraHeap;
           # Schemas without nested prose and no output schemas: tools/list is 15x smaller (3.3MB to 224KB for
-          # all 207), and REA still validates every result against the full contract.
+          # 207 tools in 6.5.0), and REA still validates every result against the full contract.
           REA_MCP_INPUT_SCHEMA_PROFILE = "compact";
           REA_MCP_OUTPUT_SCHEMA_PROFILE = "off";
           JAVA_HOME = rea.jdk.home;
