@@ -1,4 +1,4 @@
-{ lib, stdenv, fetchurl, fetchzip, makeWrapper, autoPatchelfHook, nodejs, ghidra-bin, openjdk21, staticOnly ? false }:
+{ lib, stdenv, callPackage, fetchurl, makeWrapper, autoPatchelfHook, nodejs, openjdk21, staticOnly ? false }:
 
 # REA (rea-agents) from the npm tarball: it ships the compiled dist/ and bundles every dependency
 # (bundleDependencies), so it's unpacked as is, no npm install. Frida, the one optional dependency, isn't in it
@@ -69,14 +69,8 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   passthru = {
-    # REA only takes Ghidra 12.1, nixpkgs has 12.0.
-    ghidra = ghidra-bin.overrideAttrs {
-      version = "12.1.4";
-      src = fetchzip {
-        url = "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip";
-        hash = "sha256-ZD4Vs1i7BMvrneAbAiOc7F9iBj64Rbom+PaVO//TzK8=";
-      };
-    };
+    # The Ghidra this release takes, with ARCompact (packages/ghidra.nix).
+    ghidra = callPackage ./ghidra.nix { };
 
     # The jadx-headless-mcp release REA pins, by its sha256.
     jadxMcp = fetchurl {
