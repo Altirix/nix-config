@@ -1,4 +1,4 @@
-{ lib, stdenv, callPackage, fetchurl, makeWrapper, autoPatchelfHook, nodejs, openjdk21, staticOnly ? false }:
+{ lib, stdenv, callPackage, fetchurl, makeWrapper, autoPatchelfHook, python3, nodejs, openjdk25, staticOnly ? false }:
 
 # REA (rea-agents) from the npm tarball: it ships the compiled dist/ and bundles every dependency
 # (bundleDependencies), so it's unpacked as is, no npm install. Frida, the one optional dependency, isn't in it
@@ -12,7 +12,7 @@ stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-6M8IyfqVTpmPyIaMI/qOX1GM25VTSI7CJ7MaO7aQMVA=";
   };
 
-  nativeBuildInputs = [ makeWrapper ] ++ lib.optionals (!staticOnly) [ autoPatchelfHook ];
+  nativeBuildInputs = [ makeWrapper python3 ] ++ lib.optionals (!staticOnly) [ autoPatchelfHook ];
   # node-pty's prebuilt pty.node.
   buildInputs = lib.optionals (!staticOnly) [ stdenv.cc.cc.lib ];
 
@@ -64,6 +64,9 @@ stdenv.mkDerivation (finalAttrs: {
       substituteInPlace $f --replace-fail "$call" \
         'encodeToolResult(((trim) => trim(trim, value))((trim, v) => Array.isArray(v) ? v.map((x) => trim(trim, x)) : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k, x]) => k !== "analysis_profile" && k !== "limitations" && !(k === "normalized_result" && JSON.stringify(x) === JSON.stringify(v.raw_result))).map(([k, x]) => [k, trim(trim, x)])) : v), this.resultBudgetBytes, "structured-and-text", contract.returnsTargetContent)'
     done
+
+    # ARCompact as a family of its own, which only Ghidra takes (rea-arc.py, packages/ghidra.nix).
+    python3 ${./rea-arc.py} $pkg/dist
   '' + lib.optionalString staticOnly ''
     rm -r $pkg/node_modules/{@lydell,playwright-core}
   '';
@@ -78,8 +81,8 @@ stdenv.mkDerivation (finalAttrs: {
       hash = "sha256-bl6s9QC2QpK/tzxJeXwZWPbuRGRuQ+hoA5rn/rVz/3U=";
     };
 
-    # Both need a full JDK (javac), Ghidra 12.1 wants 21+.
-    jdk = openjdk21;
+    # Both need a full JDK (javac), Ghidra 12.2 wants 25.
+    jdk = openjdk25;
   };
 
   meta = {
