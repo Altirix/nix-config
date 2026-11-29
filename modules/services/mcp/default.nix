@@ -52,11 +52,29 @@ let
         type = types.listOf types.package;
         default = [ ];
       };
-      # Published at /<name>/mcp (homelab.publish) for a front door to serve (mcp.peacocks.me), low-risk servers only:
-      # never playwright (runs code). The router also has to let the edge in on its port.
+      # Ports on this VM the server may connect to, a backend of its own (searxng's SearXNG). Otherwise a server only
+      # reaches other hosts (config/egress.nft): never another server, a browser's display or anything else here.
+      localPorts = mkOption {
+        type = types.listOf types.port;
+        default = [ ];
+      };
+      # Published at /<name>/mcp (homelab.publish) for a front door to serve (mcp.peacocks.me), low-risk servers or
+      # ones whose risky tools `edgeDeny` takes away. The router also has to let the edge in on its port.
       public = mkOption {
         type = types.bool;
         default = false;
+      };
+      # The path the server itself answers MCP on, which the front door connects to. /mcp/ for a server that
+      # redirects /mcp there (Starlette's mounts do), whose redirect would drop the front door's prefix.
+      endpoint = mkOption {
+        type = types.str;
+        default = "/mcp";
+      };
+      # Tools the front door refuses, and leaves out of the tool list, when it's published (agentgateway). Clients
+      # reaching the server directly (the LAN) still have them.
+      edgeDeny = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
       };
       # Where it's published, /<name>/mcp unless set (e.g. /kicad/<project>/mcp for a server per project).
       publishAt = mkOption {
@@ -73,6 +91,10 @@ let
     (builtins.readDir ./servers));
 
   proxy = [ (lib.getExe pkgs.mcp-proxy) "--host" "0.0.0.0" "--port" ];
+
+  # The ports the kernel hands out, pinned (net.ipv4.ip_local_port_range): servers may reach their own processes on
+  # these over loopback (config/egress.nft), so nothing listening here for good may be among them.
+  ephemeral = { from = 32768; to = 60999; };
 in
 {
   imports = [ ../web/publish.nix ] ++ map (name: ./servers/${name}) presets;
@@ -89,6 +111,11 @@ in
       {
         assertion = lib.allUnique (ports (lib.attrValues enabled));
         message = "mcp: every enabled server needs its own port";
+      }
+      {
+        assertion = lib.all (p: p < ephemeral.from || p > ephemeral.to)
+          (ports (lib.attrValues enabled) ++ lib.concatMap (s: s.localPorts) (lib.attrValues enabled));
+        message = "mcp: servers' ports and localPorts stay out of ${toString ephemeral.from}-${toString ephemeral.to}, the ones the kernel hands out";
       }
     ];
 
@@ -127,15 +154,19 @@ in
     # Where each server connects to (config/egress.nft).
     networking.nftables.tables.mcp-egress = {
       family = "inet";
-      content = builtins.replaceStrings [ "@servers@" "@users@" "@ports@" ]
+      content = builtins.replaceStrings [ "@servers@" "@users@" "@backends@" "@ephemeral@" ]
         [
           (lib.concatMapStrings (name: builtins.replaceStrings [ "@name@" ] [ name ] (builtins.readFile ./config/egress-server.nft))
             (lib.attrNames enabled))
           (lib.concatMapStringsSep ", " (name: ''"mcp-${name}"'') (lib.attrNames enabled))
-          (lib.concatMapStringsSep ", " toString (lib.unique (ports (lib.attrValues enabled))))
+          (let local = lib.concatLists (lib.mapAttrsToList (name: s: map (port: ''"mcp-${name}" . ${toString port}'') s.localPorts) enabled);
+          in lib.optionalString (local != [ ]) "elements = { ${lib.concatStringsSep ", " local} }")
+          "${toString ephemeral.from}-${toString ephemeral.to}"
         ]
         (builtins.readFile ./config/egress.nft);
     };
+    boot.kernel.sysctl."net.ipv4.ip_local_port_range" = "${toString ephemeral.from} ${toString ephemeral.to}";
+
     # The build's ruleset check has none of these users.
     networking.nftables.preCheckRuleset = ''
       sed 's/"mcp-[a-z0-9-]*"/root/g' -i ruleset.conf
@@ -143,8 +174,9 @@ in
 
     homelab.publish.locations = lib.mapAttrs' (name: s: lib.nameValuePair (if s.publishAt != null then s.publishAt else "/${name}/mcp") {
       inherit (s) port;
-      path = "/mcp";
+      path = s.endpoint;
       mcp = true;
+      deny = s.edgeDeny;
     }) (lib.filterAttrs (_: s: s.public) enabled);
   };
 }

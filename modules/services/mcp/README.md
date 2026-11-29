@@ -13,13 +13,17 @@ A VM is the boundary: servers on one share its egress, its root and whatever its
 
 | VM | Address | Servers | Why there |
 |----|---------|---------|-----------|
-| `hosts/virtual/mcp` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, KiCad projects | hold tokens or data (paperless' token, memory's graph, the projects), only talk to known APIs |
-| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, markitdown, playwright | read any page an agent names, playwright runs its code: nothing there to steal |
+| `hosts/virtual/mcp` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, KiCad projects | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the projects), only talk to known APIs |
+| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng, playwright-chromium, playwright-firefox | read any page an agent names, the playwrights run its code: nothing there to steal |
 | `hosts/virtual/rea` | `10.100.1.12` | rea | runs the binaries it analyses, no egress, reset from a snapshot (rea) |
 
 A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp` otherwise, on a VM of
-its own if it runs what it's given. Both pass through the router's `labs: nothing private`. No server opens another on its own VM either
-(`config/egress.nft`): past the edge's token check, a KiCad project's server would get another's.
+its own if it runs what it's given. Both pass through the router's `labs: nothing private`. On its own VM a server
+reaches nothing either (`config/egress.nft`): not another server (past the edge's token check, a KiCad project's
+server would get another's), a browser's display or view, or anything else listening there, bar a backend of its own
+it names in `localPorts` (searxng's SearXNG). Servers only connect to other hosts, and to their own processes over
+loopback on the ports the kernel hands out (32768-60999, pinned; Playwright reaches the browser it launched that way),
+where nothing listens for good.
 
 Presets in `servers/` only need enabling in the host, anything else is added directly:
 
@@ -50,10 +54,10 @@ VXLAN goes VM to VM past the router.
 Who gets in, and what they open, is on the router (Altirix/Mikrotik): `labs: edge to mcp` (the public
 servers' ports, `public = true`, From outside), `labs: edge to mcp-web`, `labs: edge to rea`, `labs: tunnel to agents, nothing else`
 (no other tunnel peer reaches either VM), `labs: rea opens nothing` (not the router, labs, home or out the
-tunnel) and `labs: nothing private` (mcp and mcp-web reach the internet, for context7, nixos, fetch and playwright,
+tunnel) and `labs: nothing private` (mcp and mcp-web reach the internet, for context7, nixos, fetch, searxng and the playwrights,
 but never home, mgmt, labs or the edge's tunnel address). ssh from home still reaches them for deploys (`labs: home ssh, rdp`).
 
-Agents on the LAN that should reach the servers directly (every port, playwright included),
+Agents on the LAN that should reach the servers directly (every port, the playwrights and their views included),
 one per machine, just above `labs: only home and tunnel in`:
 
 ```routeros
@@ -79,11 +83,14 @@ ever masquerades into labs, the edge arrives as `10.100.0.1` instead of `10.0.0.
 
 ## From outside
 
-The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, the KiCad projects on `mcp`; fetch and
-markitdown on `mcp-web`) are published (`homelab.publish`), and the edge's `mcp` site
+The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, the KiCad projects on `mcp`; fetch,
+searxng and the playwrights on `mcp-web`) are published (`homelab.publish`), and the edge's `mcp` site
 (`hosts/edge/ionos-de/services.nix`, `from = [ "mcp" "mcp-web" "rea" ]`)
 serves them at `https://mcp.peacocks.me/<server>/mcp`, proxied over the tunnel (streamable
-HTTP only, SSE is deprecated). playwright runs code, it gets no route. Every
+HTTP only, SSE is deprecated). A server's `edgeDeny` tools are refused there and left out of its tool list
+(agentgateway): the playwrights' reach past the browser, Node in the server (`browser_run_code`), files off the VM
+(`browser_file_upload`) and downloads into it (`browser_install`). Their views are a site of their own behind
+Kanidm (Solving a challenge). Every
 request needs `Authorization: Bearer <token>`, one token per client in `hosts/edge/ionos-de/secrets.yaml` so each
 can be revoked, and the access log (the journal's `nginx_access`, on to the logs VM) names the client. OAuth
 sign-in through Kanidm (`modules/services/sso`) is ready to replace the tokens later (`oauth` in place of `tokens` on
@@ -202,6 +209,112 @@ Four views, all in VictoriaLogs (`modules/services/logs`):
 
 Claude's connectors (claude.ai, the apps) only show up in the access log and agentgateway's, they export nothing.
 
+## Parts: jlcpcb (8116), digikey (8117)
+
+Distributors' sites are the hardest to browse (Akamai, Cloudflare), their data isn't: parts come from catalogs and
+APIs, never pages. Both are on `mcp` and public, cloud sessions included.
+
+**jlcpcb** (`servers/jlcpcb.nix`, [jlcpcb-mcp](https://github.com/Eyalm321/jlcpcb-mcp)): parametric search
+(resistance, capacitance, voltage, package, Basic only, minimum stock) over a local SQLite catalog of every JLC part,
+built from [yaqwsx/jlcparts](https://github.com/yaqwsx/jlcparts), with live LCSC retail stock, price breaks and
+datasheet per query from LCSC's API. No account. JLC assembly stock (what counts for PCBA) is the catalog's, rebuilt
+daily around 04:20 by `mcp-jlcpcb-catalog` in `/var/lib/mcp-jlcpcb/build`, then renamed over
+`/var/lib/mcp-jlcpcb/catalog` and the server restarted; until the first build finishes (a few minutes after the first
+boot) the server has no catalog. Its JLCPCB Open API, PCB and 3D-printing tools, order placing among them, are only
+listed with API credentials, which it isn't given, and its `jlcpcb_refresh_database` never: it deletes the catalog in
+use to rebuild it, for minutes (`packages/jlcpcb-mcp-tools.patch`).
+
+```sh
+systemctl start mcp-jlcpcb-catalog   # rebuild now
+cat /var/lib/mcp-jlcpcb/catalog/version.txt
+```
+
+**digikey** (`servers/digikey.nix`, [digikey-mcp](https://github.com/darkdragonsastro/digikey-mcp)): DigiKey's
+Product Information v4 API, search, details, quantity pricing, substitutes and media, priced on the UK site in GBP
+(`homelab.mcp.digikey.site`, `currency`). Its client credentials (2-legged) reach no orders or account. Make an app on
+[developer.digikey.com](https://developer.digikey.com) (Production, Product Information v4) and put its Client ID and
+Secret in the host's secrets, then turn it on in `hosts/virtual/mcp/default.nix` (`digikey.enable = true`). The host
+doesn't build with it on and them missing.
+
+```sh
+sops hosts/virtual/mcp/secrets.yaml   # digikey-client-id: <id>, digikey-client-secret: <secret>
+```
+
+## Web: searxng (8113), playwright-chromium (8108), playwright-firefox (8112)
+
+On `mcp-web`, an agent goes from cheapest to heaviest:
+
+1. **searxng** searches. Its own SearXNG on loopback (`homelab.mcp.searxng.port`, 8888) asks Google, Bing, Brave, Qwant, Mojeek
+   and the rest from this VM and merges them, so an engine that rate-limits doesn't fail the search. Pick engines
+   with `engines` or a bang in the query (`!go`, `!bi`, `!br`, `!qw`): Bing, Mojeek, Qwant, Google and Brave are on,
+   DuckDuckGo and Startpage off, they answer it with CAPTCHAs (`servers/searxng.nix`). Its `web_url_read` reads a page, private
+   addresses refused. Public, so cloud sessions search through it too.
+2. **fetch** reads plain pages.
+3. **playwright-chromium**, then **playwright-firefox**, for pages that need JavaScript or turn fetch away. A site that
+   challenges one browser often lets the other through.
+4. A challenge neither passes (a captcha, Turnstile) is for a person, below.
+
+Datasheets: Chromium shows a PDF in its viewer, text and drawings alike, and gets past sites that refuse plain fetches
+(LCSC answers fetch 403). `browser_take_screenshot` returns the screen to the agent as an image, so pinouts, package
+dimensions and land patterns are read off a screenshot. The viewer takes `#page=N&zoom=200` on the URL, page N at
+200%, rather than scrolling to it. Firefox downloads a PDF instead of showing it. What a browser downloads or saves
+lands in `/var/lib/mcp-playwright-<browser>/output/`, its own (0750), kept 7 days.
+
+Each browser server runs one headed browser (`servers/playwright.nix`), `--isolated`: every agent connected gets a
+context of its own, so many share it without seeing each other's tabs or cookies. Headed on a display of its own
+(Xvnc, `mcp-playwright-<browser>-display`, `homelab.mcp.playwright.<browser>.display`), with real fonts and
+`config/playwright-<browser>.json` taking off what marks a driven browser (Chromium's automation switches), and
+`config/playwright-firefox-init.js` Firefox's `navigator.webdriver`, which no pref turns off under Playwright. That makes them harder to tell from a person, not
+impossible: vendors that look for the driver's protocol still can.
+
+### Solving a challenge
+
+Each display is a web page, noVNC (`mcp-playwright-<browser>-view`, `homelab.mcp.playwright.<browser>.viewPort`):
+
+| Browser | Server | View |
+|---------|--------|------|
+| Chromium | `http://10.100.1.13:8108/mcp` | `http://10.100.1.13:8114/` |
+| Firefox | `http://10.100.1.13:8112/mcp` | `http://10.100.1.13:8115/` |
+
+From outside, they're `https://browser.peacocks.me/chromium/` and `/firefox/`, signed in through Kanidm (the edge's
+`browser` site, `sso`), since the view drives the browser with no password of its own; `https://browser.peacocks.me/`
+links to both. A view's index opens noVNC connected (`config/novnc-index.html`), its WebSocket beside it.
+
+The agent stops at the challenge and hands over the view's link and its page's title. Every agent's window is on the
+same display: IceWM (`mcp-playwright-<browser>-wm`, `config/icewm`) gives each a title bar and a taskbar button with
+its page title, click the agent's to bring it to the front. Solve it there and tell the agent to carry on, the
+clearance stays in its context. IceWM has nothing to start (no menus, programs or keys) and runs as the display's
+user, out of the browser's reach. The router
+lets agents on the LAN (`labs: agents to mcp-web`) and the edge (`labs: edge to mcp-web`) at the servers and views,
+nothing else. The display and view run as their own user, not the browser's: code an agent runs in a browser reaches
+neither its view, VNC or X's abstract socket, nor the other browser's (`config/egress.nft`, Xvnc's `-nolisten local`).
+
+Cloud sessions and claude.ai get them through `mcp.peacocks.me` (this repo's `.mcp.json`), without the `edgeDeny`
+tools. Claude Code on a LAN machine can reach them directly, with every tool, at the user scope:
+
+```sh
+claude mcp add --scope user --transport http playwright-chromium http://10.100.1.13:8108/mcp
+claude mcp add --scope user --transport http playwright-firefox http://10.100.1.13:8112/mcp
+```
+
+The views site needs its Kanidm client's secret (`ionos-de-browser` in `secrets/sso.yaml`, modules/services/sso/README.md)
+and an A record for `browser.peacocks.me` before the edge's first deploy with it; deploy `auth`, then `ionos-de`.
+
+And the order above for the agent, in `~/.claude/CLAUDE.md`:
+
+```md
+## Web access
+1. For parts, use jlcpcb (JLC/LCSC) and digikey before any website.
+2. Search with searxng; add a bang (!go, !bi, !br, !qw) to target one engine.
+3. Open results with fetch. Read a datasheet in playwright-chromium's PDF viewer, which also gets past sites that
+   refuse fetch (LCSC answers 403): go to <pdf url>#page=N&zoom=200 for page N at 200%, and take a screenshot to
+   see a pinout, package drawing or land pattern.
+4. If the page is empty, needs JavaScript or is blocked, use playwright-chromium.
+5. If it's challenged, try playwright-firefox.
+6. If both are challenged, stop, give me the view link for that browser (https://browser.peacocks.me/chromium/ or
+   /firefox/) and the page's title, and wait.
+```
+
 ## rea (8101)
 
 Decompiles with Ghidra, reads APKs with JADX, runs samples and unpacks firmware. It only runs on
@@ -222,6 +335,9 @@ A repo's `.mcp.json` points at its project:
 ```json
 { "mcpServers": { "rea": { "type": "http", "url": "https://mcp.peacocks.me/rea/<project>/mcp" } } }
 ```
+
+`sm2262` (9103) is the SM2262 controller's. `scratch` (9102) is any agent's, for a one-off sample that needs no project of its own: everything in it is shared
+with every agent using it, so nothing there should be private. This repo's `.mcp.json` has it as `rea-scratch`.
 
 Adding a project is a line in `hosts/virtual/rea` and a deploy, the edge needs nothing. Each session takes
 about 1.5 times Ghidra's heap (`homelab.mcp.rea.ghidraHeap`, 1G here) once it has a target open, and all of them
@@ -272,6 +388,42 @@ curl -fsS https://mcp.peacocks.me/rea/<project>/shared/evidence/                
 curl -fsSO https://mcp.peacocks.me/rea/<project>/shared/evidence/main__agent-1.json
 curl -fsS -T main__agent-1.json https://mcp.peacocks.me/rea/<project>/samples/main__agent-1.json
 ```
+
+### Thumb firmware: Ghidra headless
+
+REA's raw loader and its seeds (`REA_GHIDRA_SEED_FILE`) decode everything as ARM: its own notes list Thumb-only and
+Cortex-M as unsupported, so Thumb code (most ARM firmware since Cortex-M and -R) comes out as bad instructions. With
+`dynamic`, an agent runs Ghidra itself through `capture_process_scenario`, the rea VM's copy at fixed paths:
+
+| Path | What |
+|---|---|
+| `/etc/rea/ghidra/support/analyzeHeadless` | Ghidra (REA's own, 12.x) |
+| `/etc/rea/jdk` | its `JAVA_HOME` |
+| `/etc/rea/ghidra-scripts/ReaThumbSeeds.java` | before analysis: `address [name]` lines (low bit set or not) become Thumb functions (`TMode=1`, disassembled, created); `--all` makes the whole image Thumb |
+| `/etc/rea/ghidra-scripts/ReaExportDecompiled.java` | after analysis: every function's C into one file |
+
+Upload the image and a seeds file, then, with `capture_process_scenario`:
+
+```json
+{
+  "executable": "/etc/rea/ghidra/support/analyzeHeadless",
+  "arguments": [
+    "/var/lib/rea/sm2262/scratch/<agent>", "isp", "-import", "/var/lib/rea/sm2262/samples/isp.bin",
+    "-loader", "BinaryLoader", "-loader-baseAddr", "0x0", "-processor", "ARM:LE:32:v7",
+    "-scriptPath", "/etc/rea/ghidra-scripts",
+    "-preScript", "ReaThumbSeeds.java", "/var/lib/rea/sm2262/samples/isp-seeds.txt",
+    "-postScript", "ReaExportDecompiled.java", "/var/lib/rea/sm2262/shared/ghidra/isp.c",
+    "-deleteProject"
+  ],
+  "environment": { "JAVA_HOME": "/etc/rea/jdk" },
+  "timeout_ms": 1800000,
+  "idle_timeout_ms": 600000
+}
+```
+
+The C is then `https://mcp.peacocks.me/rea/<project>/shared/ghidra/isp.c`. `ARM:LE:32:v7` takes both ARM and
+Thumb (Cortex-R, A); `ARM:LE:32:Cortex` is Thumb-only (Cortex-M). The run shares the session's memory cap
+(`memoryMax`) with REA's own Ghidra, and nothing from it reaches REA's session: it's a separate import.
 
 ### Dynamic analysis
 
@@ -430,6 +582,15 @@ sops hosts/virtual/mcp/secrets.yaml   # kicad-deploy-key-palmremote: | <the priv
 
 The clone is made once. To point a project at another source, change its url and move its repo aside (it clones
 again on the next start).
+
+A project with no `url` has a source of its own on the VM, `/var/lib/kicad-sync-<project>/source.git`, started with
+one empty commit and pushed nowhere. `scratch` (9203) is one, any agent's for trying things without a repo of their
+own (`protect = [ ]`, so main takes pushes too). Everything in it is shared with every agent, and only on the VM:
+move what's worth keeping into a project of its own.
+
+```nix
+homelab.mcp.kicad.projects.scratch = { port = 9203; protect = [ ]; };
+```
 
 ## fdfdb (8110)
 

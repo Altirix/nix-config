@@ -5,11 +5,17 @@
     "fetch": { "type": "http", "url": "https://mcp.peacocks.me/fetch/mcp" },
     "time": { "type": "http", "url": "https://mcp.peacocks.me/time/mcp" },
     "memory": { "type": "http", "url": "https://mcp.peacocks.me/memory/mcp" },
-    "markitdown": { "type": "http", "url": "https://mcp.peacocks.me/markitdown/mcp/" },
+    "searxng": { "type": "http", "url": "https://mcp.peacocks.me/searxng/mcp" },
+    "playwright-chromium": { "type": "http", "url": "https://mcp.peacocks.me/playwright-chromium/mcp" },
+    "playwright-firefox": { "type": "http", "url": "https://mcp.peacocks.me/playwright-firefox/mcp" },
     "fdfdb": { "type": "http", "url": "https://mcp.peacocks.me/fdfdb/mcp" },
     "paperless": { "type": "http", "url": "https://mcp.peacocks.me/paperless/mcp" },
+    "jlcpcb": { "type": "http", "url": "https://mcp.peacocks.me/jlcpcb/mcp" },
+    "digikey": { "type": "http", "url": "https://mcp.peacocks.me/digikey/mcp" },
     "kicad-palmremote": { "type": "http", "url": "https://mcp.peacocks.me/kicad/palmremote/mcp" },
     "kicad-polaris11": { "type": "http", "url": "https://mcp.peacocks.me/kicad/polaris11/mcp" },
-    "kicad-navi14": { "type": "http", "url": "https://mcp.peacocks.me/kicad/navi14/mcp" }
+    "kicad-navi14": { "type": "http", "url": "https://mcp.peacocks.me/kicad/navi14/mcp" },
+    "kicad-scratch": { "type": "http", "url": "https://mcp.peacocks.me/kicad/scratch/mcp" },
+    "rea-scratch": { "type": "http", "url": "https://mcp.peacocks.me/rea/scratch/mcp" }
   }
 }

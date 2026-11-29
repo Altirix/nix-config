@@ -1,0 +1,18 @@
+{
+  "browser": {
+    "launchOptions": {
+      "headless": false
+    },
+    "contextOptions": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screen": {
+        "width": 1920,
+        "height": 1080
+      },
+      "locale": "en-GB"
+    }
+  }
+}

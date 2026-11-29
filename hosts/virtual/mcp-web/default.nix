@@ -13,16 +13,20 @@
 
   system.stateVersion = "26.05";
 
-  # Browsers.
+  # Two headed browsers, each on its own display, and SearXNG.
+  # Chromium, Firefox and their fonts are a few GB a generation, the pool's default disk filled up.
   homelab.vm = {
     cpus = 4;
-    memory = "4GiB";
+    memory = "6GiB";
+    disk = "32GiB";
   };
 
-  # Never make playwright public: it runs code.
+  # The playwrights are public with the tools reaching past the browser refused at the edge (their edgeDeny): Node in
+  # the server, files off the VM. Agents on the LAN (labs: agents to mcp-web) still have them.
   homelab.mcp.servers = {
     fetch = { enable = true; public = true; };
-    markitdown = { enable = true; public = true; };
-    playwright.enable = true;
+    searxng = { enable = true; public = true; };
+    playwright-chromium = { enable = true; public = true; };
+    playwright-firefox = { enable = true; public = true; };
   };
 }
