@@ -15,6 +15,12 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
+# The lab's attic cache (modules/services/cache). Builds pull from it once the ATTIC_PUBLIC_KEY variable is set
+# (`attic cache info lab:ci`), and push to it with the ATTIC_TOKEN secret.
+env:
+  ATTIC_SERVER: https://cache.peacocks.me/
+  ATTIC_CACHE: ci
+
 jobs:
   # Every nixosConfiguration's toplevel and every check, evaluated without building: a host that no longer
   # evaluates fails here even though no check covers it.
@@ -67,7 +73,16 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
           extra_nix_config: |
             system-features = nixos-test benchmark big-parallel kvm
+            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-substituters = {0}{1}', env.ATTIC_SERVER, env.ATTIC_CACHE) || '' }}
+            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-trusted-public-keys = {0}', vars.ATTIC_PUBLIC_KEY) || '' }}
       - name: Build
         env:
           CHECK: ${{ matrix.check }}
         run: nix build -L --no-link ".#checks.x86_64-linux.$CHECK"
+      # Also after a failed build, what did build is kept.
+      - name: Push to the cache
+        if: ${{ !cancelled() }}
+        env:
+          CHECK: ${{ matrix.check }}
+          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+        run: .github/scripts/cache-push.sh

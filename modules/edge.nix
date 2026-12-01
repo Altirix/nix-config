@@ -6,6 +6,7 @@
     ./services/wireguard
     ./services/web
     ./services/sso/gateway.nix
+    ./services/cache
   ];
 
   homelab = {

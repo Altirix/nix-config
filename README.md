@@ -32,6 +32,7 @@ tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 | [modules/networking/README.md](modules/networking/README.md) | labs (VLAN 100), address pinning, labs-mesh, where the router's config lives |
 | [modules/services/incus/README.md](modules/services/incus/README.md) | ssh into VMs, Windows VMs, vGPU |
 | [modules/services/mcp/README.md](modules/services/mcp/README.md) | MCP servers for agents, presets, who can reach them |
+| [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
 | [docs/scope-usability.md](docs/scope-usability.md) | what host-driven config covers |
@@ -46,6 +47,7 @@ CI (`.github/workflows/checks.yml`) evaluates every host and builds every check 
 | `lint` | deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), actionlint, every sops file covered by `.sops.yaml` and encrypted, no private keys |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
 | `mcp`, `rea` | the MCP servers and REA in VMs |
+| `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 
 Every Monday Dependabot bumps the pinned actions and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.

@@ -6,7 +6,7 @@ compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, in
 compute/                 incus certificates
 storage.nix              HDD storage nodes
 virtual.nix              incus VMs
-edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh
+edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache module
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
@@ -25,11 +25,13 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, packages/: what nixpkgs lacks,
                          config/: REA's supergateway and nginx), sso/ (Kanidm server + the gateway in front of it),
-                         logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB)
+                         logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
+                         cache/ (attic binary cache, CI's, on the edge)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the
                          PowerShell that runs inside Windows VMs
 ```
 
 Details: [networking/README.md](networking/README.md), [services/incus/README.md](services/incus/README.md),
-[services/mcp/README.md](services/mcp/README.md), [disks/README.md](disks/README.md).
+[services/mcp/README.md](services/mcp/README.md), [services/cache/README.md](services/cache/README.md),
+[disks/README.md](disks/README.md).
