@@ -50,7 +50,8 @@ def record(source, pn, *, vendor="", fid="", controllers=(), **info):
 
 def supported(header, row, first):
     """Controllers marked Y in a support matrix whose controller columns start at `first`."""
-    return [h for h, v in zip(header[first:], row[first:]) if v.strip().upper() == "Y"]
+    # Rows may stop short of the header when their last cells are empty.
+    return [h for h, v in zip(header[first:], row[first:], strict=False) if v.strip().upper() == "Y"]
 
 
 # Alcor Micro: controllers on the first line, then vendor, cell, capacity, part number, -, CE, Y per controller.
