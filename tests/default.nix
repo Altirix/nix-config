@@ -1,4 +1,4 @@
-# Flake checks, `nix build .#checks.x86_64-linux.<name>`. VM tests need KVM.
+# Flake checks, `nix build .#checks.x86_64-linux.<name>`, run by .github/workflows/checks.yml. VM tests need KVM.
 { self, pkgs, chromebooks }:
 let
   vmTest = test: pkgs.testers.runNixOSTest test;
@@ -9,4 +9,6 @@ in
   tomato = import ./tomato.nix { inherit self pkgs; cross = chromebooks.cross.colluvium; };
   mcp = vmTest (import ./mcp.nix self);
   rea = vmTest (import ./rea.nix self);
+  policy = import ./policy.nix { inherit self pkgs; live = pkgs.lib.attrNames chromebooks.nixosConfigurations; };
+  lint = import ./lint.nix { inherit self pkgs; };
 }

@@ -8,9 +8,8 @@ let
 in
 pkgs.runCommand "chromebook-boot-contract" {
   inherit rootfsImage;
-  inherit (fixtures) kernelImage;
+  inherit (fixtures) kernelImage recovery;
   fixture = fixtures.system;
-  recovery = fixtures.recovery;
   usbImage = import ../modules/hardware/chromebook/usb-image.nix {
     inherit pkgs rootfsImage;
     inherit (fixtures) kernelImage;

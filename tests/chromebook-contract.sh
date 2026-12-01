@@ -44,7 +44,7 @@ test "$(cgpt show -i 1 -P "$image")" = 10
 test "$(cgpt show -i 1 -S "$image")" = 1
 test "$(cgpt show -i 1 -t "$image")" = FE3A2A5D-4F32-41A7-B725-ACCC3285A309
 test "$(cgpt show -i 2 -b "$image")" = 264192
-dd if="$image" of=recovered-root bs=512 skip=264192 count=$(cgpt show -i 2 -s "$image") status=none
+dd if="$image" of=recovered-root bs=512 skip=264192 count="$(cgpt show -i 2 -s "$image")" status=none
 test "$(stat -c %s recovered-root)" = $(( $(stat -c %s "$rootfsImage") + 16 * 1024 * 1024 ))
 e2fsck -fn recovered-root
 debugfs -R 'cat /marker' recovered-root | grep -Fx chromebook-root-payload

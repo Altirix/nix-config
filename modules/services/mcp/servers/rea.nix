@@ -146,7 +146,7 @@ in
       homelab.publish = {
         # Each project's MCP endpoints on their own (the edge audits them), the rest of /rea/ as is.
         locations = { "/rea/".port = cfg.port; } // lib.listToAttrs (lib.concatMap (p: map (mcp:
-          lib.nameValuePair "/rea/${p}/${mcp}" { port = cfg.port; path = "/${p}/${mcp}"; mcp = true; })
+          lib.nameValuePair "/rea/${p}/${mcp}" { inherit (cfg) port; path = "/${p}/${mcp}"; mcp = true; })
           [ "mcp" "cli/mcp" ]) projects);
         maxBodySize = "1g";
       };

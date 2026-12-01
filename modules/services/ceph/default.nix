@@ -3,7 +3,7 @@
 let
   cfg = config.homelab.ceph;
   host = config.networking.hostName;
-  ceph = pkgs.ceph;
+  inherit (pkgs) ceph;
 
   osds = lib.imap0 (i: device: {
     id = toString (cfg.osdIdBase + i);

@@ -28,7 +28,7 @@
 
   outputs = { self, nixpkgs, ... }@inputs:
     let
-      lib = nixpkgs.lib;
+      inherit (nixpkgs) lib;
 
       dirs = path: lib.attrNames (lib.filterAttrs
         (name: type: type == "directory" && !lib.hasPrefix "_" name)

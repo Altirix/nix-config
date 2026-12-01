@@ -20,6 +20,7 @@ installers/    live installer and recovery systems (installers/chromebook: per b
 secrets/       sops files shared by a host type (common.yaml by every host)
 docs/          design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
+.github/       CI: every check on pull requests and pushes to main
 ```
 
 | Read | For |
@@ -34,6 +35,25 @@ tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
 | [docs/scope-usability.md](docs/scope-usability.md) | what host-driven config covers |
+
+## Checks
+
+CI (`.github/workflows/checks.yml`) evaluates every host and builds every check in `tests/default.nix`:
+
+| Check | Covers |
+|---|---|
+| `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs reach a collector) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
+| `lint` | deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), actionlint |
+| `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
+| `mcp`, `rea` | the MCP servers and REA in VMs |
+
+Locally, the fast ones first:
+
+```sh
+nix flake check --no-build
+nix build -L .#checks.x86_64-linux.policy .#checks.x86_64-linux.lint
+nix flake check -L
+```
 
 ## Secrets
 

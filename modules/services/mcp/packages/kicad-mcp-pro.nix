@@ -11,7 +11,7 @@ let
   python = python313.override {
     self = python;
     packageOverrides = pyself: pysuper: {
-      httpcore2 = pysuper.httpcore2.overridePythonAttrs (old: {
+      httpcore2 = pysuper.httpcore2.overridePythonAttrs (_: {
         version = "2.16.0";
         src = pypi "httpcore2" "2.16.0" "sha256-xyzQQTVjsX4c2DVGd9/4h0ZvjsJVFnl1npMSZTRChkM=";
         # Only reads its version, which the build sets.
@@ -44,7 +44,7 @@ let
         pythonImportsCheck = [ "mcp_types" ];
       };
 
-      mcp = pysuper.mcp.overridePythonAttrs (old: {
+      mcp = pysuper.mcp.overridePythonAttrs (_: {
         version = "2.3.0";
         src = pypi "mcp" "2.3.0" "sha256-ixR6UEQc8FnciMaE4K7tNofwqg85xs3nuQMw7/0rNNg=";
         postPatch = "";

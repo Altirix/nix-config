@@ -12,7 +12,7 @@ chmod u+w rootfs.img
 truncate -s +"$rootExtraSpaceMiB"M rootfs.img
 resize2fs rootfs.img
 rootSectors=$((($(stat -c %s rootfs.img) + 511) / 512))
-test $(stat -c %s "$kernelImage") -le $((kernelSectors * 512))
+test "$(stat -c %s "$kernelImage")" -le $((kernelSectors * 512))
 # Leave space for the backup GPT as well as the primary GPT.
 truncate -s $(((rootStart + rootSectors + 2048) * 512)) "$image"
 cgpt create "$image"
