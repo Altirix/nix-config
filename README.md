@@ -20,7 +20,7 @@ installers/    live installer and recovery systems (installers/chromebook: per b
 secrets/       sops files shared by a host type (common.yaml by every host)
 docs/          design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
-.github/       CI: every check on pull requests and pushes to main
+.github/       CI: every check on pull requests and pushes to main, a weekly flake.lock update pull request
 ```
 
 | Read | For |
@@ -46,6 +46,9 @@ CI (`.github/workflows/checks.yml`) evaluates every host and builds every check 
 | `lint` | deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), actionlint |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
 | `mcp`, `rea` | the MCP servers and REA in VMs |
+
+Every Monday `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
+updating every input, and runs the checks on it.
 
 Locally, the fast ones first:
 
