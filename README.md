@@ -43,11 +43,11 @@ CI (`.github/workflows/checks.yml`) evaluates every host and builds every check 
 | Check | Covers |
 |---|---|
 | `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs reach a collector) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
-| `lint` | deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), actionlint |
+| `lint` | deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), actionlint, every sops file covered by `.sops.yaml` and encrypted, no private keys |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
 | `mcp`, `rea` | the MCP servers and REA in VMs |
 
-Every Monday `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
+Every Monday Dependabot bumps the pinned actions and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.
 
 Locally, the fast ones first:

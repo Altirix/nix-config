@@ -5,7 +5,9 @@
 {
   imports = [
     ../../../modules/virtual.nix
-    inputs.fastapi-dls-nixos.nixosModules.default
+    # Without its flake's `self` the module builds fastapi-dls from this host's pkgs, so the nixpkgs.config below
+    # applies to it (nixosModules.default uses the input's packages, built with nixpkgs' default config).
+    (import "${inputs.fastapi-dls-nixos}/default.nix" { })
     ./hardware-configuration.nix
     ./storage.nix
     ./networking.nix
@@ -19,6 +21,10 @@
     listen.ip = config.homelab.labs.address;
     lease.expire = 90;
   };
+
+  # fastapi-dls depends on python-jose, marked insecure for CVE-2026-120459. Pinned to the exact version, so a fixed
+  # release isn't covered and this line can go once nixpkgs ships one. The service only listens on labs.
+  nixpkgs.config.permittedInsecurePackages = [ "python3.12-python-jose-3.5.0" ];
 
   # Only on the labs bridge, the router decides who reaches it.
   networking.firewall.allowedTCPPorts = [ 443 ];
