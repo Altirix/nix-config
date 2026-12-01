@@ -10,6 +10,7 @@ in
   mcp = vmTest (import ./mcp.nix self);
   rea = vmTest (import ./rea.nix self);
   cache = vmTest ./cache.nix;
+  web = vmTest (import ./web.nix self);
   policy = import ./policy.nix { inherit self pkgs; live = pkgs.lib.attrNames chromebooks.nixosConfigurations; };
   lint = import ./lint.nix { inherit self pkgs; };
 }
