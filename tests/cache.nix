@@ -39,10 +39,10 @@ in
         assert machine.succeed("sha256sum /var/lib/atticd-token-key/env") == key
 
     with subtest("a token scoped to one cache creates and pushes to it"):
-        admin = machine.succeed("atticd-atticadm make-token --sub test --validity 1h --create-cache ci --configure-cache ci --pull ci --push ci").strip()
+        admin = machine.succeed("atticd-atticadm make-token --sub test --validity 1h --create-cache ci --pull ci --push ci").strip()
         machine.succeed(f"attic login admin http://127.0.0.1:8080 {admin}")
-        machine.succeed("attic cache create admin:ci")
-        machine.succeed("attic cache configure admin:ci --public")
+        # `attic cache configure` always sends a retention period too, which this token may not set.
+        machine.succeed("attic cache create admin:ci --public")
         machine.succeed("attic push admin:ci ${payload}")
 
     with subtest("a public cache serves without a token"):

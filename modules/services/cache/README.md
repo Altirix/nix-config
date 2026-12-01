@@ -17,15 +17,14 @@ Point `cache.peacocks.me`'s A record at ionos-de, then deploy it (ACME needs the
 short-lived token to make the cache:
 
 ```sh
-sudo atticd-atticadm make-token --sub admin --validity 1d --create-cache ci --configure-cache ci --pull ci --push ci
+sudo atticd-atticadm make-token --sub admin --validity 1d --create-cache ci --pull ci --push ci
 ```
 
 Anywhere with the client (`nix shell nixpkgs#attic-client`), with that token:
 
 ```sh
 attic login lab https://cache.peacocks.me/ <token>
-attic cache create lab:ci
-attic cache configure lab:ci --public
+attic cache create lab:ci --public
 attic cache info lab:ci
 ```
 
