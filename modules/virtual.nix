@@ -48,6 +48,9 @@
     # its clock without reaching out, the shared zone included (Kanidm's tokens and passkeys depend on it).
     networking.timeServers = [ config.homelab.labs.gateway ];
 
+    # Deploys reach a VM by its labs name (the router's DNS), only once it has an address there.
+    homelab.deploy.host = lib.mkIf (config.homelab.labs.address != null) "${config.networking.hostName}.labs.internal";
+
     virtualisation.incus.agent.enable = lib.mkDefault true;
 
     networking.nftables.enable = true;

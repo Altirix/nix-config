@@ -11,7 +11,8 @@ sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
 desktop.nix, desktop/    not wired up yet
-system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs)
+system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
+                         deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool)
 hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches from Armbian, extlinux, panthor shader mask, AIC8800 wifi)
                          chromebook/ (stock-firmware Depthcharge boot: signed A/B + recovery kernel slots, installer images)
                          tomato.nix + tomato/ (Google Tomato MT8195 board on chromebook/, radio kill-line overlay)

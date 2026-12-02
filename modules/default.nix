@@ -12,6 +12,7 @@
     ./services/logs
     ./disks/disko.nix
     ./system/boot.nix
+    ./system/deploy
     ./networking/lan.nix
     ./networking/wifi.nix
     ./disks/zfs.nix

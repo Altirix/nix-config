@@ -44,7 +44,7 @@ ls -l /dev/disk/by-id/   # fill in storage.nix
 ```
 
 Pick its address in a zone ([modules/networking/README.md](../modules/networking/README.md)) and set it in
-`networking.nix`, then deploy the hypervisors. They make its pin profile; an instance without a pin can't send
+`networking.nix`, then deploy the hypervisors (`homelab-deploy switch <hypervisor>`, one per run). They make its pin profile; an instance without a pin can't send
 anything on labs. They only add pins to instances that already exist, so create it with the profile, booting the
 installer ISO (import it once, under its own name per build):
 
@@ -73,11 +73,17 @@ Then detach the ISO, so it boots its own disk:
 incus config device remove <name> install
 ```
 
+From then on it deploys like every VM, at `<name>.labs.internal` (README.md, Install and deploy):
+
+```sh
+homelab-deploy switch <name>
+```
+
 ## Install a WSL distro
 
 `modules/wsl.nix` is a NixOS-WSL distro: Windows owns the kernel, disks and network, so there is no
 hardware-configuration.nix, storage.nix or labs address, and it ships no logs. The default user is `admin`.
-It's where deploys run from, with `nixos-rebuild`, `nixos-anywhere`, `sops` and `age`.
+It's where deploys run from, with `homelab-deploy`, `nixos-rebuild`, `nixos-anywhere`, `sops` and `age`.
 
 It takes the Windows host's identity, `homelab.wsl.windowsUser` names the account:
 

@@ -74,7 +74,10 @@
     {
       nixosConfigurations = hostConfigs // chromebooks.nixosConfigurations;
 
-      inherit (chromebooks) packages;
+      # The deploy tool, for `nix run .#homelab-deploy` where it isn't installed (modules/wsl.nix ships it).
+      packages = lib.recursiveUpdate chromebooks.packages {
+        x86_64-linux.homelab-deploy = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/system/deploy/package.nix { };
+      };
 
       checks.x86_64-linux = import ./tests { inherit self chromebooks; pkgs = nixpkgs.legacyPackages.x86_64-linux; };
     };

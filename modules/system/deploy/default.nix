@@ -1,0 +1,56 @@
+{ config, lib, ... }:
+
+# How homelab-deploy (package.nix, run from the WSL box) reaches and checks a host. Host types fill these in from
+# their own addresses (virtual.nix, compute.nix), so the tool's target list follows the flake. A host without a
+# `host` is not deployed or reported by the tool: the live installers, wsl, and hosts whose address the flake doesn't
+# know (set it in the host to include one).
+let
+  cfg = config.homelab.deploy;
+  inherit (lib) mkOption types;
+in
+{
+  options.homelab.deploy = {
+    host = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "auth.labs.internal";
+      description = "Name the deploy box reaches this host on over ssh, as admin. null: not deployed by homelab-deploy.";
+    };
+
+    buildOnTarget = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Build the closure on the host itself instead of on the deploy box and copying it over.";
+    };
+
+    alone = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Refuse to deploy this host in a run with other hosts, so each is checked by hand (`ceph -s`) before the next.
+      '';
+    };
+
+    rollbackAfter = mkOption {
+      type = types.ints.positive;
+      default = 300;
+      description = ''
+        Seconds from the start of the switch until the host rolls itself back unless the deploy confirmed it. Must
+        cover the switch itself and the deploy's checks (settleTimeout).
+      '';
+    };
+
+    settleTimeout = mkOption {
+      type = types.ints.positive;
+      default = 120;
+      description = "Seconds the deploy waits for systemd's job queue to empty after the switch before calling it failed.";
+    };
+  };
+
+  # The switch and the checks both happen inside rollbackAfter, a host that rolls back while the deploy is still
+  # checking it would look like a failed deploy.
+  config.assertions = [{
+    assertion = cfg.rollbackAfter >= cfg.settleTimeout + 60;
+    message = "homelab.deploy.rollbackAfter must leave at least 60 s beyond settleTimeout for the switch";
+  }];
+}
