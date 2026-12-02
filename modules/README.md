@@ -27,7 +27,8 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, packages/: what nixpkgs lacks,
                          config/: REA's supergateway and nginx), sso/ (Kanidm server + the gateway in front of it),
                          logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
-                         cache/ (attic binary cache, CI's, on the edge)
+                         cache/ (attic binary cache, CI's, on the edge),
+                         backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the
                          PowerShell that runs inside Windows VMs
@@ -35,4 +36,5 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
 
 Details: [networking/README.md](networking/README.md), [services/incus/README.md](services/incus/README.md),
 [services/mcp/README.md](services/mcp/README.md), [services/cache/README.md](services/cache/README.md),
+[services/backup/README.md](services/backup/README.md),
 [disks/README.md](disks/README.md).

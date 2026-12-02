@@ -1,0 +1,221 @@
+# backup
+
+Off-host backups with [restic](https://restic.readthedocs.io/) (`homelab.backup`, on top of nixpkgs'
+`services.restic.backups`). Ceph keeps the VMs' disks on three hypervisors, which survives a disk or a host but not
+a deleted database, a bad migration or ransomware: these are copies somewhere else, with history.
+
+It's imported on every VM (`modules/virtual.nix`) and the edge (`modules/edge.nix`) and **off on every host**: where
+the backups go and who holds the keys is the owner's decision (Turning it on, below).
+
+- **Nightly**, `restic-backups-offsite.service`, at 02:00 plus a random delay of up to 2 hours (`schedule`,
+  `randomizedDelay`), a missed night runs at the next boot. Databases are dumped first (Consistency), then one
+  snapshot of the host's `paths`.
+- **Weekly**, `restic-backups-offsite-maintenance.service`, Sunday 06:00: `forget --prune` keeping 7 daily, 5
+  weekly and 12 monthly snapshots (`keep`), then `restic check --read-data-subset=5%`, a different 5% of the data
+  read back each week (`maintenance`).
+- `restic-offsite` on the host is restic with the repository and its credentials set: `sudo restic-offsite
+  snapshots`, `ls latest`, `restore`, `mount`.
+- One repository per host, so a host can read and delete only its own backups.
+
+## What each host backs up
+
+The service modules add their own (`homelab.backup.paths`, `postgresql`, `sqlite`, `exclude`), a host only turns
+backups on.
+
+| Host | What | How it's consistent |
+|---|---|---|
+| `partdb` | Part-DB's database `part-db` | `pg_dump` first (`services.postgresqlBackup`). nixpkgs' package keeps Part-DB's attachment directories in the store, there are no files of its own |
+| `paperless` | database `paperless`, `/var/lib/paperless` (media/: originals and archived PDFs, data/: index and classifier, consume/), not scratch/ | `pg_dump` first, then the files. A document added between the two is a file without a row, never the reverse |
+| `inventree` | database `inventree`, `/var/lib/inventree` (config/ with the secret key, data/: media, plugins) | `pg_dump` first, then the files |
+| `hass` | `/var/lib/hass` (.storage: integrations, their tokens, users, devices; the UI's YAML) | the recorder's `home-assistant_v2.db` copied with SQLite's backup API, the live file and its `-wal`/`-shm` left out |
+| `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
+| `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
+| `mcp` | `/var/lib/mcp-memory` (the memory server's graph) | a single file, rewritten whole on each change |
+| `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
+
+Dumps land in `/var/backup/postgresql/<db>.sql` and `/var/backup/sqlite/<path of the database>`, root's, and stay
+there until the next night: the newest copy is on the host too.
+
+Not backed up, on purpose:
+
+- **logs** (VictoriaLogs): up to 200 GiB of journal, kept 90 days, nothing restored from it would bring a
+  service back. And it's in the shared zone, which opens nothing: a way out for its backups is a way out for
+  whoever takes the VM, the one host every other host writes to. Lose it and the lab starts logging afresh.
+- **rea**: it runs untrusted samples and the router drops every connection it opens. Its projects are on their own
+  Ceph volume (`rea-data`), snapshot that with Incus if they matter.
+- **mcp-web**: nothing to keep (browser output kept 7 days, SearXNG's secret is made again).
+- **mcp**'s KiCad projects are clones agents push from (the `scratch` project is for trying things), the JLC
+  catalog and caches are fetched again.
+- **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new
+  tokens. It's under `/var/lib/atticd`, which no host lists.
+- **ACME certificates**, issued again on the next deploy.
+- The hypervisors, storage nodes and SBCs: their config is this repo and their secrets are in sops.
+
+## Consistency
+
+A file copied while a service writes it can be torn. So databases are never backed up live:
+
+- `postgresql = [ "<db>" ]` dumps each with `pg_dump -C` (plain SQL, restic compresses and deduplicates it night to
+  night) through nixpkgs' `services.postgresqlBackup`, run only before the backup (no timer of its own).
+- `sqlite = [ "<path>" ]` copies each with SQLite's backup API (`scripts/sqlite-dump.sh`, `backup-sqlite.service`),
+  a consistent copy while the service keeps writing, and leaves the live files out.
+- `before = [ "<unit>" ]` for anything else that needs a dump of its own.
+
+Every dump is required: if one fails, that night's backup doesn't run and the unit fails, rather than sending an
+old dump that looks new. Files beside a database are snapshotted just after its dump, close enough for these
+services (an orphaned upload at worst).
+
+## Turning it on
+
+### 1. Choose a repository
+
+One restic repository per host, somewhere that isn't the lab: if the house burns down, it's still there.
+
+- **A rest-server you run** (`services.restic.server` on another machine, a VPS or a friend's box) with
+  `--private-repos`: each host has its own user and only reaches `/<user>/`. Add `--append-only` (`appendOnly`) and a
+  host can add snapshots but never delete them, so a taken host can't wipe its history; then set
+  `homelab.backup.maintenance.enable = false` and prune from a trusted machine with the server-side user's
+  credentials. Repository `rest:https://backup.example.com/<host>/`, credentials `RESTIC_REST_USERNAME` and
+  `RESTIC_REST_PASSWORD`.
+- **S3-compatible storage** (Backblaze B2, Wasabi, Hetzner, R2): a bucket, an application key limited to it (and to
+  a `<host>/` prefix where the provider allows it). Repository `s3:<endpoint>/<bucket>/<host>`, credentials
+  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Object lock or the bucket's lifecycle rules can stand in for
+  append-only.
+- **sftp** to a box with ssh: `sftp:backup@host:/backups/<host>`. The key and known_hosts then go in root's ssh
+  config, which this module doesn't manage; rest-server or S3 are simpler.
+
+restic encrypts everything with the repository password before it leaves the host, the destination never sees
+the data. Lose the password and the backups are gone: keep every host's somewhere outside the lab too (a password
+manager).
+
+### 2. The secrets
+
+Each host's own: its `hosts/<group>/<name>/secrets.yaml` (the flake makes it the host's `sops.defaultSopsFile`), so no
+host can decrypt another's password. `auth`, `mcp` and `ionos-de` have one. For the others, add a rule to
+`.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `logs`, `dls` and `mcp-web` are in its
+keys already, `partdb` and `hass` aren't:
+
+```sh
+ssh admin@partdb.labs.internal cat /etc/ssh/ssh_host_ed25519_key.pub | ssh-to-age
+```
+
+```yaml
+keys:
+  - &host_partdb age1...                     # Part-DB
+
+creation_rules:
+  - path_regex: ^hosts[\\/]virtual[\\/]partdb[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_partdb
+```
+
+Then the secrets, `backup-password` always and `backup-environment` for a repository with credentials:
+
+```sh
+openssl rand -base64 32                       # the repository password
+sops hosts/virtual/partdb/secrets.yaml
+```
+
+```yaml
+backup-password: <it>
+backup-environment: |
+  RESTIC_REST_USERNAME=partdb
+  RESTIC_REST_PASSWORD=<the rest-server user's password>
+```
+
+The lint check (`tests/lint-secrets.sh`) fails on a secrets file without a rule or not encrypted, commit only what
+`sops` wrote.
+
+### 3. The host
+
+In the host's `default.nix`:
+
+```nix
+homelab.backup = {
+  enable = true;
+  repository = "rest:https://backup.example.com/partdb/";
+  secretsFile = ./secrets.yaml;
+  # backup-environment, for a repository with credentials.
+  credentials = true;
+};
+```
+
+### 4. The router
+
+The VMs only get out as their zone allows (`modules/networking/README.md`, Altirix/Mikrotik):
+
+- **apps** (partdb, paperless, inventree, hass) and **agents** (mcp): a destination on the internet goes out like
+  any other connection they make. One at home or in the lab is private, it needs a rule from the zone to that
+  address and port only, ahead of `labs: nothing private`, e.g. `labs: apps back up`.
+- **shared** (auth, dls) opens nothing, not even the internet: it needs `labs: shared backs up`, from `10.100.0.10`
+  and `10.100.0.12` to the destination's address and port, TCP, nothing else, ahead of the zone's drop. That's the
+  one way out a taken auth VM would have, so give it an append-only repository (above), and an address that only
+  serves backups. With a destination by name, the rule names its address: keep it in step.
+- **logs** stays closed, it backs up nothing.
+- **ionos-de** is on the internet already.
+
+### 5. Deploy and check
+
+```sh
+ssh admin@<host> sudo systemctl start restic-backups-offsite     # the first one makes the repository
+ssh admin@<host> sudo restic-offsite snapshots
+ssh admin@<host> sudo systemctl start restic-backups-offsite-maintenance
+```
+
+A failed night is a failed unit in the journal, which reaches the logs VM:
+`_SYSTEMD_UNIT:restic-backups-offsite.service error`.
+
+## Restoring
+
+On the host, or a fresh install of it (deploy it first, with backups on, so `restic-offsite` and the secrets are
+there). `restic-offsite snapshots` lists what there is, `latest` or a snapshot's id picks one. `tests/backup.nix`
+runs these steps for Part-DB.
+
+```sh
+sudo restic-offsite restore latest --target /                         # every path, in place
+sudo restic-offsite restore latest --target /tmp/r --include /var/lib/hass   # or one, beside the live one
+```
+
+Then, per kind of data, with the service stopped:
+
+- **PostgreSQL** (partdb, paperless, inventree). The dump recreates the database, so drop the one there first.
+  Part-DB's below; Paperless stops `paperless-web paperless-task-queue paperless-scheduler paperless-consumer`,
+  InvenTree `inventree-server inventree-qcluster`:
+
+  ```sh
+  sudo systemctl stop phpfpm-part-db
+  sudo -u postgres dropdb part-db
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres -f /var/backup/postgresql/part-db.sql
+  sudo systemctl start phpfpm-part-db
+  ```
+
+  Files (`/var/lib/paperless`, `/var/lib/inventree`) come back with the restore, owned as they were.
+- **SQLite** (hass, dls): copy the dump over the live database and drop its `-wal` and `-shm`:
+
+  ```sh
+  sudo systemctl stop home-assistant
+  sudo rm -f /var/lib/hass/home-assistant_v2.db-wal /var/lib/hass/home-assistant_v2.db-shm
+  sudo install -o hass -g hass -m 644 /var/backup/sqlite/var/lib/hass/home-assistant_v2.db /var/lib/hass/
+  sudo systemctl start home-assistant
+  ```
+
+  dls is a DynamicUser service: `systemctl stop fastapi-dls`, copy to `/var/lib/private/fastapi-dls/db.sqlite`, start
+  it, its owner is set again.
+- **Kanidm** (auth): its own restore, from one of the online backups:
+
+  ```sh
+  sudo systemctl stop kanidm
+  # The binary and config its unit runs with.
+  kanidmd=$(systemctl cat kanidm | grep -o '/nix/store/[^ ]*/bin/kanidmd' | head -1)
+  config=$(systemctl cat kanidm | grep -o '/nix/store/[^ ]*-server.toml' | head -1)
+  sudo -u kanidm "$kanidmd" database restore -c "$config" /var/lib/kanidm/backups/<newest>.json
+  sudo systemctl start kanidm
+  ```
+
+  Its TLS key and the clients' secrets are in sops, not in the backup.
+- **Plain files** (ionos-de's `/var/www`, mcp's memory graph): the restore is all there is, restart the service.
+
+A restore that matters is one you've tried: run one into `/tmp` now and then, `restic check` only proves the
+repository is whole.

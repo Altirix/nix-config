@@ -33,6 +33,7 @@ tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 | [modules/services/incus/README.md](modules/services/incus/README.md) | ssh into VMs, Windows VMs, vGPU |
 | [modules/services/mcp/README.md](modules/services/mcp/README.md) | MCP servers for agents, presets, who can reach them |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
+| [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
 | [docs/scope-usability.md](docs/scope-usability.md) | what host-driven config covers |
@@ -50,6 +51,7 @@ CI (`.github/workflows/checks.yml`) evaluates every host and builds every check 
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
+| `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says |
 
 Every Monday Dependabot bumps the pinned actions and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.

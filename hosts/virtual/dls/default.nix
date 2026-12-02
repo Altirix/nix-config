@@ -26,6 +26,13 @@
   # release isn't covered and this line can go once nixpkgs ships one. The service only listens on labs.
   nixpkgs.config.permittedInsecurePackages = [ "python3.12-python-jose-3.5.0" ];
 
+  # Its root certificate, which every guest's license.rootCa is a copy of, and the leases. DynamicUser: the real
+  # directory, /var/lib/fastapi-dls is a link to it.
+  homelab.backup = {
+    paths = [ "/var/lib/private/fastapi-dls" ];
+    sqlite = [ "/var/lib/private/fastapi-dls/db.sqlite" ];
+  };
+
   # Only on the labs bridge, the router decides who reaches it.
   networking.firewall.allowedTCPPorts = [ 443 ];
 }

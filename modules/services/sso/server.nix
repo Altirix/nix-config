@@ -15,7 +15,7 @@ let
     ++ lib.optional cfg.mcp "mcp_users");
 in
 {
-  imports = [ ../web/publish.nix ];
+  imports = [ ../web/publish.nix ../backup ];
 
   options.homelab.sso.server = {
     enable = lib.mkEnableOption "Kanidm";
@@ -137,6 +137,10 @@ in
       owner = "kanidm";
       restartUnits = [ "kanidm.service" ];
     }) siteClients;
+
+    # Kanidm's own nightly online backups (online_backup above), consistent by design, never its live database.
+    # Restored with `kanidmd database restore` (../backup/README.md).
+    homelab.backup.paths = [ config.services.kanidm.server.settings.online_backup.path ];
 
     homelab.publish.upstream = {
       port = 8443;

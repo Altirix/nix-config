@@ -13,6 +13,8 @@
     ./services/partdb
     ./services/home-assistant
     ./services/sso/server.nix
+    # Off until a host sets homelab.backup (services/backup/README.md), the service modules say what goes in.
+    ./services/backup
   ];
 
   # Its size, carried by its pin profile (modules/compute.nix): set here, not with `incus config set` on the

@@ -8,7 +8,7 @@ let
   host = lib.removePrefix "https://" cfg.url;
 in
 {
-  imports = [ ../web/publish.nix ];
+  imports = [ ../web/publish.nix ../backup ];
 
   options.homelab.inventree = {
     enable = lib.mkEnableOption "InvenTree";
@@ -50,6 +50,13 @@ in
       upstream.port = 80;
       # The module's nginx takes 100M.
       maxBodySize = "100m";
+    };
+
+    # The database, dumped first, then its directory: config/ (the secret key sessions and tokens are signed with)
+    # and data/ (uploaded images and attachments, plugins).
+    homelab.backup = {
+      postgresql = [ config.services.inventree.database.dbname ];
+      paths = [ config.services.inventree.dataDir ];
     };
 
     # Only on the labs bridge, the router lets the front door in.

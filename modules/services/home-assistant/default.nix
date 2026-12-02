@@ -10,7 +10,7 @@ let
   uiFiles = [ "automations" "scenes" "scripts" ];
 in
 {
-  imports = [ ../web/publish.nix ];
+  imports = [ ../web/publish.nix ../backup ];
 
   options.homelab.home-assistant = {
     enable = lib.mkEnableOption "Home Assistant";
@@ -43,6 +43,13 @@ in
     systemd.tmpfiles.rules = map (f: "f ${config.services.home-assistant.configDir}/${f}.yaml 0644 hass hass") uiFiles;
 
     homelab.publish.upstream.port = port;
+
+    # Its directory: .storage (integrations, their keys and tokens, users, devices) and the UI's YAML. The recorder's
+    # history is copied first, the live database is left out.
+    homelab.backup = {
+      paths = [ config.services.home-assistant.configDir ];
+      sqlite = [ "${config.services.home-assistant.configDir}/home-assistant_v2.db" ];
+    };
 
     # Only on the labs bridge.
     networking.firewall.allowedTCPPorts = [ port ];

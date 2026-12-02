@@ -12,6 +12,7 @@ in
   cache = vmTest ./cache.nix;
   web = vmTest (import ./web.nix self);
   deploy = vmTest ./deploy.nix;
+  backup = vmTest (import ./backup.nix self);
   policy = import ./policy.nix { inherit self pkgs; live = pkgs.lib.attrNames chromebooks.nixosConfigurations; };
   lint = import ./lint.nix { inherit self pkgs; };
 }
