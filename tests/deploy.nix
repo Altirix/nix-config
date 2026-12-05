@@ -5,7 +5,7 @@
 # unit that fails is switched back by the deployer, and one that moves sshd off port 22 cuts the deployer off, so the
 # target has to switch back on its own. Building and the flake's host list need the real flake and are not covered.
 let
-  keys = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
+  keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
   deploy = pkgs.callPackage ../modules/system/deploy/package.nix { };
 
   # What the real hosts have that the deploy relies on (modules/system/ssh.nix, modules/default.nix).
