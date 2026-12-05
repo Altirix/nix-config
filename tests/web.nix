@@ -32,6 +32,8 @@ in
         ../modules/services/logs
         ../modules/services/web
       ];
+      # As on the real host: modules/packages.nix.
+      _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
 
       sops = {
         defaultSopsFile = "${secrets}/secrets.yaml";

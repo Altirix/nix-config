@@ -2,6 +2,7 @@
 
 ```
 default.nix              every host: disko, sops, generic blocks, packages, locale, nix, admin user
+packages.nix             `homelabPackages`: what Altirix/nix-packages builds
 compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, incus and their values
 compute/                 incus certificates
 storage.nix              HDD storage nodes
@@ -24,8 +25,8 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, bearer tokens
                          or Kanidm sign-in), klipper/ (config/mainsail.cfg),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
-                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, packages/: what nixpkgs lacks,
-                         config/: REA's supergateway and nginx), sso/ (Kanidm server + the gateway in front of it),
+                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
+                         and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
                          logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
                          cache/ (attic binary cache, CI's, on the edge),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)

@@ -1,6 +1,6 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, homelabPackages, ... }:
 
-# Web search (packages/mcp-searxng.nix) through a SearXNG of its own on loopback, which asks Google, Bing, DuckDuckGo,
+# Web search (nix-packages mcp/mcp-searxng.nix) through a SearXNG of its own on loopback, which asks Google, Bing, DuckDuckGo,
 # Brave and the rest from this VM and merges what they return. An agent picks engines per search, with `engines` or
 # a bang in the query (!go, !bi, !ddg, !br). web_url_read also reads any page, private addresses refused, so it
 # goes on mcp-web beside fetch.
@@ -17,7 +17,7 @@ in
 
   config = {
     homelab.mcp.servers.searxng = {
-      command = lib.mkDefault (lib.getExe (pkgs.callPackage ../packages/mcp-searxng.nix { }));
+      command = lib.mkDefault (lib.getExe homelabPackages.mcp-searxng);
       port = lib.mkDefault 8113;
       localPorts = [ port ];
       environment = {

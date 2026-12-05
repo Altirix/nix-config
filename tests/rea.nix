@@ -17,6 +17,8 @@ in
         ../modules/system/secrets.nix
         ../modules/services/mcp
       ];
+      # As on the real host: modules/packages.nix.
+      _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
 
       homelab.mcp.rea = {
         dynamic = true;
@@ -88,7 +90,7 @@ in
             # A new session starts with nothing open, not the first one's target.
             [(text, err)] = call("alpha", [("binary_session", {})])
             assert not err and '"open":false' in text, text
-            # A client trying 2026-07-28 first is turned away, so it falls back to a session (packages/rea.nix).
+            # A client trying 2026-07-28 first is turned away, so it falls back to a session (nix-packages rea/rea.nix).
             meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
                     "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "0"},
                     "io.modelcontextprotocol/clientCapabilities": {}}

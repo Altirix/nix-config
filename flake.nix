@@ -24,6 +24,9 @@
       url = "github:mrzenc/fastapi-dls-nixos";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # KiCad master, REA, the MCP servers (modules/packages.nix), built and cached by that repo's CI. Its own nixpkgs,
+    # not this one: a host only gets the cached builds while it asks for the same derivations.
+    nix-packages.url = "github:Altirix/nix-packages";
   };
 
   outputs = { self, nixpkgs, ... }@inputs:

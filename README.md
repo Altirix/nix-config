@@ -9,6 +9,8 @@ Flake for the homelab hosts.
 - `modules/{compute,storage,virtual,edge,printer,wsl}.nix` compose the blocks for a type of host, import
   the extra blocks it needs and hold the values shared by every host of that type.
 - `hosts/` say what is specific to one machine and import one of those type modules.
+- Packages nixpkgs lacks (KiCad master, REA and Ghidra, MCP servers) are built and cached in
+  [Altirix/nix-packages](https://github.com/Altirix/nix-packages), a flake input (`modules/packages.nix`).
 
 ## Layout
 

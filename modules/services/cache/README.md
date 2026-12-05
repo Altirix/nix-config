@@ -2,7 +2,8 @@
 
 An [attic](https://github.com/zhaofengli/attic) binary cache on `hosts/edge/ionos-de` at `https://cache.peacocks.me`
 (`homelab.cache`, the `cache` site in `hosts/edge/ionos-de/services.nix`). CI pushes what it builds to the `ci` cache
-and pulls from it (`.github/workflows/checks.yml`), so the VM tests' own packages (Ghidra, KiCad, REA) are built once.
+and pulls from it (`.github/workflows/checks.yml`), and so does Altirix/nix-packages' CI, so KiCad, Ghidra and REA are
+built once there and this repo's checks pull them.
 
 - attic signs every path it serves with the cache's own key, and checks its own tokens. A public cache needs no
   token to pull, pushing always does. The site in front only adds TLS.
