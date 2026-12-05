@@ -15,9 +15,11 @@ built once there and this repo's checks pull them.
 ## Set up
 
 Point `cache.peacocks.me`'s A record at ionos-de, then deploy it (ACME needs the name first). On ionos-de, a
-short-lived token to make the cache:
+short-lived token to make the cache. `atticd-atticadm` runs as `atticd` and first changes to the current directory,
+so run it from `/` (from your home it warns that it can't, and still works):
 
 ```sh
+cd /
 sudo atticd-atticadm make-token --sub admin --validity 1d --create-cache ci --pull ci --push ci
 ```
 
@@ -29,17 +31,22 @@ attic cache create lab:ci --public
 attic cache info lab:ci
 ```
 
-`attic cache info` prints the public key. Then CI's token, on ionos-de:
+`attic cache info` prints the public key. Then a token for each repo whose CI pushes, this one and
+Altirix/nix-packages, on ionos-de (`--sub` names the repo in atticd's log):
 
 ```sh
-sudo atticd-atticadm make-token --sub github-ci --validity 1y --pull ci --push ci
+sudo atticd-atticadm make-token --sub github-nix-config --validity 1y --pull ci --push ci
+sudo atticd-atticadm make-token --sub github-nix-packages --validity 1y --pull ci --push ci
 ```
 
-The token is the `ATTIC_TOKEN` secret, the key the `ATTIC_PUBLIC_KEY` variable:
+Each token is its repo's `ATTIC_TOKEN` secret (`gh secret set` prompts for it), the key both repos'
+`ATTIC_PUBLIC_KEY` variable:
 
 ```sh
 gh secret set ATTIC_TOKEN --repo Altirix/nix-config
+gh secret set ATTIC_TOKEN --repo Altirix/nix-packages
 gh variable set ATTIC_PUBLIC_KEY --repo Altirix/nix-config --body '<public key>'
+gh variable set ATTIC_PUBLIC_KEY --repo Altirix/nix-packages --body '<public key>'
 ```
 
 Without the variable CI builds without the cache, without the secret it doesn't push (forks and Dependabot never
@@ -48,7 +55,9 @@ and restart `atticd`, which invalidates every token.
 
 ## Using it from a host
 
-Nothing does yet. A host that should pull from it adds:
+Nothing does yet, and lab hosts shouldn't: the cache signs with a key that lives on ionos-de, so whoever takes over
+the edge could serve any host that trusts it whatever they like. A lab-side cache with its own key is the place for
+hosts to pull from. A machine that only builds (a workstation running `homelab-deploy`) can add:
 
 ```nix
 nix.settings.extra-substituters = [ "https://cache.peacocks.me/ci" ];
