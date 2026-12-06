@@ -17,7 +17,10 @@ in
     # Where it's reached, for links and callbacks built without a request.
     url = lib.mkOption { type = lib.types.str; };
     # The front door's address: only its X-Forwarded-For is believed, anything else sending one is refused.
-    trustedProxies = lib.mkOption { type = lib.types.listOf lib.types.str; };
+    trustedProxies = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = config.homelab.publish.proxies;
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -28,6 +31,9 @@ in
       config = {
         default_config = { };
         homeassistant.external_url = cfg.url;
+        # Home Assistant keeps these in its own storage from 2026.8: it reads them from here once, on its first
+        # start (an upgrade or a new install), then only the UI changes them (Settings > System > Network) and it
+        # shows a repair notice for the YAML. Kept so that first start has the front door's addresses.
         http = {
           server_port = port;
           use_x_forwarded_for = true;

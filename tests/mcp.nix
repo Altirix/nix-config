@@ -50,7 +50,10 @@ in
       # As on the real host: modules/packages.nix.
       _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
 
-      homelab.mcp.servers = lib.genAttrs enabled (_: { enable = true; });
+      homelab.mcp.servers = lib.genAttrs enabled (_: { enable = true; }) // {
+        # The page it fetches is on the test network, a private address the server refuses by default.
+        fetch = { enable = true; args = [ "--allow-private-ips" ]; };
+      };
 
       # A project kept in step with a repo on the VM, which its pushes write to. The source has a commit before the
       # clone, as a GitHub repo must.

@@ -5,13 +5,12 @@ default.nix              every host: disko, sops, generic blocks, packages, loca
 packages.nix             `homelabPackages`: what Altirix/nix-packages builds
 compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, incus and their values
 compute/                 incus certificates
-storage.nix              HDD storage nodes
-virtual.nix              incus VMs
+storage.nix              HDD storage nodes (no host uses it yet)
+virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
 edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache module
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
-desktop.nix, desktop/    not wired up yet
 system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
                          deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool)
 hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches from Armbian, extlinux, panthor shader mask, AIC8800 wifi)
@@ -28,6 +27,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
                          and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
                          logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
+                         inventree/ (InvenTree), paperless/ (Paperless-ngx), home-assistant/ (Home Assistant),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          cache/ (attic binary cache, CI's, on the edge),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
@@ -36,7 +36,9 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          PowerShell that runs inside Windows VMs
 ```
 
-Details: [networking/README.md](networking/README.md), [services/incus/README.md](services/incus/README.md),
-[services/mcp/README.md](services/mcp/README.md), [services/cache/README.md](services/cache/README.md),
-[services/backup/README.md](services/backup/README.md), [services/balance/README.md](services/balance/README.md),
-[disks/README.md](disks/README.md).
+Details: [networking/README.md](networking/README.md), [disks/README.md](disks/README.md),
+[hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
+[backup](services/backup/README.md), [balance](services/balance/README.md), [cache](services/cache/README.md),
+[home-assistant](services/home-assistant/README.md), [incus](services/incus/README.md),
+[inventree](services/inventree/README.md), [logs](services/logs/README.md), [mcp](services/mcp/README.md),
+[paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).

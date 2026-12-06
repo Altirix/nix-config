@@ -4,7 +4,6 @@
 {
   imports = [
     ../../../modules/virtual.nix
-    ./hardware-configuration.nix
     ./storage.nix
     ./networking.nix
   ];
@@ -20,8 +19,6 @@
   homelab.paperless = {
     enable = true;
     url = "https://docs.peacocks.me";
-    # The edge's tunnel address.
-    trustedProxies = [ "10.0.0.1" ];
     # Shared with the mcp VM, its Paperless MCP server uses it.
     mcpTokenFile = ../../../secrets/paperless.yaml;
   };

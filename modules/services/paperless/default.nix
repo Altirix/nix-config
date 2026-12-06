@@ -18,7 +18,10 @@ in
     # Where people reach it, e.g. https://docs.example.com (no trailing slash).
     url = lib.mkOption { type = lib.types.str; };
     # The front door's addresses, the only ones whose X-Forwarded-User counts.
-    trustedProxies = lib.mkOption { type = lib.types.listOf lib.types.str; };
+    trustedProxies = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = config.homelab.publish.proxies;
+    };
     # Token-only API access.
     apiPort = lib.mkOption {
       type = lib.types.port;
@@ -46,12 +49,6 @@ in
   config = lib.mkIf cfg.enable {
     services.paperless = {
       enable = true;
-      # 2.20.15 isn't cached: one of its mail tests fails (test_error_skip_rule, 1 != 2), so it builds here and fails
-      # the same way. Mail import isn't used. Drop once nixpkgs' build passes again.
-      # The module overrides it again (tesseract's languages), so it stays overridable.
-      package = lib.makeOverridable (args: (pkgs.paperless-ngx.override args).overridePythonAttrs (old: {
-        disabledTests = old.disabledTests ++ [ "test_error_skip_rule" ];
-      })) { };
       database.createLocally = true;
       settings = {
         PAPERLESS_URL = cfg.url;

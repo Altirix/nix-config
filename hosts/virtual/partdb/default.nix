@@ -4,7 +4,6 @@
 {
   imports = [
     ../../../modules/virtual.nix
-    ./hardware-configuration.nix
     ./storage.nix
     ./networking.nix
   ];
@@ -14,7 +13,5 @@
   homelab.partdb = {
     enable = true;
     url = "https://parts.peacocks.me/";
-    # The edge's tunnel address.
-    trustedProxies = [ "10.0.0.1" ];
   };
 }

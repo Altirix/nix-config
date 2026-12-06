@@ -1,7 +1,8 @@
 { lib, pkgs, ... }:
 
 # Fetches a URL and returns it as markdown, honouring robots.txt.
-# It reaches whatever the VM reaches, the labs network included.
+# From 2.x it refuses private, loopback and link-local addresses unless started with --allow-private-ips. Left
+# refused: it is for the open web, and the router decides what else the VM reaches.
 {
   homelab.mcp.servers.fetch = {
     command = lib.mkDefault (lib.getExe pkgs.mcp-server-fetch);

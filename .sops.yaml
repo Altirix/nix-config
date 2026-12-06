@@ -18,19 +18,19 @@ keys:
 
   - &host_alluvium age1rcvhed74d0w4lcyvc23wcgk9yf4xpa5ng3vmkvresxc5gzwsudkqucrdm3 # Printer 1
   - &host_basidium age18p60jx786w797ju365683h94red5a3tg993tzrxfx03uk0dl2eaq7kyxa7 # Printer 2
-  - &host_colluvium age1c3qk0yhdx6mh3qs8ts02dq6shjs772kgwlmsmszwt453dpa5gg5qjh6xkj # Printer 3
+  - &host_colluvium age1c3qk0yhdx6mh3qs8ts02dq6shjs772kgwlmsmszwt453dpa5gg5qjh6xkj # Tomato board (headless)
 
 # VM Keys
 
   - &host_dls age17lhpf7t5av07y4d85cjt9rn5nut4m5qnc59xs88eg76xeh8ugg5s6amk8t # Nvidia DLS
   - &host_mcp age15t5rf2zahu0a8dd99knu9sj5t7nhfnu4tutt8pxyx5v8krmdugusnusj86 # MCP
   - &host_rea_dynamic age1uyv9yrzamhxlt3ejdutkuhz65jrwgg2zn4cm8y4km4vex3kgf57qrk97p3 # REA Dynamic Exec
-  - &host_auth age1fhr9ufh7p5g9tmj5e5nq5wg38xqpt3gw3sc6dghd3my3p3cqt4qsgjdlqw # Kandim Auth
-  - &host_logs age15ahlqk9gs90z550knyv5pyfvalj9g7wqpej5kmeu73jcn35sqg5quja7s5 #Victoria Logs
+  - &host_auth age1fhr9ufh7p5g9tmj5e5nq5wg38xqpt3gw3sc6dghd3my3p3cqt4qsgjdlqw # Kanidm Auth
+  - &host_logs age15ahlqk9gs90z550knyv5pyfvalj9g7wqpej5kmeu73jcn35sqg5quja7s5 # Victoria Logs
   - &host_paperless age13603y8jh0jhspm2pfu8my20qzz74dewsfexvg0gm6e9pxzpp4pesa9drpv # Paperless
   - &host_inventree age19z9y3yav7p0kyc80w4zdasyvx73cmcduk3dm3gd3tdz82an29egsv6prmm # Inventree
-  - &host_mcp_web age1nqyu5mcy883sapn5ljhvaeqqcwp8hnaxwgsxkczts9l77emdt5uq03g6yz # MCP web (fetch, markitdown, playwright)
-  
+  - &host_mcp_web age1nqyu5mcy883sapn5ljhvaeqqcwp8hnaxwgsxkczts9l77emdt5uq03g6yz # MCP web (fetch, searxng, playwright)
+
 # Groups
 groups:
 

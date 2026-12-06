@@ -4,7 +4,6 @@
 {
   imports = [
     ../../../modules/virtual.nix
-    ./hardware-configuration.nix
     ./storage.nix
     ./networking.nix
   ];
@@ -20,7 +19,5 @@
   homelab.balance = {
     enable = true;
     url = "https://balance.peacocks.me";
-    # The edge's tunnel address.
-    trustedProxies = [ "10.0.0.1" ];
   };
 }

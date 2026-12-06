@@ -31,7 +31,6 @@ let
 
   ssoCheck = s: lib.optionalString (s.sso != null) (builtins.readFile ./config/sso-check.conf);
 
-
   # What every proxied location carries in place of nixpkgs' recommended headers (the http-level rest of
   # recommendedProxySettings, HTTP/1.1 to upstreams and timeouts, still applies).
   proxied = {
@@ -412,9 +411,6 @@ in
         };
         enableACME = s.https;
         forceSSL = s.https;
-        # HTTP/2 off until nixpkgs ships nginx 1.30.7 (CVE-2026-123633, CVE-2026-123007: HTTP/2 RCE in 1.9.5 to
-        # 1.30.6). Remove once it lands.
-        http2 = false;
         locations = {
           "/" = if s.upstream != null then proxied // {
             proxyPass = s.upstream;

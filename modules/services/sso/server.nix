@@ -27,7 +27,10 @@ in
     gateways = mkOption { type = types.listOf types.str; };
 
     # Front doors' addresses, whose X-Forwarded-For is trusted so logs and rate limits see the client.
-    proxies = mkOption { type = types.listOf types.str; };
+    proxies = mkOption {
+      type = types.listOf types.str;
+      default = config.homelab.publish.proxies;
+    };
 
     # Its certificate, the only one the gateways accept: a self-signed leaf for `domain` (README.md), its key
     # kanidm-tls-key in the host's secrets.yaml. Change both and deploy this host and its gateways.
@@ -59,8 +62,9 @@ in
 
   config = lib.mkIf cfg.enable {
     services.kanidm = {
-      # Its secret-provisioning patches take idm_admin's password from a file.
-      package = pkgs.kanidm_1_11.withSecretProvisioning;
+      # Its secret-provisioning patches take idm_admin's password from a file. Pinned to a release: Kanidm only
+      # upgrades from the release before, one at a time (README.md, Upgrades).
+      package = pkgs.kanidm_1_12.withSecretProvisioning;
 
       server = {
         enable = true;

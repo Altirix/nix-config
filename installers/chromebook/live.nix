@@ -70,6 +70,6 @@ in
         ln -s ${config.system.build.toplevel}/init ./files/sbin/init
       '';
     };
-    system.stateVersion = "26.05";
+    system.stateVersion = "26.11";
   };
 }

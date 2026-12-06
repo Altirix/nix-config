@@ -10,15 +10,15 @@ compute/<name>/            the three incus + ceph hypervisors
   storage.nix              disks, boot, ceph disks, zpools
   networking.nix           trunk interface, VLAN ids/addresses, mesh links/nodeId
   hardware-configuration.nix
-  secrets.yaml
 edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
-                           (auth.peacocks.me), mcp.peacocks.me (bearer tokens), logs, parts and ha (Kanidm sign-in),
-                           balance.peacocks.me (its groups' own links), cache.peacocks.me (attic,
-                           modules/services/cache/README.md)
+                           (auth.peacocks.me), mcp.peacocks.me (bearer tokens), logs, parts, inventree, docs, ha
+                           and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
+                           cache.peacocks.me (attic, modules/services/cache/README.md)
+  secrets.yaml             its own secrets (auth and mcp have one too, the hypervisors and SBCs share secrets/)
 sbc/{alluvium,basidium}/   Klipper on ROCK 5C Lites, see sbc/rock5c.md
-sbc/colluvium/               headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
+sbc/colluvium/             headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
@@ -29,8 +29,8 @@ virtual/mcp/               MCP servers for agents holding tokens or data, KiCad 
 virtual/mcp-web/           MCP servers that read the open web: fetch, searxng, playwright-chromium and -firefox (see modules/services/mcp/README.md)
 virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.peacocks.me, behind Kanidm sign-in)
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
-wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
 virtual/rea/               REA per project and session, dynamic analysis, no egress, reset from a snapshot (see modules/services/mcp/README.md)
+wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
 ```
 
 The template is an incus VM (`modules/virtual.nix`, one ext4 disk, a pinned labs address). `modules/compute.nix`
@@ -41,9 +41,10 @@ roots, ceph disks, VLAN trunks and the mesh.
 
 ```sh
 cp -r hosts/_template hosts/virtual/<name>
-nixos-generate-config --show-hardware-config > hosts/virtual/<name>/hardware-configuration.nix
-ls -l /dev/disk/by-id/   # fill in storage.nix
 ```
+
+`modules/virtual.nix` describes an Incus VM's hardware and the template's `storage.nix` its root disk, so a VM needs
+no `hardware-configuration.nix`.
 
 Pick its address in a zone ([modules/networking/README.md](../modules/networking/README.md)) and set it in
 `networking.nix`, then deploy the hypervisors (`homelab-deploy switch <hypervisor>`, one per run). They make its pin profile; an instance without a pin can't send

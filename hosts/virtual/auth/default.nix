@@ -4,7 +4,6 @@
 {
   imports = [
     ../../../modules/virtual.nix
-    ./hardware-configuration.nix
     ./storage.nix
     ./networking.nix
   ];
@@ -15,8 +14,6 @@
     enable = true;
     domain = "auth.peacocks.me";
     gateways = [ "ionos-de" ];
-    # The edge's tunnel address.
-    proxies = [ "10.0.0.1" ];
     # Its key is kanidm-tls-key in secrets.yaml (modules/services/sso/README.md).
     certificate = ./tls.pem;
     # Its gateways' site clients' secrets (modules/services/sso/README.md).

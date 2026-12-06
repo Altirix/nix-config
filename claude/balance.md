@@ -19,7 +19,7 @@ Last update: 2026-12-06.
 |---|---|
 | VM `balance` | Not installed. Nothing is deployed. |
 | DNS, router rule | Not done. The owner does both (README, Set up). |
-| nix-packages pin | A commit of its branch `claude/blissful-gates-pe7qno`, until that branch is in `main`. Then the weekly lock update moves it. |
+| nix-packages pin | Commit `a21b6bb`, which is in `main` of nix-packages. The weekly lock update moves it. |
 | Secrets | None. The host has no `secrets.yaml` and no key in `.sops.yaml`. Backups need both. |
 | Backups | Off, as on each host. `homelab.backup` already lists the database and the photos. |
 
@@ -35,7 +35,7 @@ Last update: 2026-12-06.
 
 ## What was tested
 
-All runs were in a cloud container without KVM. No CI run, because no pull request is open.
+The first runs were in a cloud container without KVM. CI then passed on the pull request and on `main` (commit `61ff515`, each check).
 
 | Check | Result |
 |---|---|

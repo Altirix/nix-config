@@ -8,7 +8,6 @@
     # Without its flake's `self` the module builds fastapi-dls from this host's pkgs, so the nixpkgs.config below
     # applies to it (nixosModules.default uses the input's packages, built with nixpkgs' default config).
     (import "${inputs.fastapi-dls-nixos}/default.nix" { })
-    ./hardware-configuration.nix
     ./storage.nix
     ./networking.nix
   ];

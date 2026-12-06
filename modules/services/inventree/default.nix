@@ -15,7 +15,10 @@ in
     # Where people reach it, e.g. https://inventree.example.com (no trailing slash).
     url = lib.mkOption { type = lib.types.str; };
     # The front door's addresses, the only ones whose X-Forwarded-User counts.
-    trustedProxies = lib.mkOption { type = lib.types.listOf lib.types.str; };
+    trustedProxies = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = config.homelab.publish.proxies;
+    };
   };
 
   config = lib.mkIf cfg.enable {
