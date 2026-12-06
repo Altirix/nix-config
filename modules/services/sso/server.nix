@@ -121,6 +121,10 @@ in
       };
     };
 
+    # kanidmd for the commands of the README (upgrade-check, recover-account, database restore): the NixOS module
+    # only puts the package on PATH with the client enabled.
+    environment.systemPackages = [ config.services.kanidm.package ];
+
     environment.etc."kanidm/chain.pem".source = cfg.certificate;
     # A new certificate restarts it, as a new key does (sops).
     systemd.services.kanidm.restartTriggers = [ cfg.certificate ];

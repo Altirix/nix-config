@@ -54,7 +54,7 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 
 | Item | Why |
 |---|---|
-| Kanidm 1.11 to 1.12 on `auth` | No check runs Kanidm. Run `kanidmd domain upgrade-check` on `auth` before the deploy. |
+| Kanidm 1.11 to 1.12 on `auth` | No check runs Kanidm. Run the upgrade check on `auth` before the deploy. `kanidmd` is on PATH only after this deploy. Before it: `sudo /proc/$(systemctl show kanidm -p MainPID --value)/exe domain upgrade-check -c /etc/kanidm/server.toml`. |
 | Paperless 2.20 to 3.5, Home Assistant, InvenTree 1.3 to 1.7 on their data | No check runs them. Snapshot each VM before the deploy, backups are off. |
 | The vGPU driver build on `andromeda` | It needs the GRID zip, which only the hypervisor has. |
 | A deploy of a host | Not done. |
