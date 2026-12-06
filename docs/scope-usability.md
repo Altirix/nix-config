@@ -20,6 +20,10 @@ Modules expose `homelab.*` options and only hardcode what never needs adjusting.
 | Host types | `modules/{compute,storage,virtual,edge}.nix` import the blocks they need and hold the shared values, hosts import one; `compute.nix` is only the three hypervisors (mesh/FRR/ceph/incus values, ARC cap) |
 | Config files | `frr.conf` and the incus nftables table are `config/` files filled with `builtins.replaceStrings`; FRR timers are required options |
 | Onboarding | `hosts/_template/` (an incus VM: ext4 root, a pinned labs address; there's no DHCP on labs), README rewritten |
+| Lock file | `flake.lock` is committed. A workflow opens a pull request with new inputs each Monday |
+| Checks | CI evaluates every host (`eval`) and builds every check in `tests/default.nix`. `policy` checks rules on every host's config |
+| Deploy | `homelab-deploy` (`modules/system/deploy`, `nix run .#homelab-deploy`) builds, switches, checks and rolls back |
+| Desktop | `modules/desktop*` is deleted. It was a home-manager template that no host imported |
 
 Verified against the pre-refactor tree with the same inputs: disko scripts identical on
 all hosts; system closures differ only in `system-path` package order, `VLAN=` line
@@ -29,11 +33,9 @@ order in `lan.network` and one blank line in `frr.conf`. The admin keys change t
 
 | Item | Why | Effort |
 |---|---|---|
-| Commit `flake.lock` | Inputs float on every eval, builds aren't reproducible | `nix flake lock` |
-| `devShells.default` (sops, age, ssh-to-age, nixos-anywhere, nixfmt) | One command to get tooling | small |
-| `checks` evaluating every host + diskoScript drvPath snapshot | Catch partition label drift in CI | small |
-| `apps.deploy` / `apps.install` wrappers | Fewer hand-typed commands | small |
+| `devShells.default` (sops, age, ssh-to-age, nixos-anywhere) | One command to get tooling away from the WSL box | small |
+| diskoScript drvPath snapshot in `checks` | Catch partition label drift in CI | small |
+| An install wrapper around nixos-anywhere | Fewer hand-typed commands | small |
 | Generate `.sops.yaml` host rules from `hosts/` | Adding a host touches three places in `.sops.yaml` | medium |
-| `modules/desktop*` | Not imported; references missing `secrets/desktop.yaml` and a home-manager file without the home-manager input | decide: fix or delete |
 | Edge host (`ionos-de`) | Written with the old box's peers, NAT and sites; install with nixos-anywhere, copy `/var/www` over until the blog moves to the lab (`upstream`) | small |
 | `homelab.hardware.amd` | amd_pstate/governor/realtek blacklist repeated in 3 hosts | small, optional |
