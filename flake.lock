@@ -61,11 +61,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796565717,
-        "narHash": "sha256-7Ih7n89uafxomq6UsUohkbEAJxY6Ehpa6VCFoI7X0cc=",
+        "lastModified": 1796573677,
+        "narHash": "sha256-iy/B0fDenEkHoG+Gz63ZPSU9ibOYypszQmodyjniPss=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "dd66ab09b9ca3ae39570c56fd663b9da53b5fce2",
+        "rev": "a3f57ffa8866bc40d14b00707c84c5568ed8294e",
         "type": "github"
       },
       "original": {

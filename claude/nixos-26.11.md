@@ -7,7 +7,7 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 | Item | Value |
 |---|---|
 | nix-config | On `nixos-26.11` (commit `dd3cfca` of nixpkgs, 2026-12-03). All checks pass in CI. |
-| nix-packages | On `nixos-26.11`, the same nixpkgs commit. The pin here is commit `dd66ab0`. |
+| nix-packages | On `nixos-26.11`, the same nixpkgs commit. The pin here is commit `a3f57ff`. |
 | Other flake inputs | Not moved. The weekly lock update moves them. |
 | Deploys | None. No host runs 26.11 yet. |
 
@@ -17,6 +17,8 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 |---|---|
 | Ghidra | nixpkgs has 12.2 on Java 25. `rea/ghidra.nix` only adds the ARCompact module now. |
 | kicad-python | nixpkgs checks a Python version against the wheel. The version is now `0.10.0.dev0-unstable-2026-11-27`. |
+| MCP SDK | nixpkgs has the Python `mcp` 2.3.0. `mcp/fdfdb-mcp.py` uses `MCPServer` (`FastMCP` is gone). kicad-mcp-pro uses nixpkgs' SDK, not its own. |
+| Checks | The nix-packages checks only build. The fdfdb break showed only in the `mcp` test here. |
 | Balance | `pnpm_10` replaces `pnpm_10_latest`. The hash of the pnpm store did not change. |
 | Balance commit | `b959d17`, the head of upstream's `main` on 2026-12-06. |
 | `balance/checks.nix` | Keeps `system.stateVersion = "26.05"`. The `balance` VM has that value, so it keeps PostgreSQL 17. |
