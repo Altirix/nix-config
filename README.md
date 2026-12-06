@@ -131,7 +131,9 @@ that rollback restarts ceph and incus once more. `--keep-failed` reports failed 
 back.
 
 `status` reads `nixos-version --configuration-revision` over ssh: up to date, behind or ahead of the revision by
-some commits, diverged, dirty (built from an uncommitted tree), or unreachable.
+some commits, diverged, dirty (built from an uncommitted tree), or unreachable with ssh's reason. The tool never
+answers a prompt, so a host whose key is not in `known_hosts` yet is `Host key verification failed`: connect to it
+once (`ssh admin@<name>.labs.internal true`) and accept the key.
 
 `nixos-rebuild` works as before, without the checks:
 

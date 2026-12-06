@@ -363,7 +363,7 @@ cmd_status() {
   while read -r name host; do
     {
       rc=0
-      remote "$user@$host" nixos-version --configuration-revision >"$tmp/$name.out" 2>/dev/null || rc=$?
+      remote "$user@$host" nixos-version --configuration-revision >"$tmp/$name.out" 2>"$tmp/$name.err" || rc=$?
       echo "$rc" >"$tmp/$name.rc"
     } &
   done < <(jq -r 'to_entries[] | select(.value != null) | "\(.key) \(.value)"' <<<"$targets")
@@ -374,7 +374,8 @@ cmd_status() {
     out=$(head -n 1 "$tmp/$name.out")
     rc=$(cat "$tmp/$name.rc")
     if ((rc == 255)); then
-      state=unreachable
+      # ssh's own reason: no route, an unknown name, or a host key that is not in known_hosts yet.
+      state="unreachable: $(awk 'NF { last = $0 } END { print last }' "$tmp/$name.err" | tr -d '\r')"
     elif ((rc != 0)) || [[ -z $out ]]; then
       state="no revision recorded"
     else
