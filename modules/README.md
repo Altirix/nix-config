@@ -28,6 +28,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
                          and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
                          logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
+                         balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          cache/ (attic binary cache, CI's, on the edge),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
@@ -37,5 +38,5 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
 
 Details: [networking/README.md](networking/README.md), [services/incus/README.md](services/incus/README.md),
 [services/mcp/README.md](services/mcp/README.md), [services/cache/README.md](services/cache/README.md),
-[services/backup/README.md](services/backup/README.md),
+[services/backup/README.md](services/backup/README.md), [services/balance/README.md](services/balance/README.md),
 [disks/README.md](disks/README.md).

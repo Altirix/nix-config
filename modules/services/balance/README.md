@@ -1,0 +1,85 @@
+# balance
+
+[Balance](https://github.com/Altirix/balance) is a bill splitting app without accounts.
+
+| Item | Value |
+|---|---|
+| Host | `hosts/virtual/balance`, `10.100.2.14`, apps zone |
+| Address | `https://balance.peacocks.me`, through the edge |
+| Edge site | `balance` in `hosts/edge/ionos-de/services.nix` |
+| Lab settings | `homelab.balance` (this directory) |
+| Packages and module | `services.balance` from [Altirix/nix-packages](https://github.com/Altirix/nix-packages). Its `balance/README.md` has all options. |
+| On the VM | The API, the worker, PostgreSQL, and Caddy. Receipt photos are in `/var/lib/balance/files`. |
+
+## Access
+
+Balance has no accounts, so this site has no Kanidm sign-in at the edge. A group link opens a group. A group can also
+have a PIN. People without an account in the lab can use it.
+
+The site is on the internet. `homelab.balance.groupCreation` sets who makes groups:
+
+| Value | Effect |
+|---|---|
+| `"operator"` (default) | Only `balance-admin groups create` on the VM makes a group. A stranger can make nothing. |
+| `"open"` | Each person who reaches the site can make groups. The rate limits and quotas of Balance apply. |
+
+## Request path
+
+```
+browser --https--> edge nginx --http, labs--> Caddy :80 --> API 127.0.0.1:8787
+```
+
+| Hop | What it does |
+|---|---|
+| Edge nginx | Holds the name and the certificate. Puts the client address in `X-Forwarded-For`. |
+| Caddy | Serves the web app with the headers, cache rules, and body limits of the Balance Caddyfile. Sends `/v1` to the API. Keeps `X-Forwarded-For` only from the edge (`homelab.balance.trustedProxies`). |
+| API | Limits each client by its address. Reads the second address from the right (`trustedProxyHops = 2`). |
+
+Caddy serves plain HTTP and gets no certificate. `tests/balance.nix` tests this path.
+
+## Router (MikroTik)
+
+Add `labs: edge to balance` (port 80) on the router (Altirix/Mikrotik).
+
+The worker gets exchange rates from `api.frankfurter.dev` one time each day. The apps zone can already reach it.
+
+## Set up
+
+1. Point an A record for `balance.peacocks.me` at the VPS.
+2. Deploy the hypervisors. Install the VM ([hosts/README.md](../../../hosts/README.md#add-a-vm)). Add the router rule.
+3. Deploy `ionos-de`. ACME gets the certificate.
+4. Make a group. The first `--member` is the creator. The command prints the group link one time:
+
+   ```sh
+   ssh admin@balance.labs.internal sudo balance-admin groups create --name "Flat 3" --currency GBP --member Ana --member Ben
+   ```
+
+5. Open the link on your device. Send the link to the other members.
+
+`balance-admin groups list` and `balance-admin stats` show what the server holds. They do not show the contents of a
+group.
+
+## Receipt scan
+
+The server scan is off. The app reads receipts on the device. To turn on a server scan, set `services.balance.scan`:
+
+| Provider | Note |
+|---|---|
+| `ollama` | A vision model on a GPU in the lab. |
+| `anthropic` | The hosted Claude API. The photos leave the lab. Put the key in the `secrets.yaml` of the host. |
+
+## Backups
+
+`homelab.backup` takes the database `balance` and the receipt photos ([backup/README.md](../backup/README.md)). It is
+off until the host turns it on.
+
+## Updates
+
+A new Balance commit comes to nix-packages first. The weekly lock update brings it here.
+
+The migrations run before the API starts. They only go forward. After a rollback, the old code runs on the new
+schema. This includes the rollback of `homelab-deploy`. Make a dump before an update that has new migrations:
+
+```sh
+ssh admin@balance.labs.internal 'sudo -u postgres pg_dump -C balance > balance.sql'
+```

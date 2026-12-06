@@ -15,10 +15,12 @@ edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
                            (auth.peacocks.me), mcp.peacocks.me (bearer tokens), logs, parts and ha (Kanidm sign-in),
-                           cache.peacocks.me (attic, modules/services/cache/README.md)
+                           balance.peacocks.me (its groups' own links), cache.peacocks.me (attic,
+                           modules/services/cache/README.md)
 sbc/{alluvium,basidium}/   Klipper on ROCK 5C Lites, see sbc/rock5c.md
 sbc/colluvium/               headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
+virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/hass/              Home Assistant, Octopus tariff comparison (ha.peacocks.me, behind Kanidm sign-in)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)

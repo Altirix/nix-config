@@ -60,6 +60,14 @@ in
       };
     };
 
+    # modules/services/balance. No sign-in in front: it has no accounts, a group opens with its link, for people who
+    # aren't in Kanidm too.
+    balance = {
+      domains = [ "balance.peacocks.me" ];
+      https = true;
+      from = [ "balance" ];
+    };
+
     # modules/services/logs
     logs = {
       domains = [ "logs.peacocks.me" ];
