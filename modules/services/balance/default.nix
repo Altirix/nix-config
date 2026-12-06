@@ -48,7 +48,7 @@ in
     # found in the app.
     homelab.backup = {
       postgresql = [ config.services.balance.database.name ];
-      paths = [ "/var/lib/balance/files" ];
+      paths = [ config.services.balance.storage.path ];
     };
 
     # Only on the labs bridge, the router lets the front door in.

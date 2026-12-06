@@ -23,6 +23,7 @@ installers/    live installer and recovery systems (installers/chromebook: per b
 secrets/       sops files shared by a host type (common.yaml by every host)
 docs/          design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
+claude/        working notes for AI assistant sessions, not for humans
 .github/       CI: every check on pull requests and pushes to main, a weekly flake.lock update pull request
 ```
 
