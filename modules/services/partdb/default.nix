@@ -33,15 +33,6 @@ in
       poolConfig."request_terminate_timeout" = "60s";
     };
 
-    # The module sets APP_SHARE_DIR here but never creates it, the parent is root owned (tmpfiles makes it for
-    # env.local). Without it the Symfony cache never saves and workers deadlock on its stampede flocks.
-    # Fixed upstream in nixpkgs b7dcd54f64 (master, not in 26.05), drop on 26.11.
-    systemd.tmpfiles.settings."10-part-db"."/var/lib/part-db/share".d = {
-      user = "part-db";
-      group = "part-db";
-      mode = "0750";
-    };
-
     homelab.publish.upstream.port = 80;
 
     # Its data is the database: nixpkgs' package keeps attachments' directories in the store, nothing to add.

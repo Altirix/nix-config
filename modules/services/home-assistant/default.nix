@@ -31,6 +31,9 @@ in
       config = {
         default_config = { };
         homeassistant.external_url = cfg.url;
+        # Home Assistant keeps these in its own storage from 2026.8: it reads them from here once, on its first
+        # start (an upgrade or a new install), then only the UI changes them (Settings > System > Network) and it
+        # shows a repair notice for the YAML. Kept so that first start has the front door's addresses.
         http = {
           server_port = port;
           use_x_forwarded_for = true;

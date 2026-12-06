@@ -60,7 +60,8 @@ in
     # vgpu4nixos keeps the kernel modules in `bin`, nixpkgs' nvidia module (guests) looks for them in `mod`.
     hardware.nvidia.package = driver // { mod = driver.bin; };
 
-    nixpkgs.config.allowUnfreePredicate = pkg: lib.hasPrefix "nvidia" (lib.getName pkg);
+    # The drivers, and the GRID zip they are built from (NVIDIA-GRID-..., requireFile marks what it asks for unfree).
+    nixpkgs.config.allowUnfreePredicate = pkg: lib.hasPrefix "nvidia" (lib.toLower (lib.getName pkg));
 
     system.extraDependencies = lib.optional (!guest && r != null && r.zipSha256 != null) zip;
   };
