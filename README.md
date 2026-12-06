@@ -10,7 +10,8 @@ Flake for the homelab hosts.
   the extra blocks it needs and hold the values shared by every host of that type.
 - `hosts/` say what is specific to one machine and import one of those type modules.
 - Packages nixpkgs lacks (KiCad master, REA and Ghidra, MCP servers) are built and cached in
-  [Altirix/nix-packages](https://github.com/Altirix/nix-packages), a flake input (`modules/packages.nix`).
+  [Altirix/nix-packages](https://github.com/Altirix/nix-packages), a flake input (`modules/packages.nix`). Balance
+  comes from there whole, packages and NixOS module (`modules/services/balance`).
 
 ## Layout
 
@@ -54,6 +55,7 @@ CI (`.github/workflows/checks.yml`) evaluates every host and builds every check 
 | `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says |
+| `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 
 Every Monday Dependabot bumps the pinned actions and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.
