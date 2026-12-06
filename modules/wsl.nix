@@ -69,6 +69,13 @@ in
       ];
     };
 
+    # Deploys build here: KiCad, Ghidra and REA come from the lab's cache, which CI fills, not from hours of building
+    # (modules/services/cache/README.md, Using it from a host, has what trusting its key means).
+    nix.settings = {
+      extra-substituters = [ "https://cache.peacocks.me/ci" ];
+      extra-trusted-public-keys = [ "ci:0gozQ1SLHPvtLyVHm/a8CGaC/ea0fXuqUkGsnGj2wW4=" ];
+    };
+
     # What deploying and installing the other hosts takes, nixos-rebuild comes with NixOS. homelab-deploy switches
     # and checks hosts (README.md, Install and deploy). openssl makes the secrets the READMEs generate (openssl rand).
     # gh sets the repos' CI secrets and variables and runs their workflows (modules/services/cache/README.md).

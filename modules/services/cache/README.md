@@ -55,11 +55,18 @@ and restart `atticd`, which invalidates every token.
 
 ## Using it from a host
 
-Nothing does yet, and lab hosts shouldn't: the cache signs with a key that lives on ionos-de, so whoever takes over
+Lab hosts don't, and shouldn't: the cache signs with a key that lives on ionos-de, so whoever takes over
 the edge could serve any host that trusts it whatever they like. A lab-side cache with its own key is the place for
-hosts to pull from. A machine that only builds (a workstation running `homelab-deploy`) can add:
+hosts to pull from.
+
+The WSL box does (`modules/wsl.nix`), so a deploy fetches KiCad, Ghidra and REA and doesn't build them. It builds
+what the lab hosts run, so the same holds one step removed: a taken edge could hand it a tampered build, which the
+next deploy puts on a host. Another machine that only builds (a workstation running `homelab-deploy`) adds the same:
 
 ```nix
 nix.settings.extra-substituters = [ "https://cache.peacocks.me/ci" ];
 nix.settings.extra-trusted-public-keys = [ "<public key>" ];
 ```
+
+Until the WSL box is rebuilt with these, pass them for one deploy:
+`homelab-deploy switch <host> -- --option extra-substituters https://cache.peacocks.me/ci --option extra-trusted-public-keys '<public key>'`.
