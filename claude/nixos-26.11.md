@@ -7,28 +7,20 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 | Item | Value |
 |---|---|
 | nix-config | On `nixos-26.11` (commit `dd3cfca` of nixpkgs, 2026-12-03). All checks pass in CI. |
-| nix-packages | Still on `nixos-26.05`. The port is open (below). |
-| Mixed releases | The hosts use the packages that nix-packages built on 26.05. The `mcp`, `rea` and `balance` checks pass with that. |
+| nix-packages | On `nixos-26.11`, the same nixpkgs commit. The pin here is commit `dd66ab0`. |
 | Other flake inputs | Not moved. The weekly lock update moves them. |
 | Deploys | None. No host runs 26.11 yet. |
 
-## Open: port nix-packages to 26.11
+## nix-packages on 26.11
 
-The owner gave this task to the next session. `nix flake check --no-build` in nix-packages fails on 26.11 in two places.
-
-| Failure | Where | What changed in nixpkgs |
-|---|---|---|
-| `unexpected argument 'openjdk21'` | `rea/ghidra.nix`, `ghidra-bin.override { openjdk21 = openjdk25; }` | `ghidra-bin` is 12.2 and takes `openjdk25` itself. The override of the JDK, the version and the source is probably not necessary. The ARCompact part stays. |
-| `without required argument "pnpm_10_latest"` | `balance/pnpm-deps.nix`, `balance/server.nix`, `balance/web.nix` | The attribute is gone. nixpkgs has `pnpm_10`, `pnpm_11`, `pnpm_12`. Another pnpm can change the hash of the pnpm store (`balance/default.nix` tells how to get the new one). |
-
-Steps:
-
-1. In nix-packages, set `nixos-26.11` in `flake.nix` and move the lock (Lock file, below).
-2. Fix the two failures. Run `nix flake check --no-build` until it passes.
-3. Start its `checks` workflow on the branch. It builds each package (KiCad and Ghidra take long without the cache).
-4. Keep `system.stateVersion = "26.05"` in `balance/checks.nix`. The `balance` VM has that value, so it keeps PostgreSQL 17.
-5. In nix-config, move the nix-packages pin to the new commit and run the checks. `mcp`, `rea` and `balance` test what the packages do.
-6. Then update the comment on the `nix-packages` input in `flake.nix` if it changed.
+| Item | Detail |
+|---|---|
+| Ghidra | nixpkgs has 12.2 on Java 25. `rea/ghidra.nix` only adds the ARCompact module now. |
+| kicad-python | nixpkgs checks a Python version against the wheel. The version is now `0.10.0.dev0-unstable-2026-11-27`. |
+| Balance | `pnpm_10` replaces `pnpm_10_latest`. The hash of the pnpm store did not change. |
+| Balance commit | `b959d17`, the head of upstream's `main` on 2026-12-06. |
+| `balance/checks.nix` | Keeps `system.stateVersion = "26.05"`. The `balance` VM has that value, so it keeps PostgreSQL 17. |
+| Merge order | Merge the nix-packages branch first (a merge commit, not a squash). The pin must be a commit of its `main`. |
 
 ## Lock file in a cloud session
 
@@ -39,6 +31,8 @@ Steps:
 | Get the commit | `nix flake prefetch --json "git+https://github.com/nixos/nixpkgs?ref=refs/heads/nixos-26.11&shallow=1"` |
 | Write the lock | In `flake.lock`, set `rev`, `narHash` (the `hash` from the step before) and `lastModified` of the input's node, and `original.ref`. |
 | Check | `nix flake metadata` must accept the lock. The `eval` job in CI fetches the tarball and checks the hash. |
+| An input of an attached repository | `nix flake lock --override-input nix-packages github:Altirix/nix-packages/<rev>` works. It keeps `original`. |
+| A fetch in the build sandbox | Add `--option extra-sandbox-paths /root/.ccr/ca-bundle.crt`. The proxy of the session signs TLS again, and the sandbox does not have its CA. |
 
 ## What 26.11 changed here
 
