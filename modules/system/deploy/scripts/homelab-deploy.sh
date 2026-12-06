@@ -140,11 +140,16 @@ activate() {
   local dest=$1 new=$2 after=$3 settle_for=$4
   local prev before after_failed new_failed start deadline settled rc=0 current
 
-  log "$dest: copying $new"
-  # Unsigned paths built here, which nix only accepts from a trusted user (admin is, through wheel).
-  if ! NIX_SSHOPTS="${ssh_opts[*]}" nix copy --no-check-sigs --to "ssh-ng://$dest" "$new"; then
-    log "$dest: copying failed, nothing changed"
-    return 1
+  # A host that built its own closure (buildOnTarget) has it already, and this box doesn't.
+  if remote "$dest" nix-store --check-validity "$new" 2>/dev/null; then
+    log "$dest: has $new"
+  else
+    log "$dest: copying $new"
+    # Unsigned paths built here, which nix only accepts from a trusted user (admin is, through wheel).
+    if ! NIX_SSHOPTS="${ssh_opts[*]}" nix copy --no-check-sigs --to "ssh-ng://$dest" "$new"; then
+      log "$dest: copying failed, nothing changed"
+      return 1
+    fi
   fi
 
   if ! prev=$(remote "$dest" readlink -f /run/current-system) || [[ -z $prev ]]; then
