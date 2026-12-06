@@ -99,6 +99,17 @@ Add one to `people` in `hosts/virtual/auth/default.nix` (groups: `web_users` for
 once it switches), deploy `auth`, and send them a reset link (step 4). Removing them deletes them on the next deploy. Their tokens stop at the latest 15 minutes later; end their
 sessions at once with `kanidm person session list <name>` / `destroy`.
 
+## Upgrades
+
+nixpkgs keeps one package for each Kanidm release (`pkgs.kanidm_1_12`). `server.nix` pins one. Kanidm only upgrades
+from the release before, so move one release at a time.
+
+1. On `auth`, run `sudo kanidmd domain upgrade-check`. Fix what it reports.
+2. Set the next release in `server.nix` (`package`).
+3. Deploy `auth`: `homelab-deploy switch auth`. Kanidm migrates its database when it starts.
+
+A rollback does not undo the migration. To go back, restore the last backup (Backups) on the old release.
+
 ## Backups
 
 Nightly to `/var/lib/kanidm/backups`, 7 kept. Restore on a fresh VM with

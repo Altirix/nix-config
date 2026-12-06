@@ -62,8 +62,9 @@ in
 
   config = lib.mkIf cfg.enable {
     services.kanidm = {
-      # Its secret-provisioning patches take idm_admin's password from a file.
-      package = pkgs.kanidm_1_11.withSecretProvisioning;
+      # Its secret-provisioning patches take idm_admin's password from a file. Pinned to a release: Kanidm only
+      # upgrades from the release before, one at a time (README.md, Upgrades).
+      package = pkgs.kanidm_1_12.withSecretProvisioning;
 
       server = {
         enable = true;
