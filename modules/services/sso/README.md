@@ -104,7 +104,7 @@ sessions at once with `kanidm person session list <name>` / `destroy`.
 nixpkgs keeps one package for each Kanidm release (`pkgs.kanidm_1_12`). `server.nix` pins one. Kanidm only upgrades
 from the release before, so move one release at a time.
 
-1. On `auth`, run `sudo kanidmd domain upgrade-check`. Fix what it reports.
+1. On `auth`, run `sudo kanidmd domain upgrade-check -c /etc/kanidm/server.toml`. Fix what it reports.
 2. Set the next release in `server.nix` (`package`).
 3. Deploy `auth`: `homelab-deploy switch auth`. Kanidm migrates its database when it starts.
 
