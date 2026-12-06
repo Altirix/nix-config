@@ -58,14 +58,14 @@
     },
     "nix-packages": {
       "inputs": {
-        "nixpkgs": "nixpkgs_2"
+        "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796506488,
-        "narHash": "sha256-EmLS4cccMMB5mVoYjMVBkz+9i9oDC9RLKysgn11mCo0=",
+        "lastModified": 1796529205,
+        "narHash": "sha256-YYI8IVALhTQIR7jlNoS2GlyxKXFMGHl11RTTMXIDP4g=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "11d53d7e85ecedd71344c2d1b9a5c217cd2b46a8",
+        "rev": "0d140ba36fe1f1e920cd443ff179172e9e468e7e",
         "type": "github"
       },
       "original": {
@@ -133,7 +133,7 @@
         "fastapi-dls-nixos": "fastapi-dls-nixos",
         "nix-packages": "nix-packages",
         "nixos-wsl": "nixos-wsl",
-        "nixpkgs": "nixpkgs",
+        "nixpkgs": "nixpkgs_2",
         "sops-nix": "sops-nix",
         "vgpu4nixos": "vgpu4nixos"
       }
