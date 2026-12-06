@@ -608,4 +608,6 @@ table's spelling (package and mode suffixes), so searches match on substrings an
 
 ## context7 (8104)
 
-Serves its own `/mcp` (no `/sse`). An API key is optional, per client: `--header "Context7-API-Key: <key>"`.
+Serves its own `/mcp` (no `/sse`). An API key is optional, per client: `--header "Context7-API-Key: <key>"`. From 4.x
+the server refuses clients without a key by default. The preset sets `MCP_AUTH_ENFORCEMENT=observe`, so a key stays
+optional.
