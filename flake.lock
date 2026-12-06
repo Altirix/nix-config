@@ -56,6 +56,24 @@
         "type": "github"
       }
     },
+    "nix-packages": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_2"
+      },
+      "locked": {
+        "lastModified": 1796506488,
+        "narHash": "sha256-EmLS4cccMMB5mVoYjMVBkz+9i9oDC9RLKysgn11mCo0=",
+        "owner": "Altirix",
+        "repo": "nix-packages",
+        "rev": "11d53d7e85ecedd71344c2d1b9a5c217cd2b46a8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "nix-packages",
+        "type": "github"
+      }
+    },
     "nixos-wsl": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -93,10 +111,27 @@
         "type": "github"
       }
     },
+    "nixpkgs_2": {
+      "locked": {
+        "lastModified": 1794872590,
+        "narHash": "sha256-E+XLAfnC7+bdr4qlEgRv6cdGmiqTU5oeFNKCha7epqQ=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "f68407657ad294471eb4b2e65d193df26edf729f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "disko": "disko",
         "fastapi-dls-nixos": "fastapi-dls-nixos",
+        "nix-packages": "nix-packages",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs",
         "sops-nix": "sops-nix",

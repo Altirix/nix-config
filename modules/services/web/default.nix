@@ -1,4 +1,4 @@
-{ config, lib, pkgs, nodes, utils, ... }:
+{ config, lib, pkgs, nodes, utils, homelabPackages, ... }:
 
 # nginx sites, each either serves files from `root` or proxies to an `upstream` (usually across the tunnel),
 # with neither `/` is a 404 and only `locations` answer. A site can instead take what other hosts publish (`from`,
@@ -267,7 +267,7 @@ let
       policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
     })) gatewayRoutes;
   };
-  agentgateway = pkgs.callPackage ./packages/agentgateway.nix { };
+  inherit (homelabPackages) agentgateway;
   # Checked by agentgateway itself at build, a config it would refuse never deploys.
   gatewayConfigFile = pkgs.runCommand "agentgateway.yaml" {
     config = (pkgs.formats.yaml { }).generate "agentgateway-unchecked.yaml" gatewayConfig;

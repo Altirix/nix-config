@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, homelabPackages, ... }:
 
 # REA, reverse engineering over MCP. Ghidra is the native engine (Hopper and IDA are unfree),
 # jadx-headless-mcp the Android one. Each project in `projects` has a supergateway of its own (rea@<project>,
@@ -19,7 +19,7 @@
 # together capped at `memoryMax`. REA_GHIDRA_STARTUP_TIMEOUT_MS bounds imports.
 let
   cfg = config.homelab.mcp.rea;
-  rea = pkgs.callPackage ../packages/rea.nix { staticOnly = !cfg.dynamic; };
+  rea = if cfg.dynamic then homelabPackages.rea else homelabPackages.rea-static;
   # Playwright's own build, playwright-core launches it with --no-sandbox (no user namespaces here).
   chromium = "${pkgs.playwright-driver.components.chromium}/chrome-linux64/chrome";
   # REA only takes unblob 26.6, nixpkgs has 26.3. Its test fixtures are in LFS, so fetch without them and skip the tests.
@@ -37,7 +37,7 @@ let
     };
     doCheck = false;
   });
-  supergateway = pkgs.callPackage ../packages/supergateway.nix { };
+  inherit (homelabPackages) supergateway;
   user = p: "rea-${p}";
 
   # A config/rea-tools-*.txt as a list of tool names, its comments and blank lines left out.
@@ -146,7 +146,7 @@ in
       homelab.publish = {
         # Each project's MCP endpoints on their own (the edge audits them), the rest of /rea/ as is.
         locations = { "/rea/".port = cfg.port; } // lib.listToAttrs (lib.concatMap (p: map (mcp:
-          lib.nameValuePair "/rea/${p}/${mcp}" { port = cfg.port; path = "/${p}/${mcp}"; mcp = true; })
+          lib.nameValuePair "/rea/${p}/${mcp}" { inherit (cfg) port; path = "/${p}/${mcp}"; mcp = true; })
           [ "mcp" "cli/mcp" ]) projects);
         maxBodySize = "1g";
       };

@@ -9,6 +9,8 @@ Flake for the homelab hosts.
 - `modules/{compute,storage,virtual,edge,printer,wsl}.nix` compose the blocks for a type of host, import
   the extra blocks it needs and hold the values shared by every host of that type.
 - `hosts/` say what is specific to one machine and import one of those type modules.
+- Packages nixpkgs lacks (KiCad master, REA and Ghidra, MCP servers) are built and cached in
+  [Altirix/nix-packages](https://github.com/Altirix/nix-packages), a flake input (`modules/packages.nix`).
 
 ## Layout
 
@@ -20,6 +22,7 @@ installers/    live installer and recovery systems (installers/chromebook: per b
 secrets/       sops files shared by a host type (common.yaml by every host)
 docs/          design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
+.github/       CI: every check on pull requests and pushes to main, a weekly flake.lock update pull request
 ```
 
 | Read | For |
@@ -31,9 +34,37 @@ tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 | [modules/networking/README.md](modules/networking/README.md) | labs (VLAN 100), address pinning, labs-mesh, where the router's config lives |
 | [modules/services/incus/README.md](modules/services/incus/README.md) | ssh into VMs, Windows VMs, vGPU |
 | [modules/services/mcp/README.md](modules/services/mcp/README.md) | MCP servers for agents, presets, who can reach them |
+| [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
+| [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
 | [docs/scope-usability.md](docs/scope-usability.md) | what host-driven config covers |
+
+## Checks
+
+CI (`.github/workflows/checks.yml`) evaluates every host and builds every check in `tests/default.nix`:
+
+| Check | Covers |
+|---|---|
+| `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
+| `lint` | deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), ruff (`ruff.toml`), actionlint, links between the docs, every sops file covered by `.sops.yaml` and encrypted, no private keys |
+| `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
+| `mcp`, `rea` | the MCP servers and REA in VMs |
+| `cache` | the attic cache: its signing key, scoped tokens, public pulls |
+| `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites |
+| `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
+| `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says |
+
+Every Monday Dependabot bumps the pinned actions and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
+updating every input, and runs the checks on it.
+
+Locally, the fast ones first:
+
+```sh
+nix flake check --no-build
+nix build -L .#checks.x86_64-linux.policy .#checks.x86_64-linux.lint
+nix flake check -L
+```
 
 ## Secrets
 
@@ -52,18 +83,51 @@ host and no host builds without one. There is no root or console password.
 nix run github:nix-community/nixos-anywhere -- --flake .#<name> root@<ip>
 ```
 
-Deploy VMs by their labs name, built where you run it and copied over:
+Deploy from the checkout with `homelab-deploy` (on the WSL box, elsewhere `nix run .#homelab-deploy --`). It
+builds, switches, checks the host and rolls it back when the switch breaks it:
+
+```sh
+homelab-deploy switch auth logs           # one at a time, in this order, the first failure stops the rest
+homelab-deploy switch andromeda           # a hypervisor goes on its own, see below
+homelab-deploy status                     # what every host runs against origin/main (fetched first)
+homelab-deploy status --rev HEAD --no-fetch
+```
+
+Where a host is reached and built comes from its config (`homelab.deploy`, modules/system/deploy): VMs at
+`<name>.labs.internal`, built here and copied over; the hypervisors at `<name>.mgmt.internal`, each building its own
+closure. Hosts the flake has no address for (wsl, ionos-de, the SBCs, the chromebook installers) aren't deployed or
+reported by it until their `homelab.deploy.host` is set; use `nixos-rebuild` for them.
+
+A switch:
+
+1. builds every named host's closure first, so a config that doesn't build touches no host,
+2. arms a timer on the host that switches back to what was running unless the deploy confirms within
+   `rollbackAfter` (300 s, hypervisors 900 s), so a host the switch cuts off (network, ssh) comes back on its own,
+3. switches in a transient unit, which finishes even if ssh drops,
+4. waits for systemd's jobs to finish (`settleTimeout`, 120 s, hypervisors 300 s) and a few seconds more, then
+   compares the failed units with those failed before the switch,
+5. if nothing new failed, cancels the timer. Otherwise it prints the new failures with their journal, switches
+   back at once and exits non-zero.
+
+Units already failed before the switch are reported but don't fail it, so a deploy can fix them. A rollback leaves
+the failed generation in the boot menu, not as the default. Exit codes: 0 healthy, 1 failed and back on the
+previous generation or nothing changed (`status`: a host isn't on the revision or is unreachable), 2 failed and the rollback isn't
+confirmed (unreachable after `rollbackAfter` plus 3 minutes: go to its console), 64 usage.
+
+The hypervisors carry ceph's mons and every VM, so the tool only deploys them one per run (`homelab.deploy.alone`):
+check `ceph -s` before the next, ceph recovering isn't a failed unit. A failed one is rolled back like any host, and
+that rollback restarts ceph and incus once more. `--keep-failed` reports failed units but keeps the new generation
+(exit 1), for when switching back would hurt more than the failure; a host the switch cuts off still rolls itself
+back.
+
+`status` reads `nixos-version --configuration-revision` over ssh: up to date, behind or ahead of the revision by
+some commits, diverged, dirty (built from an uncommitted tree), or unreachable.
+
+`nixos-rebuild` works as before, without the checks:
 
 ```sh
 nixos-rebuild switch --flake .#<name> --target-host admin@<name>.labs.internal --sudo
-```
-
-The hypervisors build on themselves (`--build-host`), each its own closure:
-
-```sh
-for h in andromeda bode centaurus; do
-  nixos-rebuild switch --flake .#$h --target-host admin@$h.mgmt.internal --build-host admin@$h.mgmt.internal --sudo
-done
+nixos-rebuild switch --flake .#<h> --target-host admin@<h>.mgmt.internal --build-host admin@<h>.mgmt.internal --sudo
 ```
 
 VMs and the printers install differently, see [hosts/README.md](hosts/README.md) and

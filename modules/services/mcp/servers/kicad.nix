@@ -1,4 +1,4 @@
-{ config, lib, pkgs, utils, ... }:
+{ config, lib, pkgs, utils, homelabPackages, ... }:
 
 # KiCad projects for agents (README.md, kicad). Each project is a clone of its source (GitHub, with a commit to start
 # from) in `dir`/<project> with its own KiCad MCP Pro server, published at /kicad/<project>/mcp and confined to it:
@@ -10,18 +10,18 @@
 let
   cfg = config.homelab.mcp.kicad;
   inherit (lib) mkOption types;
-  # KiCad's development branch, for its headless API server (packages/kicad-master.nix): everything that reads or
+  # KiCad's development branch, for its headless API server (nix-packages kicad/kicad-master.nix): everything that reads or
   # writes a project's files is this one KiCad, so they're never in two formats.
-  kicad = pkgs.callPackage ../packages/kicad-master.nix { };
+  kicad = homelabPackages.kicad-master;
   # Its symbol and footprint libraries (no 3D models in -small), in store paths of their own.
   symbols = "${kicad.libraries.symbols}/share/kicad";
   footprints = "${kicad.libraries.footprints}/share/kicad";
   # KiCad's config directory for this version (a development build calls itself 10.99), where its global library
   # tables live.
   kicadConfig = p: "/var/lib/mcp-kicad-${p}/.config/kicad/10.99";
-  server = pkgs.callPackage ../packages/kicad-mcp-pro.nix { inherit kicad; };
-  # The router agents use (packages/kicad-routing-tools.nix).
-  routingTools = pkgs.callPackage ../packages/kicad-routing-tools.nix { };
+  server = homelabPackages.kicad-mcp-pro;
+  # The router agents use (nix-packages kicad/kicad-routing-tools.nix).
+  routingTools = homelabPackages.kicad-routing-tools;
   # Where the libraries are, for the server (and its kicad-cli) and the headless KiCad alike: what the library
   # tables' ${KICAD10_...} and ${KICAD11_...} stand for.
   libraryEnv = {

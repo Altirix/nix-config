@@ -7,6 +7,11 @@ ones on the internet (From outside). The VMs open every port they serve: a firew
 on it, so none of what keeps them apart lives there. stdio servers share one process, and with it any state,
 between clients. They run on labs, split by what a compromise of one gives away (Where servers run).
 
+What nixpkgs lacks or has too old (KiCad master, KiCad MCP Pro, KiCadRoutingTools, REA and its Ghidra, the npm
+servers, fdfdb) is built in [Altirix/nix-packages](https://github.com/Altirix/nix-packages), which caches it, and
+reaches the modules as `homelabPackages` (`modules/packages.nix`). The `nix-packages <dir>/<file>` paths below are
+files there.
+
 ## Where servers run
 
 A VM is the boundary: servers on one share its egress, its root and whatever its other servers hold.
@@ -222,7 +227,7 @@ daily around 04:20 by `mcp-jlcpcb-catalog` in `/var/lib/mcp-jlcpcb/build`, then 
 `/var/lib/mcp-jlcpcb/catalog` and the server restarted; until the first build finishes (a few minutes after the first
 boot) the server has no catalog. Its JLCPCB Open API, PCB and 3D-printing tools, order placing among them, are only
 listed with API credentials, which it isn't given, and its `jlcpcb_refresh_database` never: it deletes the catalog in
-use to rebuild it, for minutes (`packages/jlcpcb-mcp-tools.patch`).
+use to rebuild it, for minutes (`nix-packages mcp/jlcpcb-mcp-tools.patch`).
 
 ```sh
 systemctl start mcp-jlcpcb-catalog   # rebuild now
@@ -485,8 +490,8 @@ that doesn't exist is an error, boards are generated or created first. A project
 every agent on it: two agents editing different boards at once take it from each other.
 
 Routing (`mode = "experimental"` on `mcp`, KiCad MCP Pro keeps it behind that) is KiCadRoutingTools
-(`packages/kicad-routing-tools.nix`, built from source, its Rust router too), in place of FreeRouting, which on a board
-that already had copper never finished a pass. Its scripts work on files: `route_krt_start` saves the open board,
+(`nix-packages kicad/kicad-routing-tools.nix`, built from source, its Rust router too), in place of FreeRouting,
+which on a board that already had copper never finished a pass. Its scripts work on files: `route_krt_start` saves the open board,
 copies it with its `.kicad_pro` and `.kicad_dru` into `.kicad-mcp/krt/` and runs one there in the background
 (`autoroute.py` for the whole chain, or step by step: `route_planes.py`, the fan-outs, `route_diff.py`, `route.py`
 with its length and time matching), returning straight away, or with the output when it ends within
@@ -496,12 +501,12 @@ made since the copy are lost, so agents leave the board alone meanwhile. `route_
 routing skills (`skills/plan-pcb-routing`). It routes to the fab limits in the project's rules: autoroute.py reads
 the `.kicad_pro` and `.kicad_dru`, and where they disagree it goes by the `.kicad_dru` and says so (on the PalmRemote
 core board, 0.1 mm tracks and 0.45 mm vias, which KiCad's DRC then flags against the project's 0.2 and 0.5), so keep
-the two the same; the other scripts take the limits as options (`packages/kicad-mcp-pro-krt.patch`). `route_differential_pair`, `route_tune_length` and
-`tune_diff_pair_length` don't draw: they write the width, gap, skew and length targets into the project's design
+the two the same; the other scripts take the limits as options (`nix-packages kicad/kicad-mcp-pro-krt.patch`).
+`route_differential_pair`, `route_tune_length` and `tune_diff_pair_length` don't draw: they write the width, gap, skew and length targets into the project's design
 rules (`<project>.kicad_dru`, committed with it) and report the lengths as they are, DRC checks them. Every edit
 goes straight to the file, there's no undo on the server: commit before anything big, `git revert` is the undo.
 
-Agents also get the project as they would on a PC (`packages/kicad-mcp-pro-workspace.patch`), so they aren't
+Agents also get the project as they would on a PC (`nix-packages kicad/kicad-mcp-pro-workspace.patch`), so they aren't
 limited to what the tools above return: `file_list`, `file_read`, `file_search` (git grep), `file_write` and
 `file_edit` anywhere in its repo but its `.git` (binary files as base64, up to 8 MB; images read back as
 images); `shell_run`, a bash in the repo as its server, with kicad-cli, git
@@ -524,9 +529,9 @@ VM as that project's user: it reaches what the server does, its repo and the int
 project, and `readonly` mode leaves only the reads.
 
 That API server only exists in KiCad's development branch (what becomes KiCad 11), so every KiCad on the server is
-that one (`packages/kicad-master.nix`, pinned, compiled by the build host, an hour or so), with KiCad MCP Pro patched
-to open the selected board (`packages/kicad-mcp-pro-headless.patch`) and kicad-python built from git against it
-(with `packages/kicad-python-create-items.patch`, its fix for creating items).
+that one (`nix-packages kicad/kicad-master.nix`, pinned, an hour or so to compile, built by that repo's CI and pulled
+from the cache), with KiCad MCP Pro patched to open the selected board (`nix-packages kicad/kicad-mcp-pro-headless.patch`)
+and kicad-python built from git against it (with `nix-packages kicad/kicad-python-create-items.patch`, its fix for creating items).
 **It saves in its own file format (10.99), which KiCad 10 doesn't open**: use a KiCad nightly, or export copies KiCad
 10 opens (`kicad-cli pcb downgrade -o board-k10.kicad_pcb board.kicad_pcb`, `kicad-cli sch downgrade`, with KiCad
 master). Bump KiCad and kicad-python together, their API definitions have to match.
@@ -596,10 +601,10 @@ homelab.mcp.kicad.projects.scratch = { port = 9203; protect = [ ]; };
 
 NAND flash by part number or by the ID its READ ID returns, with the controllers that support it, from
 [iTXTech/fdfdb](https://github.com/iTXTech/fdfdb) (CC BY-NC-SA 4.0): the flash tables of Silicon Motion, Phison,
-Maxio, JMicron, Innostor, YEESTOR, ChipsBank, Alcor, FirstChip and SandForce tools. `packages/fdfdb-mcp.py` reads
-them into one index at build time, so a table whose format changed fails the build. Part numbers keep each
+Maxio, JMicron, Innostor, YEESTOR, ChipsBank, Alcor, FirstChip and SandForce tools. `nix-packages mcp/fdfdb-mcp.py`
+reads them into one index at build time, so a table whose format changed fails the build. Part numbers keep each
 table's spelling (package and mode suffixes), so searches match on substrings and IDs on shared prefixes. Bump
-`rev` and `hash` in `packages/fdfdb.nix` for new tables.
+`rev` and `hash` in `nix-packages mcp/fdfdb.nix` for new tables.
 
 ## context7 (8104)
 

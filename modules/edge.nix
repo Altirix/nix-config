@@ -6,6 +6,8 @@
     ./services/wireguard
     ./services/web
     ./services/sso/gateway.nix
+    ./services/cache
+    ./services/backup
   ];
 
   homelab = {
@@ -17,6 +19,10 @@
   networking.nftables.enable = true;
   networking.firewall.enable = true;
   networking.useNetworkd = true;
+
+  # The static sites, copied over by hand (hosts/edge/ionos-de/services.nix). The rest is in this repo, sops or
+  # disposable: ACME certificates are issued again and the cache (services/cache) refills.
+  homelab.backup.paths = [ "/var/www" ];
 
   # Key-only (system/ssh.nix), reachable from anywhere.
   networking.firewall.allowedTCPPorts = [ 22 ];

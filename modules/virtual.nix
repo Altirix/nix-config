@@ -13,6 +13,8 @@
     ./services/partdb
     ./services/home-assistant
     ./services/sso/server.nix
+    # Off until a host sets homelab.backup (services/backup/README.md), the service modules say what goes in.
+    ./services/backup
   ];
 
   # Its size, carried by its pin profile (modules/compute.nix): set here, not with `incus config set` on the
@@ -47,6 +49,9 @@
     # Time from the router's NTP server, the one thing labs may open on it (Altirix/Mikrotik): every zone keeps
     # its clock without reaching out, the shared zone included (Kanidm's tokens and passkeys depend on it).
     networking.timeServers = [ config.homelab.labs.gateway ];
+
+    # Deploys reach a VM by its labs name (the router's DNS), only once it has an address there.
+    homelab.deploy.host = lib.mkIf (config.homelab.labs.address != null) "${config.networking.hostName}.labs.internal";
 
     virtualisation.incus.agent.enable = lib.mkDefault true;
 

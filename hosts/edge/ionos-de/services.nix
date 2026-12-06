@@ -1,7 +1,7 @@
 # This host's sites: static ones from the old box (copy /var/www/<site>/public over after install), and the lab's
 # services it fronts (`from`). Each service's README has its secrets and router rules, every domain's A record points
 # here before the first deploy (ACME).
-{ nodes, ... }:
+{ config, nodes, ... }:
 
 let
   mcpWeb = nodes.mcp-web.config;
@@ -13,6 +13,12 @@ in
   homelab.sso.gateway = {
     enable = true;
     server = "auth";
+  };
+
+  # modules/services/cache, the site below.
+  homelab.cache = {
+    enable = true;
+    domain = "cache.peacocks.me";
   };
 
   homelab.web.sites = {
@@ -84,6 +90,15 @@ in
       https = true;
       from = [ "partdb" ];
       sso.title = "Part-DB";
+    };
+
+    # modules/services/cache. attic checks its own tokens, pulls from a public cache need none. Uploads are whole
+    # NARs, no size limit.
+    cache = {
+      domains = [ config.homelab.cache.domain ];
+      https = true;
+      upstream = "http://127.0.0.1:${toString config.homelab.cache.port}";
+      maxBodySize = "0";
     };
 
     # modules/services/home-assistant

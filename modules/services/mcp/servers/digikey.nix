@@ -1,6 +1,6 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, homelabPackages, ... }:
 
-# DigiKey's Product Information v4 API (packages/digikey-mcp.nix): search, details, quantity pricing, substitutes and
+# DigiKey's Product Information v4 API (nix-packages mcp/digikey-mcp.nix): search, details, quantity pricing, substitutes and
 # media, in `site`'s currency. Only reads: the app's client credentials (2-legged OAuth) reach no orders or account.
 # Make an app at developer.digikey.com (Production, Product Information v4) and put its Client ID and Secret in the
 # host's sops file as digikey-client-id and digikey-client-secret; the host doesn't build without them.
@@ -23,7 +23,7 @@ in
 
   config = {
     homelab.mcp.servers.digikey = {
-      command = lib.mkDefault (lib.getExe (pkgs.callPackage ../packages/digikey-mcp.nix { }));
+      command = lib.mkDefault (lib.getExe homelabPackages.digikey-mcp);
       port = lib.mkDefault 8117;
       environment = {
         DIGIKEY_LOCALE_SITE = cfg.site;

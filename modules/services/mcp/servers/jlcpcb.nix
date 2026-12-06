@@ -1,12 +1,12 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, homelabPackages, ... }:
 
-# JLCPCB and LCSC parts (packages/jlcpcb-mcp.nix): parametric search of a local catalog of every JLC part, built from
+# JLCPCB and LCSC parts (nix-packages mcp/jlcpcb-mcp.nix): parametric search of a local catalog of every JLC part, built from
 # yaqwsx/jlcparts, with live LCSC stock, price breaks and datasheets from LCSC's own API per query. No account or key,
 # and no site to be turned away from. JLC assembly stock is the catalog's, as of its last build: rebuilt daily
 # (mcp-jlcpcb-catalog) beside the server, then swapped in.
 let
   cfg = config.homelab.mcp.servers.jlcpcb;
-  package = pkgs.callPackage ../packages/jlcpcb-mcp.nix { };
+  package = homelabPackages.jlcpcb-mcp;
   state = "/var/lib/mcp-jlcpcb";
   # After a new catalog is swapped in (the build leaves `swapped`), the server restarts onto it, queued (--no-block):
   # the server is ordered after the catalog unit, so a restart waited for here would wait on this very unit, and

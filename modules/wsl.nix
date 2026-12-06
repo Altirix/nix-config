@@ -69,13 +69,16 @@ in
       ];
     };
 
-    # What deploying and installing the other hosts takes, nixos-rebuild comes with NixOS. openssl makes the secrets
-    # the READMEs generate (openssl rand).
+    # What deploying and installing the other hosts takes, nixos-rebuild comes with NixOS. homelab-deploy switches
+    # and checks hosts (README.md, Install and deploy). openssl makes the secrets the READMEs generate (openssl rand).
+    # gh sets the repos' CI secrets and variables and runs their workflows (modules/services/cache/README.md).
     environment.systemPackages = with pkgs; [
+      (callPackage ./system/deploy/package.nix { })
       nixos-anywhere
       sops
       age
       openssl
+      gh
     ];
 
     # WSL boots its own kernel, there is no bootloader to install.

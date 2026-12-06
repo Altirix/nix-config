@@ -1,0 +1,177 @@
+self:
+{ lib, pkgs, ... }:
+
+# modules/services/web as the edge hosts run it, in front of `backend` and reached from `client`: a tokens site lets
+# only its clients through and names them, a `from` site serves what the backend publishes, and an sso site sends
+# browsers to sign in instead of proxying them. The issuer is a stand-in (web-backend.conf), nobody signs in.
+let
+  # Tokens are 64 hex, like the real ones.
+  token = client: builtins.hashString "sha256" "web-test-${client}";
+
+  # The secrets a host's secrets.yaml would hold, encrypted at build time to a key made then (web-secrets.sh).
+  secrets = pkgs.runCommand "web-test-secrets" {
+    nativeBuildInputs = [ pkgs.age pkgs.sops ];
+    plain = builtins.toJSON {
+      api-token-laptop = token "laptop";
+      api-token-phone = token "phone";
+      oauth2-proxy-cookie-secret = builtins.hashString "sha256" "web-test-cookie";
+      # The sso site's client secret, keyed by client as homelab.sso.server's secretsFile is.
+      edge-app = "web-test-client-secret";
+    };
+  } (builtins.readFile ./web-secrets.sh);
+
+  names = [ "api.test" "pub.test" "app.test" ];
+in
+{
+  name = "web";
+
+  nodes = {
+    edge = { nodes, ... }: {
+      imports = [
+        self.inputs.sops-nix.nixosModules.sops
+        ../modules/services/logs
+        ../modules/services/web
+      ];
+      # As on the real host: modules/packages.nix.
+      _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
+
+      sops = {
+        defaultSopsFile = "${secrets}/secrets.yaml";
+        # sops-nix refuses a key in the store, it's copied out before the secrets are set up.
+        age.keyFile = "/run/web-test-age-key";
+        # The file is built, not in the source, so it can't be read at evaluation.
+        validateSopsFiles = false;
+      };
+      system.activationScripts = {
+        webTestAgeKey = lib.stringAfter [ "specialfs" ] "install -m 600 ${secrets}/key.txt /run/web-test-age-key";
+        setupSecrets.deps = [ "webTestAgeKey" ];
+      };
+
+      homelab.web = {
+        enable = true;
+        sso = {
+          issuer = "http://backend:8090/oauth2/openid/";
+          secretsFile = "${secrets}/secrets.yaml";
+        };
+        sites = {
+          api = {
+            domains = [ "api.test" ];
+            tokens = [ "laptop" "phone" ];
+            locations."/echo/" = "http://${nodes.backend.networking.primaryIPAddress}:8080/";
+          };
+          pub = {
+            domains = [ "pub.test" ];
+            from = [ "backend" ];
+          };
+          # sso needs https: ACME can't reach Let's Encrypt here, nginx serves the placeholder certificate it makes first.
+          app = {
+            domains = [ "app.test" ];
+            https = true;
+            sso = true;
+            upstream = "http://${nodes.backend.networking.primaryIPAddress}:8080";
+          };
+        };
+      };
+    };
+
+    backend = { config, ... }: {
+      imports = [
+        ../modules/services/web/publish.nix
+        # Only the address from modules/networking/labs.nix, whose routes are for incus, not the test network.
+        { options.homelab.labs.address = lib.mkOption { type = lib.types.str; }; }
+      ];
+
+      homelab.labs.address = config.networking.primaryIPAddress;
+      homelab.publish = {
+        locations."/files/" = {
+          port = 8081;
+          path = "/";
+        };
+        upstream.port = 8082;
+      };
+
+      services.nginx = {
+        enable = true;
+        appendHttpConfig = builtins.readFile ./web-backend.conf;
+      };
+      networking.firewall.allowedTCPPorts = [ 8080 8081 8082 8090 ];
+    };
+
+    client = { nodes, ... }: {
+      environment.systemPackages = [ pkgs.curl ];
+      networking.hosts.${nodes.edge.networking.primaryIPAddress} = names;
+    };
+  };
+
+  testScript = { nodes, ... }: ''
+    laptop = "${token "laptop"}"
+    phone = "${token "phone"}"
+    client_ip = "${nodes.client.networking.primaryIPAddress}"
+
+    def get(url, *args):
+        """Status, Location and body of one request from the client."""
+        flags = " ".join(args)
+        out = client.succeed(f"curl -ksS -o /tmp/body -w '%{{http_code}} %{{redirect_url}}' {flags} '{url}'")
+        status, _, location = out.partition(" ")
+        return int(status), location, client.succeed("cat /tmp/body")
+
+    start_all()
+    backend.wait_for_unit("nginx.service")
+    for port in (8080, 8081, 8082, 8090):
+        backend.wait_for_open_port(port)
+    edge.wait_for_unit("nginx.service")
+    edge.wait_for_open_port(80)
+    edge.wait_for_open_port(443)
+
+    with subtest("tokens: no token, no upstream"):
+        assert get("http://api.test/echo/hello")[0] == 401
+        assert get("http://api.test/echo/hello", "-H 'Authorization: Bearer nope'")[0] == 401
+        # The right token without its scheme is no token either.
+        assert get("http://api.test/echo/hello", f"-H 'Authorization: {laptop}'")[0] == 401
+        backend.fail("grep -q /hello /var/log/nginx/backend.log")
+
+    with subtest("tokens: a client's token reaches the backend, which never sees it"):
+        status, _, body = get("http://api.test/echo/hello?x=1", f"-H 'Authorization: Bearer {laptop}'")
+        assert status == 200, (status, body)
+        assert body.strip() == "direct /hello?x=1 authorization=[] user=[]", body
+        assert get("http://api.test/echo/other", f"-H 'Authorization: Bearer {phone}'")[0] == 200
+
+    with subtest("tokens: the access log names the client"):
+        edge.wait_until_succeeds(
+            f"journalctl -t nginx_access -o cat | grep -F '{client_ip} laptop ' | grep -qF 'GET /echo/hello?x=1'"
+        )
+        edge.wait_until_succeeds(f"journalctl -t nginx_access -o cat | grep -F '{client_ip} phone ' | grep -qF 'GET /echo/other'")
+        # The refused requests name nobody.
+        refused = edge.succeed("journalctl -t nginx_access -o cat | grep -F '\"GET /echo/hello HTTP'").splitlines()
+        assert len(refused) == 3 and all('" 401 ' in l and "laptop" not in l for l in refused), refused
+
+    with subtest("from: what the backend publishes, at its address"):
+        status, _, body = get("http://pub.test/files/a.txt")
+        assert status == 200 and body.strip() == "published location /a.txt", (status, body)
+        status, _, body = get("http://pub.test/anything")
+        assert status == 200 and body.strip() == "published site /anything", (status, body)
+
+    with subtest("sso: plain HTTP goes to https"):
+        status, location, _ = get("http://app.test/private")
+        assert status == 301 and location == "https://app.test/private", (status, location)
+
+    with subtest("sso: no session, sent to sign in and not proxied"):
+        # oauth2-proxy exits until the issuer answers, and restarts.
+        edge.wait_for_unit("oauth2-proxy-app.service")
+        client.wait_until_succeeds("curl -ksS -o /dev/null -w '%{http_code}' https://app.test/private | grep -qx 302", timeout=300)
+        status, location, _ = get("https://app.test/private")
+        assert (status, location) == (302, "https://app.test/oauth2/start?rd=/private"), (status, location)
+        # A bearer token never stands in for a session.
+        status, location, _ = get("https://app.test/private", f"-H 'Authorization: Bearer {laptop}'")
+        assert status == 302 and "/oauth2/start" in location, (status, location)
+        backend.fail("grep -q /private /var/log/nginx/backend.log")
+
+    with subtest("sso: sign-in goes to the issuer with the site's own client"):
+        status, location, _ = get("https://app.test/oauth2/start?rd=/private")
+        assert status == 302, (status, location)
+        assert location.startswith("http://backend:8090/oauth2/openid/edge-app/authorize?"), location
+        assert "client_id=edge-app" in location, location
+        assert "redirect_uri=https%3A%2F%2Fapp.test%2Foauth2%2Fcallback" in location, location
+        assert "code_challenge_method=S256" in location, location
+  '';
+}

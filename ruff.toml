@@ -1,0 +1,12 @@
+# ruff, run by the lint check (tests/lint.nix) on every *.py: pyflakes, pycodestyle, bugbear, pyupgrade and
+# bandit's security rules. Lines are as long as the repo's Nix.
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "S"]
+ignore = ["E501"]
+
+# Tests assert. A NixOS test script's driver defines `machine`, `subtest` and the values the .nix prepends.
+[lint.per-file-ignores]
+"tests/*.py" = ["S101"]
+"tests/chromebook-slots.py" = ["F821"]

@@ -17,7 +17,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    sops.secrets = lib.genAttrs [ "wifi-ssid" "wifi-psk" ] (key: {
+    sops.secrets = lib.genAttrs [ "wifi-ssid" "wifi-psk" ] (_: {
       sopsFile = cfg.secretsFile;
     });
 

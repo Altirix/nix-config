@@ -7,11 +7,13 @@
   imports = [
     inputs.disko.nixosModules.disko
     inputs.sops-nix.nixosModules.sops
+    ./packages.nix
     ./system/ssh.nix
     ./system/secrets.nix
     ./services/logs
     ./disks/disko.nix
     ./system/boot.nix
+    ./system/deploy
     ./networking/lan.nix
     ./networking/wifi.nix
     ./disks/zfs.nix

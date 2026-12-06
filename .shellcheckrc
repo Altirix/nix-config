@@ -1,0 +1,5 @@
+# shellcheck, run by the lint check (tests/lint.nix) on every *.sh.
+# The scripts are fragments that Nix wraps: writeShellApplication adds the shebang and runCommand passes the
+# variables (out, kernelImage ...) through the environment.
+shell=bash
+disable=SC2154

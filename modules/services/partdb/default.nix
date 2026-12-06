@@ -6,7 +6,7 @@ let
   cfg = config.homelab.partdb;
 in
 {
-  imports = [ ../web/publish.nix ];
+  imports = [ ../web/publish.nix ../backup ];
 
   options.homelab.partdb = {
     enable = lib.mkEnableOption "Part-DB";
@@ -40,6 +40,9 @@ in
     };
 
     homelab.publish.upstream.port = 80;
+
+    # Its data is the database: nixpkgs' package keeps attachments' directories in the store, nothing to add.
+    homelab.backup.postgresql = [ "part-db" ];
 
     # Only on the labs bridge.
     networking.firewall.allowedTCPPorts = [ 80 ];

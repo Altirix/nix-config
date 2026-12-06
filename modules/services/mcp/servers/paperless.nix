@@ -1,6 +1,6 @@
-{ config, lib, pkgs, nodes, ... }:
+{ config, lib, pkgs, nodes, homelabPackages, ... }:
 
-# Paperless-ngx over MCP (packages/paperless-mcp.nix): search, read and file documents on `host`
+# Paperless-ngx over MCP (nix-packages mcp/paperless-mcp.nix): search, read and file documents on `host`
 # (modules/services/paperless), through its token-only API port, with the token that host makes its view-only mcp
 # user with (its mcpTokenFile). Every client acts as that user: the server itself can edit and delete, the user
 # can only read.
@@ -17,7 +17,7 @@ in
 
   config = {
     homelab.mcp.servers.paperless = {
-      command = lib.mkDefault (lib.getExe (pkgs.callPackage ../packages/paperless-mcp.nix { }));
+      command = lib.mkDefault (lib.getExe homelabPackages.paperless-mcp);
       port = lib.mkDefault 8111;
       environment = lib.mkIf enable {
         PAPERLESS_URL = "http://${paperless.homelab.labs.address}:${toString paperless.homelab.paperless.apiPort}";
@@ -25,7 +25,7 @@ in
         PAPERLESS_PUBLIC_URL = paperless.homelab.paperless.url;
         # post_document's file_path reads nothing off this VM, uploads come as content.
         PAPERLESS_MCP_UPLOAD_PATHS = "/var/empty";
-        # A call Paperless doesn't answer fails after this instead of hanging (packages/paperless-mcp.nix).
+        # A call Paperless doesn't answer fails after this instead of hanging (nix-packages mcp/paperless-mcp.nix).
         PAPERLESS_MCP_TIMEOUT_MS = "120000";
       };
       environmentFile = lib.mkIf enable (lib.mkDefault config.sops.templates."mcp-paperless.env".path);

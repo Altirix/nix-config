@@ -2,16 +2,18 @@
 
 ```
 default.nix              every host: disko, sops, generic blocks, packages, locale, nix, admin user
+packages.nix             `homelabPackages`: what Altirix/nix-packages builds
 compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, incus and their values
 compute/                 incus certificates
 storage.nix              HDD storage nodes
 virtual.nix              incus VMs
-edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh
+edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache module
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
 desktop.nix, desktop/    not wired up yet
-system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs)
+system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
+                         deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool)
 hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches from Armbian, extlinux, panthor shader mask, AIC8800 wifi)
                          chromebook/ (stock-firmware Depthcharge boot: signed A/B + recovery kernel slots, installer images)
                          tomato.nix + tomato/ (Google Tomato MT8195 board on chromebook/, radio kill-line overlay)
@@ -23,13 +25,17 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, bearer tokens
                          or Kanidm sign-in), klipper/ (config/mainsail.cfg),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
-                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, packages/: what nixpkgs lacks,
-                         config/: REA's supergateway and nginx), sso/ (Kanidm server + the gateway in front of it),
-                         logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB)
+                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
+                         and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
+                         logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
+                         cache/ (attic binary cache, CI's, on the edge),
+                         backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the
                          PowerShell that runs inside Windows VMs
 ```
 
 Details: [networking/README.md](networking/README.md), [services/incus/README.md](services/incus/README.md),
-[services/mcp/README.md](services/mcp/README.md), [disks/README.md](disks/README.md).
+[services/mcp/README.md](services/mcp/README.md), [services/cache/README.md](services/cache/README.md),
+[services/backup/README.md](services/backup/README.md),
+[disks/README.md](disks/README.md).

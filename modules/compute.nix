@@ -84,6 +84,17 @@ in
         lspRefreshInterval = 65000;
       };
 
+      # Deploys go over mgmt, each hypervisor builds its own closure. Switching one restarts ceph and incus daemons,
+      # which takes longer to settle than a VM, and a rollback restarts them again, so the checks get more time.
+      # One per run: ceph recovering from the last one isn't a failed unit, and two mons down lose quorum.
+      deploy = {
+        host = "${config.networking.hostName}.${config.homelab.lan.vlans.mgmt.domain}";
+        buildOnTarget = true;
+        alone = true;
+        settleTimeout = 300;
+        rollbackAfter = 900;
+      };
+
       zfs.arcMax = 16 * 1024 * 1024 * 1024;
 
       ceph = {

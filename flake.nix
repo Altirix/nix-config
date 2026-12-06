@@ -24,11 +24,14 @@
       url = "github:mrzenc/fastapi-dls-nixos";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # KiCad master, REA, the MCP servers (modules/packages.nix), built and cached by that repo's CI. Its own nixpkgs,
+    # not this one: a host only gets the cached builds while it asks for the same derivations.
+    nix-packages.url = "github:Altirix/nix-packages";
   };
 
   outputs = { self, nixpkgs, ... }@inputs:
     let
-      lib = nixpkgs.lib;
+      inherit (nixpkgs) lib;
 
       dirs = path: lib.attrNames (lib.filterAttrs
         (name: type: type == "directory" && !lib.hasPrefix "_" name)
@@ -74,7 +77,10 @@
     {
       nixosConfigurations = hostConfigs // chromebooks.nixosConfigurations;
 
-      inherit (chromebooks) packages;
+      # The deploy tool, for `nix run .#homelab-deploy` where it isn't installed (modules/wsl.nix ships it).
+      packages = lib.recursiveUpdate chromebooks.packages {
+        x86_64-linux.homelab-deploy = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/system/deploy/package.nix { };
+      };
 
       checks.x86_64-linux = import ./tests { inherit self chromebooks; pkgs = nixpkgs.legacyPackages.x86_64-linux; };
     };

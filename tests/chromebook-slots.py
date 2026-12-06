@@ -30,7 +30,7 @@ def verify(dev):
 def fs_size(dev):
     machine.succeed("udevadm settle")
     out = machine.succeed(f"dumpe2fs -h {dev} 2>/dev/null")
-    field = {k.strip(): v.strip() for k, v in (l.split(":", 1) for l in out.splitlines() if ":" in l)}
+    field = {k.strip(): v.strip() for k, v in (line.split(":", 1) for line in out.splitlines() if ":" in line)}
     return int(field["Block count"]) * int(field["Block size"])
 
 

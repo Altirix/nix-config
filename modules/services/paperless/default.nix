@@ -11,7 +11,7 @@ let
   uploads = builtins.replaceStrings [ "@maxBodySize@" ] [ cfg.maxBodySize ] (builtins.readFile ./config/uploads.conf);
 in
 {
-  imports = [ ../web/publish.nix ];
+  imports = [ ../web/publish.nix ../backup ];
 
   options.homelab.paperless = {
     enable = lib.mkEnableOption "Paperless-ngx";
@@ -142,6 +142,15 @@ in
     homelab.publish = {
       upstream.port = 80;
       inherit (cfg) maxBodySize;
+    };
+
+    # The database, dumped first, then the documents (media/: originals and archived PDFs), the search index and
+    # the classifier (data/) and anything still waiting in consume/. Uploads in scratch/ are on their way into the
+    # task queue, retried by the client if lost.
+    homelab.backup = {
+      postgresql = [ "paperless" ];
+      paths = [ config.services.paperless.dataDir ];
+      exclude = [ "${config.services.paperless.dataDir}/scratch" ];
     };
 
     # Only on the labs bridge, the router decides who reaches which.
