@@ -13,7 +13,10 @@ in
     # Where it's reached, for links in emails and URLs built without a request.
     url = lib.mkOption { type = lib.types.str; };
     # The front door's address: its X-Forwarded-* say https and the client's address (session cookies are Secure).
-    trustedProxies = lib.mkOption { type = lib.types.listOf lib.types.str; };
+    trustedProxies = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = config.homelab.publish.proxies;
+    };
   };
 
   config = lib.mkIf cfg.enable {

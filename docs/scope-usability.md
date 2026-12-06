@@ -24,6 +24,7 @@ Modules expose `homelab.*` options and only hardcode what never needs adjusting.
 | Checks | CI evaluates every host (`eval`) and builds every check in `tests/default.nix`. `policy` checks rules on every host's config |
 | Deploy | `homelab-deploy` (`modules/system/deploy`, `nix run .#homelab-deploy`) builds, switches, checks and rolls back |
 | Desktop | `modules/desktop*` is deleted. It was a home-manager template that no host imported |
+| Shared values | The hypervisors' AMD settings are in `compute.nix`. An Incus VM's hardware and the front doors' addresses (`homelab.publish.proxies`, read from the hosts with the tunnel) are in `virtual.nix` |
 
 Verified against the pre-refactor tree with the same inputs: disko scripts identical on
 all hosts; system closures differ only in `system-path` package order, `VLAN=` line
@@ -38,4 +39,3 @@ order in `lan.network` and one blank line in `frr.conf`. The admin keys change t
 | An install wrapper around nixos-anywhere | Fewer hand-typed commands | small |
 | Generate `.sops.yaml` host rules from `hosts/` | Adding a host touches three places in `.sops.yaml` | medium |
 | Edge host (`ionos-de`) | Written with the old box's peers, NAT and sites; install with nixos-anywhere, copy `/var/www` over until the blog moves to the lab (`upstream`) | small |
-| `homelab.hardware.amd` | amd_pstate/governor/realtek blacklist repeated in 3 hosts | small, optional |

@@ -18,7 +18,10 @@ in
     url = lib.mkOption { type = lib.types.str; };
     # The front door's addresses, the only ones whose X-Forwarded-For counts: the API limits each client by the
     # address in it.
-    trustedProxies = lib.mkOption { type = lib.types.listOf lib.types.str; };
+    trustedProxies = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = config.homelab.publish.proxies;
+    };
     # Who makes groups. `operator`: only `balance-admin groups create` on the host, the site has no sign-in to keep
     # strangers from filling it. `open`: anyone who reaches the site.
     groupCreation = lib.mkOption {

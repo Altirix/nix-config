@@ -1,8 +1,9 @@
-{ config, lib, ... }:
+{ config, lib, modulesPath, nodes, ... }:
 
 # Incus VMs running on the compute hosts.
 {
   imports = [
+    (modulesPath + "/profiles/qemu-guest.nix")
     ./networking/labs.nix
     ./networking/labs-mesh.nix
     ./services/vgpu/guest.nix
@@ -40,6 +41,11 @@
   };
 
   config = {
+    # An Incus VM's hardware, the same on every one (`nixos-generate-config --show-hardware-config` in a VM, with the
+    # qemu-guest profile above).
+    boot.initrd.availableKernelModules = [ "ahci" "xhci_pci" "virtio_pci" "virtio_scsi" "sd_mod" "sr_mod" ];
+    nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
+
     # Address ranges: networking/README.md.
     homelab.labs = {
       gateway = "10.100.0.1";
@@ -50,6 +56,12 @@
     # Time from the router's NTP server, the one thing labs may open on it (Altirix/Mikrotik): every zone keeps
     # its clock without reaching out, the shared zone included (Kanidm's tokens and passkeys depend on it).
     networking.timeServers = [ config.homelab.labs.gateway ];
+
+    # A front door reaches a VM from its end of the tunnel (the router never masquerades into labs). The services
+    # behind one take X-Forwarded-* and the signed-in user's name from these addresses alone.
+    homelab.publish.proxies = lib.concatMap
+      (node: map (address: lib.head (lib.splitString "/" address)) node.config.homelab.wireguard.address)
+      (lib.filter (node: node.config.homelab.wireguard.enable or false) (lib.attrValues nodes));
 
     # Deploys reach a VM by its labs name (the router's DNS), only once it has an address there.
     homelab.deploy.host = lib.mkIf (config.homelab.labs.address != null) "${config.networking.hostName}.labs.internal";

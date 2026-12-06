@@ -4,7 +4,6 @@
 {
   imports = [
     ../../../modules/virtual.nix
-    ./hardware-configuration.nix
     ./storage.nix
     ./networking.nix
   ];
@@ -19,7 +18,5 @@
   homelab.inventree = {
     enable = true;
     url = "https://inventree.peacocks.me";
-    # The edge's tunnel address.
-    trustedProxies = [ "10.0.0.1" ];
   };
 }

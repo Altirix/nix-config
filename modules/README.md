@@ -6,7 +6,7 @@ packages.nix             `homelabPackages`: what Altirix/nix-packages builds
 compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, incus and their values
 compute/                 incus certificates
 storage.nix              HDD storage nodes (no host uses it yet)
-virtual.nix              incus VMs
+virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
 edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache module
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail

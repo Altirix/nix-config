@@ -41,9 +41,10 @@ roots, ceph disks, VLAN trunks and the mesh.
 
 ```sh
 cp -r hosts/_template hosts/virtual/<name>
-nixos-generate-config --show-hardware-config > hosts/virtual/<name>/hardware-configuration.nix
-ls -l /dev/disk/by-id/   # fill in storage.nix
 ```
+
+`modules/virtual.nix` describes an Incus VM's hardware and the template's `storage.nix` its root disk, so a VM needs
+no `hardware-configuration.nix`.
 
 Pick its address in a zone ([modules/networking/README.md](../modules/networking/README.md)) and set it in
 `networking.nix`, then deploy the hypervisors (`homelab-deploy switch <hypervisor>`, one per run). They make its pin profile; an instance without a pin can't send

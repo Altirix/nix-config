@@ -48,6 +48,12 @@ in
       });
       default = null;
     };
+    # The front doors' addresses, as this host sees them: where the services behind one take X-Forwarded-* and the
+    # signed-in user's name from (their `trustedProxies`, sso's `proxies`). The host type sets it (virtual.nix).
+    proxies = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+    };
     # The largest request body it takes, e.g. "1g" for uploads.
     maxBodySize = mkOption {
       type = types.nullOr types.str;
