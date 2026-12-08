@@ -23,6 +23,30 @@ The site is on the internet. `homelab.balance.groupCreation` sets who makes grou
 | `"operator"` (default) | Only `balance-admin groups create` on the VM makes a group. A stranger can make nothing. |
 | `"open"` | Each person who reaches the site can make groups. The rate limits and quotas of Balance apply. |
 
+## Demo group
+
+`services.balance.demo.enable` is on in `hosts/virtual/balance`. The start page shows "Try the demo".
+
+| Topic | Detail |
+|---|---|
+| Who can use it | Each person who reaches the site. They can read the demo group and change it. |
+| Contents | Sample data. The worker replaces the group every 6 hours. Each reset makes a new group and link. |
+| First demo group | The first visitor makes it, or the worker at its next tick. |
+| Refused | Photo uploads, the server receipt scan, a PIN, a new link, imports, payment details. |
+| Other groups | The demo group has its own smaller quota. It does not count against the group cap. |
+
+A visitor can type any text into the demo group. To replace it at once:
+
+```sh
+ssh admin@balance.labs.internal sudo balance-admin demo reset
+```
+
+To turn the demo off, set the option to `false` and deploy. Then delete the old demo group:
+
+```sh
+ssh admin@balance.labs.internal sudo balance-admin demo remove --yes
+```
+
 ## Request path
 
 ```
@@ -61,12 +85,10 @@ group.
 
 ## Receipt scan
 
-The server scan is off. The app reads receipts on the device. To turn on a server scan, set `services.balance.scan`:
+The server scan is off. The app reads receipts on the device.
 
-| Provider | Note |
-|---|---|
-| `ollama` | A vision model on a GPU in the lab. |
-| `anthropic` | The hosted Claude API. The photos leave the lab. Put the key in the `secrets.yaml` of the host. |
+The server has one reader: `anthropic`, the hosted Claude API. To turn it on, set `services.balance.scan`. The photos
+then leave the lab. Put the key in the `secrets.yaml` of the host.
 
 ## Backups
 

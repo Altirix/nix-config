@@ -3,7 +3,8 @@ self:
 
 # modules/services/balance as hosts/virtual/balance runs it, behind modules/services/web as the edge runs its site:
 # the web app and the API through the front door, a group made by the operator opened with its link, the live stream
-# passed on as it comes, and the API limiting each client by its own address, two proxies away.
+# passed on as it comes, the public demo group open to a stranger, and the API limiting each client by its own address,
+# two proxies away.
 let
   site = "balance.test";
 in
@@ -50,8 +51,12 @@ in
         trustedProxies = [ nodes.edge.networking.primaryIPAddress ];
       };
 
-      # The test network has no internet, the worker would ask for exchange rates.
-      services.balance.rates.enable = false;
+      services.balance = {
+        # As on the real host.
+        demo.enable = true;
+        # The test network has no internet, the worker would ask for exchange rates.
+        rates.enable = false;
+      };
 
       # Without KVM, initdb and the API's start outlast their timeouts.
       systemd.services.postgresql.serviceConfig.TimeoutStartSec = "15min";
@@ -73,6 +78,7 @@ in
   };
 
   testScript = ''
+    import json
     import re
 
     url = "https://${site}"
@@ -118,6 +124,16 @@ in
         stream = ana.succeed(f"curl -ksS -N --max-time 20 {member} {url}/v1/groups/{group}/stream || test $? = 28")
         assert "event: ready" in stream and "event: head" in stream, stream
 
+    with subtest("the demo group opens for a stranger"):
+        ana.succeed(f"curl -fksS {url}/v1/instance | jq -e '.demo == true'")
+        # No token to ask for it: the start page's "Try the demo" does the same.
+        demo_group, demo_token = ana.succeed(f"curl -fksS {url}/v1/demo | jq -er '.group_id, .token'").split()
+        visitor = f"-H 'Authorization: Bearer {demo_token}'"
+        ana.succeed(f"curl -fksS {visitor} {url}/v1/groups/{demo_group} | jq -e '.demo.reset_hours == 6'")
+        # The operator's tool sees the same group.
+        shown = json.loads(balance.succeed("balance-admin demo status --json"))
+        assert (shown["demo_group"], shown["group_id"]) == ("on", demo_group), shown
+
     with subtest("each client is limited by its own address"):
         # 20 failed sign-ins in 15 minutes for one address (limits.json, authFailure), then 429. If the API saw the
         # edge's address, or Caddy's, for everyone, Ben would be shut out with Ana.
@@ -128,6 +144,7 @@ in
         assert status(ben, f"/v1/groups/{group}", member) == "200"
 
     with subtest("what the backup takes is there"):
-        balance.succeed("sudo -u postgres psql -At -d balance -c 'select count(*) from groups' | grep -qx 1")
+        # The operator's group, and the demo group beside it.
+        balance.succeed("sudo -u postgres psql -At -d balance -c 'select count(*) from groups where not demo' | grep -qx 1")
   '';
 }

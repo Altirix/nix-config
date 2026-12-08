@@ -2,7 +2,7 @@
 
 Read `modules/services/balance/README.md` first. This file has what a new session needs and a human does not.
 
-Last update: 2026-12-06.
+Last update: 2026-12-08.
 
 ## Rules from the owner
 
@@ -19,7 +19,9 @@ Last update: 2026-12-06.
 |---|---|
 | VM `balance` | Not installed. Nothing is deployed. |
 | DNS, router rule | Not done. The owner does both (README, Set up). |
-| nix-packages pin | Commit `a3f57ff` (Balance `b959d17`, nixpkgs 26.11). The weekly lock update moves it. |
+| nix-packages pin | Commit `e830827` (Balance `3cfc6c5`, nixpkgs 26.11). The weekly lock update moves it. |
+| Demo group | On: `services.balance.demo.enable` in `hosts/virtual/balance`. The owner asked for it on 2026-12-08. |
+| Migrations | Balance `3cfc6c5` has migration 0009 (the demo group), new since `b959d17`. |
 | Secrets | None. The host has no `secrets.yaml` and no key in `.sops.yaml`. Backups need both. |
 | Backups | Off, as on each host. `homelab.backup` already lists the database and the photos. |
 
@@ -31,7 +33,7 @@ Last update: 2026-12-06.
 | Address | `10.100.2.14` | `hosts/virtual/balance/networking.nix` |
 | Sign-in at the edge | None | `sso.title` on the edge site. Not tested with the app. |
 | Group creation | `operator` | `homelab.balance.groupCreation` |
-| Server receipt scan | Off | `services.balance.scan` |
+| Server receipt scan | Off | `services.balance.scan`. Only `anthropic` is left, the Ollama reader is gone upstream. |
 
 ## What was tested
 
@@ -42,6 +44,7 @@ The first runs were in a cloud container without KVM. CI then passed on the pull
 | `policy`, `lint` | Pass |
 | `balance` (VM test, emulation, about 9 minutes) | Pass: the site through the edge, a group link, the live stream, a limit for each client |
 | Hosts `balance`, `ionos-de`, `andromeda` | Evaluate |
+| `balance` at pin `e830827`, with the demo subtest (2026-12-08, emulation, 8 minutes) | Pass. `lint` and `policy` also pass. CI did not run on it yet. |
 | A real deploy, the certificate, the router rule | Not tested |
 
 ## How to test in a cloud session
