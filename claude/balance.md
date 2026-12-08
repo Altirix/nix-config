@@ -44,6 +44,7 @@ The first runs were in a cloud container without KVM. CI then passed on the pull
 | `policy`, `lint` | Pass |
 | `balance` (VM test, emulation, about 9 minutes) | Pass: the site through the edge, a group link, the live stream, a limit for each client |
 | Hosts `balance`, `ionos-de`, `andromeda` | Evaluate |
+| `balance` at pin `e830827`, with the demo subtest (2026-12-08, emulation, 8 minutes) | Pass. `lint` and `policy` also pass. CI did not run on it yet. |
 | A real deploy, the certificate, the router rule | Not tested |
 
 ## How to test in a cloud session
