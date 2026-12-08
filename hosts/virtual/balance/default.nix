@@ -20,4 +20,8 @@
     enable = true;
     url = "https://balance.peacocks.me";
   };
+
+  # One public group with sample data, "Try the demo" on the start page: anyone can open it and change it, the worker
+  # replaces it every 6 hours. Only the operator makes the other groups.
+  services.balance.demo.enable = true;
 }
