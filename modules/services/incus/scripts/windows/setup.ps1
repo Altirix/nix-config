@@ -23,6 +23,11 @@ try {
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' UserAuthentication 1
   Enable-NetFirewallRule -Group '@FirewallAPI.dll,-28752' # Remote Desktop, by id so it doesn't depend on the UI language
+
+  # Local passwords expire after 42 days by default, and NLA refuses an expired one before there is a session to
+  # change it in: the only way back in is the console, which a vGPU guest doesn't show.
+  net.exe accounts /maxpwage:unlimited
+  if ($LASTEXITCODE -ne 0) { throw "net accounts exited $LASTEXITCODE" }
 } finally {
   # The account was created without a password, whatever failed above the next logon has to set one.
   Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoAdminLogon 0

@@ -54,6 +54,14 @@ incus config device remove win11 unattend
 Set the password from the console, RDP needs it (NLA). Activate with your own key (`slmgr /ipk <key>`), the
 answer file only uses the generic one to pick Pro.
 
+`setup.ps1` turns off password expiry. Windows expires a local password after 42 days by default, and RDP refuses
+an expired password (NLA) before you can change it. A VM installed before this change needs the command one time, in
+an admin PowerShell:
+
+```powershell
+net accounts /maxpwage:unlimited
+```
+
 It has no labs network until it has an address (the bridge drops what an unpinned instance sends). Add one to
 `otherAddresses` in `modules/compute.nix` (VMs you work in go in the work zone, `10.100.3.0/24`), deploy the
 hypervisors, then in the
