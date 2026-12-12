@@ -15,39 +15,45 @@ in
     interfaces = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = "Direct mesh links to the other hosts. Each one is unnumbered and reuses the loopback address.";
     };
 
     nodeId = mkOption {
       type = types.ints.between 1 254;
+      description = "Number of this host on the mesh. It is the last octet of the loopback. It must be unique.";
     };
 
-    # /24 the loopbacks live in, nodeId is the last octet.
     prefix = mkOption {
       type = types.str;
       example = "10.255.0";
+      description = "First three octets of the /24 the loopbacks live in. nodeId is the last octet.";
     };
 
     mtu = mkOption {
       type = types.ints.positive;
       default = 1500;
+      description = "MTU of the mesh interfaces, in bytes.";
     };
 
     routerIp = mkOption {
       type = types.str;
       readOnly = true;
       default = "${cfg.prefix}.${toString cfg.nodeId}";
+      description = "Read only. Loopback address of this host, from prefix and nodeId.";
     };
 
     network = mkOption {
       type = types.str;
       readOnly = true;
       default = "${cfg.prefix}.0/24";
+      description = "Read only. The loopback /24 in CIDR form.";
     };
 
     addresses = mkOption {
       type = types.attrsOf types.str;
       readOnly = true;
       default = lib.mapAttrs (_: node: node.config.homelab.mesh.routerIp) meshNodes;
+      description = "Read only. Loopback address of each host in the flake with the mesh enabled, keyed by host name.";
     };
 
     # VXLAN between loopbacks, instances bridge onto this and never see the underlay.
@@ -57,22 +63,26 @@ in
       interface = mkOption {
         type = types.str;
         default = "mesh-vx"; # IFNAMSIZ caps names at 15 chars
+        description = "Name of the VXLAN interface.";
       };
 
       vni = mkOption {
         type = types.ints.unsigned;
         default = 1;
+        description = "VXLAN network identifier.";
       };
 
       port = mkOption {
         type = types.port;
         default = 4789;
+        description = "UDP destination port of the VXLAN traffic.";
       };
 
       mtu = mkOption {
         type = types.ints.positive;
         readOnly = true;
-        default = cfg.mtu - 50; # VXLAN over IPv4 overhead
+        default = cfg.mtu - 50;
+        description = "Read only. Overlay MTU in bytes: the mesh MTU minus 50 bytes of VXLAN over IPv4 overhead.";
       };
     };
   };

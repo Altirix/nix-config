@@ -7,30 +7,39 @@ let
 
   vlan = types.submodule {
     options = {
-      id = mkOption { type = types.ints.between 1 4094; };
+      id = mkOption {
+        type = types.ints.between 1 4094;
+        description = "VLAN tag. Each VLAN needs its own id.";
+      };
 
-      # Unaddressed VLANs are bridge uplinks only, the host never talks on them.
       address = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = ''
+          Static host address on this VLAN in CIDR form. null: the VLAN is a bridge uplink only, the host never talks
+          on it.
+        '';
       };
       gateway = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "Default gateway on this VLAN. null: no route.";
       };
       dns = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = "Name servers to use on this VLAN.";
       };
       domain = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "Search domain for this VLAN. null: none.";
       };
 
-      # SSH and admin UIs are only reachable on these.
       admin = mkOption {
         type = types.bool;
         default = false;
+        description = "Open SSH and admin UIs on this VLAN. They are only reachable on admin VLANs.";
       };
     };
   };
@@ -56,18 +65,22 @@ in
   options.homelab.lan = {
     enable = lib.mkEnableOption "VLAN trunk networking";
 
-    interface = mkOption { type = types.str; };
+    interface = mkOption {
+      type = types.str;
+      description = "Physical trunk interface that carries the tagged VLANs.";
+    };
 
-    # Keyed by interface name, IFNAMSIZ caps them at 15 chars.
     vlans = mkOption {
       type = types.attrsOf vlan;
       default = { };
+      description = "Tagged VLANs on the trunk, keyed by interface name. IFNAMSIZ caps the names at 15 chars.";
     };
 
     adminInterfaces = mkOption {
       type = types.listOf types.str;
       readOnly = true;
       default = lib.attrNames (lib.filterAttrs (_: v: v.admin) cfg.vlans);
+      description = "Read only. Names of the VLAN interfaces with admin set. The firewall opens SSH on them.";
     };
   };
 

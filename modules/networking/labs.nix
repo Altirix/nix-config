@@ -11,25 +11,32 @@ let
 in
 {
   options.homelab.labs = {
-    # Bare IP, e.g. 10.100.2.20, its /24 is its trust zone (README.md). null: no labs network.
     # Always a /32, never the zone's /24 or labs' /16: with a wider mask the VM would ARP for its neighbours
     # directly, port isolation drops that, and traffic within a zone would vanish instead of passing the router.
     address = mkOption {
       type = types.nullOr types.str;
       default = null;
+      description = ''
+        Static labs address of the instance as a bare IP, e.g. 10.100.2.20. Its /24 is its trust zone. null: no labs
+        network.
+      '';
     };
 
-    gateway = mkOption { type = types.str; };
+    gateway = mkOption {
+      type = types.str;
+      description = "IP of the router. It is set on-link and is the default route.";
+    };
 
     dns = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = "Name servers the instance uses.";
     };
 
-    # eth0 from the default profile, the first NIC of an incus VM.
     interface = mkOption {
       type = types.str;
       default = "enp5s0";
+      description = "Labs interface: eth0 from the default profile, the first NIC of an incus VM.";
     };
   };
 
