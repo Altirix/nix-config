@@ -105,7 +105,8 @@ homelab-deploy status --rev HEAD --no-fetch
 
 Where a host is reached and built comes from its config (`homelab.deploy`, modules/system/deploy): VMs at
 `<name>.labs.internal`, built here and copied over; the hypervisors at `<name>.mgmt.internal`, each building its own
-closure. Hosts the flake has no address for (wsl, ionos-de, the SBCs, the chromebook installers) aren't deployed or
+closure. ionos-de is at `ionos.wg` (the router's DNS, through the
+tunnel). Hosts the flake has no address for (wsl, the SBCs, the chromebook installers) aren't deployed or
 reported by it until their `homelab.deploy.host` is set; use `nixos-rebuild` for them.
 
 A switch:
@@ -144,3 +145,4 @@ nixos-rebuild switch --flake .#<h> --target-host admin@<h>.mgmt.internal --build
 
 VMs and the printers install differently, see [hosts/README.md](hosts/README.md) and
 [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md).
+
