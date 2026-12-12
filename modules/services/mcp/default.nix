@@ -19,67 +19,91 @@ let
     options = {
       enable = lib.mkEnableOption "this MCP server";
 
-      # The server's executable and arguments.
-      command = mkOption { type = types.str; };
+      command = mkOption {
+        type = types.str;
+        description = "The server's executable.";
+      };
       args = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = "Arguments for `command`.";
       };
 
-      # Opened in the firewall, mcp-proxy listens here for stdio servers.
-      port = mkOption { type = types.port; };
+      port = mkOption {
+        type = types.port;
+        description = ''
+          TCP port of the server. It is opened in the firewall. For stdio servers, mcp-proxy listens on it.
+        '';
+      };
 
-      # "stdio" runs the command behind mcp-proxy. "http" servers listen on `port` themselves,
-      # so `args` must point them at it and at 0.0.0.0.
       transport = mkOption {
         type = types.enum [ "stdio" "http" ];
         default = "stdio";
+        description = ''
+          How the server talks MCP. "stdio" runs the command behind mcp-proxy. "http" servers listen on `port`
+          themselves, so `args` must point them at that port and at 0.0.0.0.
+        '';
       };
 
       environment = mkOption {
         type = types.attrsOf types.str;
         default = { };
+        description = "Environment variables for the server. Put tokens in `environmentFile` instead.";
       };
 
-      # KEY=value lines (usually a sops template) for tokens, kept out of the nix store.
       environmentFile = mkOption {
         type = types.nullOr types.path;
         default = null;
+        description = ''
+          File with KEY=value lines for tokens, usually a sops template. It keeps them out of the nix store. Null
+          means no file.
+        '';
       };
 
-      # Extra packages on the server's PATH (git, node ...).
       path = mkOption {
         type = types.listOf types.package;
         default = [ ];
+        description = "Extra packages on the server's PATH, for example git or node.";
       };
-      # Ports on this VM the server may connect to, a backend of its own (searxng's SearXNG). Otherwise a server only
-      # reaches other hosts (config/egress.nft): never another server, a browser's display or anything else here.
       localPorts = mkOption {
         type = types.listOf types.port;
         default = [ ];
+        description = ''
+          Ports on this VM that the server may connect to, for a backend of its own (SearXNG for searxng).
+          Otherwise a server only reaches other hosts, never another server or a browser's display on this VM.
+        '';
       };
-      # Published at /<name>/mcp (homelab.publish) for a front door to serve (mcp.peacocks.me), low-risk servers or
-      # ones whose risky tools `edgeDeny` takes away. The router also has to let the edge in on its port.
       public = mkOption {
         type = types.bool;
         default = false;
+        description = ''
+          Publish the server at /<name>/mcp (homelab.publish) for a front door to serve (mcp.peacocks.me). Use it for
+          low-risk servers, or for servers whose risky tools `edgeDeny` removes. The router must also let the edge
+          in on the server's port.
+        '';
       };
-      # The path the server itself answers MCP on, which the front door connects to. /mcp/ for a server that
-      # redirects /mcp there (Starlette's mounts do), whose redirect would drop the front door's prefix.
+      # /mcp/ for a server that redirects /mcp there (Starlette's mounts do), whose redirect would drop the front
+      # door's prefix.
       endpoint = mkOption {
         type = types.str;
         default = "/mcp";
+        description = "The path where the server itself answers MCP. The front door connects to this path.";
       };
-      # Tools the front door refuses, and leaves out of the tool list, when it's published (agentgateway). Clients
-      # reaching the server directly (the LAN) still have them.
       edgeDeny = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = ''
+          Tools that the front door (agentgateway) refuses and removes from the tool list when the server is public.
+          Clients that reach the server directly (the LAN) still have them.
+        '';
       };
-      # Where it's published, /<name>/mcp unless set (e.g. /kicad/<project>/mcp for a server per project).
       publishAt = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = ''
+          Path where the server is published, for example /kicad/<project>/mcp for a server per project. Null means
+          /<name>/mcp.
+        '';
       };
     };
   };
@@ -103,6 +127,10 @@ in
     servers = mkOption {
       type = types.attrsOf server;
       default = { };
+      description = ''
+        MCP servers, by name. Each one gets its own systemd unit (mcp-<name>), system user and port. Presets in
+        servers/ set defaults, the host sets `enable`.
+      '';
     };
   };
 

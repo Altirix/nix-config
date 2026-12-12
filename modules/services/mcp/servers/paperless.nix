@@ -13,6 +13,10 @@ in
   options.homelab.mcp.paperless.host = lib.mkOption {
     type = lib.types.str;
     default = "paperless";
+    description = ''
+      Name of the Paperless-ngx host (modules/services/paperless) that the server connects to. The token comes
+      from that host.
+    '';
   };
 
   config = {

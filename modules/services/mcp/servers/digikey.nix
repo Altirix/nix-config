@@ -10,14 +10,15 @@ let
 in
 {
   options.homelab.mcp.digikey = {
-    # The DigiKey site and currency prices and stock come from.
     site = lib.mkOption {
       type = lib.types.str;
       default = "UK";
+      description = "The DigiKey site that prices and stock come from.";
     };
     currency = lib.mkOption {
       type = lib.types.str;
       default = "GBP";
+      description = "The currency of the prices.";
     };
   };
 

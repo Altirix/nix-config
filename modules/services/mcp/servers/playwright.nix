@@ -61,15 +61,18 @@ let
     in
     {
       options.homelab.mcp.playwright.${browser} = {
-        # X display number, its VNC port (5900 + display) only listens on loopback.
         display = lib.mkOption {
           type = lib.types.ints.between 1 99;
           default = defaults.display;
+          description = "X display number of the browser. Its VNC port (5900 + display) listens only on loopback.";
         };
-        # noVNC, the display as a web page for solving challenges. Unauthenticated: the router keeps it to agents.
         viewPort = lib.mkOption {
           type = lib.types.port;
           default = defaults.viewPort;
+          description = ''
+            Port of noVNC, which shows the display as a web page for solving challenges. It has no authentication,
+            so the router lets only agents reach it.
+          '';
         };
       };
 
