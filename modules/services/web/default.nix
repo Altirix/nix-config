@@ -89,6 +89,7 @@ in
                   (snippet "upstream-tls.conf" { certificate = "${s.upstreamCertificate}"; domain = lib.head s.domains; });
               } else if s.root != null then {
                 tryFiles = "$uri $uri/ =404";
+                extraConfig = ssoCheck s;
               } else {
                 return = "404";
               };
