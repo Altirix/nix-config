@@ -6,7 +6,8 @@ target-version = "py312"
 select = ["E", "F", "W", "B", "UP", "S"]
 ignore = ["E501"]
 
-# Tests assert. A NixOS test script's driver defines `machine`, `subtest` and the values the .nix prepends.
+# Tests assert, and build their SQL from their own constants. A NixOS test script's driver defines `machine`,
+# `subtest` and the values the .nix prepends.
 [lint.per-file-ignores]
-"tests/*.py" = ["S101"]
-"tests/chromebook-slots.py" = ["F821"]
+"tests/*.py" = ["S101", "S608"]
+"tests/{backup,balance,cache,chromebook-slots}.py" = ["F821"]
