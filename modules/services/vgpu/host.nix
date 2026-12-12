@@ -12,6 +12,9 @@
   ];
 
   config = lib.mkIf config.homelab.vgpu.enable {
+    # The GRID zip is added to the store by hand (README.md, Host), CI can't fetch it.
+    homelab.ci.build = false;
+
     boot.kernelParams = [ "iommu=pt" ];
   };
 }
