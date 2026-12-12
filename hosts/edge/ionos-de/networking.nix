@@ -3,6 +3,9 @@
   # IONOS hands the public IPv4 out over DHCP.
   networking.useDHCP = true;
 
+  # homelab-deploy reaches it through the tunnel, by the name the router's DNS gives it.
+  homelab.deploy.host = "ionos.wg";
+
   # [Interface] Address/ListenPort, PrivateKey goes in secrets.yaml as wireguard-private-key.
   homelab.wireguard = {
     address = [ "10.0.0.1/24" ];
