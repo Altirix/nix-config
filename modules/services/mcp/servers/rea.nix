@@ -76,47 +76,57 @@ in
   # parser-exploit surface, so keep it to the isolated VM rather than the shared host.
   options.homelab.mcp.rea.firmware = lib.mkEnableOption "REA's firmware extraction (binwalk, unblob)";
 
-  # Each gets its URLs and /var/lib/rea/<project>, e.g. one per repo agents work from. Listing one turns REA on.
-  # Project name -> its gateway's port (loopback only, 9100 up, out of the way of the single servers' 81xx). A port
-  # stays with its project, removing one moves no other.
   options.homelab.mcp.rea.projects = lib.mkOption {
     type = lib.types.attrsOf lib.types.port;
     default = { };
     example = { firmware = 9100; };
+    description = ''
+      REA projects, by name, for example one per repo that agents work from. Each value is the port of the
+      project's gateway, on loopback only, from 9100 up (away from the single servers' 81xx). A port stays with
+      its project. Removing a project moves no other port. Each project gets its URLs and /var/lib/rea/<project>.
+      Listing one project turns REA on.
+    '';
   };
 
-  # nginx, opened in the firewall (who reaches it is the router's call).
   options.homelab.mcp.rea.port = lib.mkOption {
     type = lib.types.port;
     default = 8101;
+    description = ''
+      Port of nginx, the only way in to REA. It is opened in the firewall. The router decides who reaches it.
+    '';
   };
 
-  # Milliseconds a session may sit idle before its REA is stopped.
   options.homelab.mcp.rea.sessionTimeout = lib.mkOption {
     type = lib.types.ints.positive;
     default = 30 * 60 * 1000;
+    description = "Time in milliseconds that a session may stay idle before its REA stops.";
   };
 
-  # Only show agents the tools in config/rea-tools-<toolset>.txt, for clients that load every schema up front.
   # Claude Code only loads a tool's schema when it's searched for, and with the compact schemas all 207 names
   # cost ~1.6k tokens (6.5.0, 263 in 6.10.1), so null (all of them) is the better default: agents can reach any category they need.
   options.homelab.mcp.rea.toolset = lib.mkOption {
     type = lib.types.nullOr (lib.types.enum [ "firmware" ]);
     default = null;
+    description = ''
+      Show agents only the tools in config/rea-tools-<toolset>.txt, for clients that load every schema at the
+      start. Null shows all tools.
+    '';
   };
 
-  # Each session's Ghidra heap (GHIDRA_HEADLESS_MAXMEM, REA's default 2G). Firmware of a few MB fits in 1G.
+  # REA's default is 2G. Firmware of a few MB fits in 1G.
   options.homelab.mcp.rea.ghidraHeap = lib.mkOption {
     type = lib.types.str;
     default = "2G";
+    description = "Ghidra heap size of each session (GHIDRA_HEADLESS_MAXMEM).";
   };
 
-  # systemd MemoryMax for every project's gateway and session's REA together (rea.slice), so they can't take the
-  # whole VM.
-  # Past it the kernel ends a session, not the VM.
+  # So they can't take the whole VM: past it the kernel ends a session, not the VM.
   options.homelab.mcp.rea.memoryMax = lib.mkOption {
     type = lib.types.str;
     default = "75%";
+    description = ''
+      systemd MemoryMax for all projects' gateways and all sessions' REA processes together (rea.slice).
+    '';
   };
 
   config = lib.mkIf (cfg.projects != { }) (lib.mkMerge [

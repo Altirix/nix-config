@@ -9,10 +9,12 @@ let
   inherit (config.homelab.mcp.searxng) port;
 in
 {
-  # SearXNG's own port, loopback only, the one local port the MCP server may reach (localPorts).
   options.homelab.mcp.searxng.port = lib.mkOption {
     type = lib.types.port;
     default = 8888;
+    description = ''
+      Port of SearXNG itself, on loopback only. It is the one local port that the MCP server may reach (localPorts).
+    '';
   };
 
   config = {

@@ -131,56 +131,77 @@ let
 in
 {
   options.homelab.mcp.kicad = {
-    # Project name -> its server's port (9200-9299, the router's range) and its source, a repo with something
-    # committed. Names are lowercase, they end up in URLs and unit names. A port stays with its project, removing one
-    # moves no other. An ssh url takes a deploy key with write access, kicad-deploy-key-<project> in the host's
-    # secrets.yaml (GitHub allows a key on one repo only).
     projects = mkOption {
       type = types.attrsOf (types.submodule {
         options = {
-          port = mkOption { type = types.port; };
-          # null: a source of its own on the VM, not pushed anywhere (a scratchpad).
+          port = mkOption {
+            type = types.port;
+            description = ''
+              Port of the project's server, in 9200-9299 (the router's range). A port stays with its project.
+              Removing a project moves no other port.
+            '';
+          };
           url = mkOption {
             type = types.nullOr types.str;
             default = null;
+            description = ''
+              The project's source, a repo with something committed. An ssh url takes a deploy key with write access,
+              kicad-deploy-key-<project> in the host's secrets.yaml. Null means a source of its own on the VM, not
+              pushed anywhere (a scratchpad).
+            '';
           };
-          # The branch the clone starts on; agents switch and push branches themselves after that.
           branch = mkOption {
             type = types.str;
             default = "main";
+            description = ''
+              The branch that the clone starts on. After that, agents switch and push branches themselves.
+            '';
           };
-          # Branches agents can't push to: they change only by your merges on GitHub.
           protect = mkOption {
             type = types.listOf types.str;
             default = [ "main" ];
+            description = "Branches that agents cannot push to. They change only by your merges on GitHub.";
           };
         };
       });
       default = { };
       example = { palmremote = { port = 9200; url = "git@github.com:you/palmremote.git"; }; };
+      # GitHub allows a deploy key on one repo only, so each ssh project has a key of its own.
+      description = ''
+        KiCad projects, by name. Each one gets its own clone and KiCad MCP Pro server. Names are lowercase, because
+        they are used in URLs and unit names.
+      '';
     };
     dir = mkOption {
       type = types.str;
       default = "/var/lib/kicad";
+      description = "Directory that holds the project clones, one subdirectory per project.";
     };
-    # readonly: inspect, check, export. write: create projects, edit schematics and boards, commit too.
-    # experimental: write, plus routing (KiCadRoutingTools, differential pairs, length tuning) and manufacturing
-    # exports, which KiCad MCP Pro keeps behind it.
     mode = mkOption {
       type = types.enum [ "readonly" "write" "experimental" ];
       default = "write";
+      description = ''
+        What agents may do. "readonly": inspect, check and export. "write": also create projects, edit schematics
+        and boards, and commit. "experimental": "write", plus routing (KiCadRoutingTools, differential pairs,
+        length tuning) and manufacturing exports, which KiCad MCP Pro keeps behind this mode.
+      '';
     };
-    # The most each project's server may use, with every job it runs (shell_run, KiCadRoutingTools: a router step
-    # on the PalmRemote core board peaks at 2.5 GB).
+    # A router step on the PalmRemote core board peaks at 2.5 GB.
     memoryMax = mkOption {
       type = types.str;
       default = "6G";
+      description = ''
+        The most memory that each project's server may use, with every job it runs (shell_run, KiCadRoutingTools).
+      '';
     };
-    # KiCad MCP Pro's tool set. builder has creating projects, schematic, library, board and routing editing,
-    # ERC/DRC and its git tools; its own `default` is review only, which hides them even in write mode.
+    # Its own `default` is review only, which hides the editing tools even in write mode.
     profile = mkOption {
       type = types.str;
       default = if cfg.mode == "readonly" then "review" else "builder";
+      description = ''
+        KiCad MCP Pro's tool set. "builder" has project creation, schematic, library, board and routing editing,
+        ERC/DRC and its git tools.
+      '';
     };
   };
 

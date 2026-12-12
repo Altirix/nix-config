@@ -28,75 +28,101 @@ in
   options.homelab.backup = {
     enable = lib.mkEnableOption "nightly restic backups to an off-host repository";
 
-    # A restic repository, e.g. rest:https://backup.example.com/<host>/, s3:<endpoint>/<bucket>/<host> or
-    # sftp:backup@nas:/backups/<host>. One per host: a host can then read and delete only its own.
     repository = mkOption {
       type = types.str;
       example = "rest:https://backup.example.com/paperless/";
+      # One per host: a host can then read and delete only its own.
+      description = ''
+        The restic repository of this host, for example rest:https://backup.example.com/<host>/,
+        s3:<endpoint>/<bucket>/<host> or sftp:backup@nas:/backups/<host>.
+      '';
     };
 
-    # A sops file with backup-password (the repository's key, lose it and the backups are unreadable) and, with
-    # `credentials`, backup-environment.
     secretsFile = mkOption {
       type = types.nullOr types.path;
       default = null;
+      description = ''
+        A sops file with backup-password and, with `credentials`, backup-environment. backup-password is the
+        repository's key. If you lose it, you cannot read the backups.
+      '';
     };
     # The repository needs credentials of its own: backup-environment in `secretsFile`, KEY=value lines restic reads
     # from its environment (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or RESTIC_REST_USERNAME and
     # RESTIC_REST_PASSWORD).
     credentials = lib.mkEnableOption "credentials for the repository from backup-environment";
 
-    # From `secretsFile`, set directly only where sops isn't used (the test).
     passwordFile = mkOption {
       type = types.str;
       default = if cfg.secretsFile != null then config.sops.secrets.backup-password.path
         else throw "homelab.backup: secretsFile holds the repository's password (modules/services/backup/README.md)";
       defaultText = lib.literalExpression "config.sops.secrets.backup-password.path";
+      description = ''
+        File with the repository's password. It comes from `secretsFile`. Set it directly only where sops is not
+        used (the test).
+      '';
     };
     environmentFile = mkOption {
       type = types.nullOr types.str;
       default = if cfg.credentials then config.sops.secrets.backup-environment.path else null;
       defaultText = lib.literalExpression "config.sops.secrets.backup-environment.path, with credentials";
+      description = ''
+        File with KEY=value lines that restic reads from its environment, for the repository's credentials. Null
+        means no file.
+      '';
     };
 
-    # What the service modules back up, real directories (a symlink, /var/lib/<name> of a DynamicUser service among
-    # them, is kept as a link without what it points to).
     paths = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = ''
+        Directories to back up, set by the service modules. Use real directories. restic keeps a symlink as a
+        link, without the data it points to. This includes /var/lib/<name> of a DynamicUser service.
+      '';
     };
-    # restic exclude patterns, for what under `paths` is disposable or dumped instead.
     exclude = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = "restic exclude patterns, for data under `paths` that is disposable or dumped instead.";
     };
 
-    # PostgreSQL databases dumped (pg_dump, services.postgresqlBackup) to /var/backup/postgresql before each backup.
     postgresql = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = ''
+        PostgreSQL databases to dump (pg_dump, services.postgresqlBackup) to /var/backup/postgresql before each
+        backup.
+      '';
     };
-    # SQLite databases copied with SQLite's backup API to /var/backup/sqlite/<their path> before each backup, the
-    # live files left out.
     sqlite = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = ''
+        SQLite databases to copy with the SQLite backup API to /var/backup/sqlite/<their path> before each backup.
+        The backup does not include the live files.
+      '';
     };
-    # Other oneshot units to run first, a dump of their own. If one fails, the backup doesn't run: a stale dump
-    # would otherwise go out looking fresh.
+    # A stale dump would otherwise go out looking fresh.
     before = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = ''
+        Other oneshot units to run before the backup, for example a dump of their own. If one fails, the backup
+        does not run.
+      '';
     };
 
-    # Every night, at a random moment in the window so the hosts don't all start at once.
     schedule = mkOption {
       type = types.str;
       default = "*-*-* 02:00:00";
+      description = "When the nightly backup starts (systemd OnCalendar), plus a random delay.";
     };
     randomizedDelay = mkOption {
       type = types.str;
       default = "2h";
+      description = ''
+        Largest random delay after `schedule` (systemd RandomizedDelaySec). It prevents all hosts from starting at
+        the same time.
+      '';
     };
 
     # Snapshots kept by the weekly job, the rest forgotten and their data pruned.
@@ -104,33 +130,42 @@ in
       daily = mkOption {
         type = types.ints.unsigned;
         default = 7;
+        description = "Number of daily snapshots that the weekly job keeps.";
       };
       weekly = mkOption {
         type = types.ints.unsigned;
         default = 5;
+        description = "Number of weekly snapshots that the weekly job keeps.";
       };
       monthly = mkOption {
         type = types.ints.unsigned;
         default = 12;
+        description = "Number of monthly snapshots that the weekly job keeps.";
       };
     };
 
     # The weekly job, clear of the nightly window: the two can't hold the repository at once.
     maintenance = {
-      # Off where the repository is append-only (README.md): this host may not delete, the owner prunes elsewhere.
       enable = mkOption {
         type = types.bool;
         default = true;
+        description = ''
+          Run the weekly job: forget old snapshots, prune their data and check the repository. Turn it off where
+          the repository is append-only (README.md). Then this host may not delete, the owner prunes elsewhere.
+        '';
       };
       schedule = mkOption {
         type = types.str;
         default = "Sun *-*-* 06:00:00";
+        description = "When the weekly job starts (systemd OnCalendar). Keep it clear of the nightly window.";
       };
-      # How much of the stored data `restic check` reads back each week, beyond the metadata it always checks.
       # Every week a different part, so a remote that loses data shows within a few months.
       readDataSubset = mkOption {
         type = types.str;
         default = "5%";
+        description = ''
+          How much of the stored data `restic check` reads back each week. It always checks the metadata too.
+        '';
       };
     };
   };
