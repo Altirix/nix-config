@@ -10,4 +10,9 @@ zizmor --offline --no-progress .
 # Relative links only, the build has no network.
 find . -name '*.md' -print0 | xargs -0 lychee --offline --no-progress
 bash tests/lint-secrets.sh
+# modules/services/mcp/mcp-json.nix.
+if ! diff -u .mcp.json "$mcpJson"; then
+  echo '.mcp.json is stale: nix build .#mcp-json && install -m 644 result .mcp.json'
+  exit 1
+fi
 touch "$out"

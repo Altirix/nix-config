@@ -1,21 +1,27 @@
 {
   "mcpServers": {
-    "nixos": { "type": "http", "url": "https://mcp.peacocks.me/nixos/mcp" },
     "context7": { "type": "http", "url": "https://mcp.peacocks.me/context7/mcp" },
-    "fetch": { "type": "http", "url": "https://mcp.peacocks.me/fetch/mcp" },
-    "time": { "type": "http", "url": "https://mcp.peacocks.me/time/mcp" },
-    "lab-memory": { "type": "http", "url": "https://mcp.peacocks.me/memory/mcp" },
-    "searxng": { "type": "http", "url": "https://mcp.peacocks.me/searxng/mcp" },
-    "playwright-chromium": { "type": "http", "url": "https://mcp.peacocks.me/playwright-chromium/mcp" },
-    "playwright-firefox": { "type": "http", "url": "https://mcp.peacocks.me/playwright-firefox/mcp" },
     "fdfdb": { "type": "http", "url": "https://mcp.peacocks.me/fdfdb/mcp" },
-    "paperless": { "type": "http", "url": "https://mcp.peacocks.me/paperless/mcp" },
+    "fetch": { "type": "http", "url": "https://mcp.peacocks.me/fetch/mcp" },
     "jlcpcb": { "type": "http", "url": "https://mcp.peacocks.me/jlcpcb/mcp" },
-    "digikey": { "type": "http", "url": "https://mcp.peacocks.me/digikey/mcp" },
+    "kicad-navi14": { "type": "http", "url": "https://mcp.peacocks.me/kicad/navi14/mcp" },
     "kicad-palmremote": { "type": "http", "url": "https://mcp.peacocks.me/kicad/palmremote/mcp" },
     "kicad-polaris11": { "type": "http", "url": "https://mcp.peacocks.me/kicad/polaris11/mcp" },
-    "kicad-navi14": { "type": "http", "url": "https://mcp.peacocks.me/kicad/navi14/mcp" },
     "kicad-scratch": { "type": "http", "url": "https://mcp.peacocks.me/kicad/scratch/mcp" },
-    "rea-scratch": { "type": "http", "url": "https://mcp.peacocks.me/rea/scratch/mcp" }
+    "lab-memory": { "type": "http", "url": "https://mcp.peacocks.me/memory/mcp" },
+    "nixos": { "type": "http", "url": "https://mcp.peacocks.me/nixos/mcp" },
+    "paperless": { "type": "http", "url": "https://mcp.peacocks.me/paperless/mcp" },
+    "playwright-chromium": { "type": "http", "url": "https://mcp.peacocks.me/playwright-chromium/mcp" },
+    "playwright-firefox": { "type": "http", "url": "https://mcp.peacocks.me/playwright-firefox/mcp" },
+    "rea-ig5236": { "type": "http", "url": "https://mcp.peacocks.me/rea/ig5236/mcp" },
+    "rea-ig5236-cli": { "type": "http", "url": "https://mcp.peacocks.me/rea/ig5236/cli/mcp" },
+    "rea-mptools": { "type": "http", "url": "https://mcp.peacocks.me/rea/mptools/mcp" },
+    "rea-mptools-cli": { "type": "http", "url": "https://mcp.peacocks.me/rea/mptools/cli/mcp" },
+    "rea-scratch": { "type": "http", "url": "https://mcp.peacocks.me/rea/scratch/mcp" },
+    "rea-scratch-cli": { "type": "http", "url": "https://mcp.peacocks.me/rea/scratch/cli/mcp" },
+    "rea-sm2262": { "type": "http", "url": "https://mcp.peacocks.me/rea/sm2262/mcp" },
+    "rea-sm2262-cli": { "type": "http", "url": "https://mcp.peacocks.me/rea/sm2262/cli/mcp" },
+    "searxng": { "type": "http", "url": "https://mcp.peacocks.me/searxng/mcp" },
+    "time": { "type": "http", "url": "https://mcp.peacocks.me/time/mcp" }
   }
 }

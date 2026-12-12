@@ -15,5 +15,5 @@ in
   backup = vmTest (import ./backup.nix self);
   balance = vmTest (import ./balance.nix self);
   policy = import ./policy.nix { inherit self pkgs; live = pkgs.lib.attrNames chromebooks.nixosConfigurations; };
-  lint = import ./lint.nix { inherit self pkgs; };
+  lint = import ./lint.nix { inherit self pkgs; mcpJson = self.packages.x86_64-linux.mcp-json; };
 }
