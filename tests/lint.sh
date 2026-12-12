@@ -10,6 +10,7 @@ zizmor --offline --no-progress .
 # Relative links only, the build has no network.
 find . -name '*.md' -print0 | xargs -0 lychee --offline --no-progress
 bash tests/lint-secrets.sh
+python3 tests/lint-secret-formats.py
 for dir in modules/services/*/; do
   if [ ! -f "$dir/README.md" ]; then
     echo "$dir has no README.md"
