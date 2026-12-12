@@ -1,11 +1,11 @@
 # Static checks of the flake's own source: dead Nix code, statix lints (statix.toml), shellcheck and shfmt on every
 # script (.shellcheckrc, .editorconfig), ruff on every Python file (ruff.toml), actionlint and zizmor on the workflows,
 # links between the docs, a README.md in each modules/services/*, no plaintext secrets or private keys
-# (lint-secrets.sh), and an up-to-date .mcp.json.
+# (lint-secrets.sh), secrets of the right length (secret-formats.toml), and an up-to-date .mcp.json.
 # Unused names in a module's `{ config, pkgs, ... }` are idiomatic and not reported.
 { self, pkgs, mcpJson }:
 pkgs.runCommand "lint" {
   src = self;
   inherit mcpJson;
-  nativeBuildInputs = with pkgs; [ deadnix statix shellcheck shfmt ruff actionlint zizmor lychee cacert findutils gnugrep gnused diffutils ];
+  nativeBuildInputs = with pkgs; [ deadnix statix shellcheck shfmt ruff actionlint zizmor lychee cacert findutils gnugrep gnused diffutils python3 ];
 } (builtins.readFile ./lint.sh)
