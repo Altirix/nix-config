@@ -6,10 +6,12 @@ let
   cfg = config.homelab.logs;
 in
 {
-  # The host running the collector, null ships nothing.
   options.homelab.logs.shipTo = lib.mkOption {
     type = lib.types.nullOr lib.types.str;
     default = null;
+    description = ''
+      Name of the host that runs the log collector. This host ships its journal there. null: ship nothing.
+    '';
   };
 
   config = lib.mkIf (cfg.shipTo != null) {

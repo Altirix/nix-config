@@ -14,12 +14,19 @@ in
 
   options.homelab.home-assistant = {
     enable = lib.mkEnableOption "Home Assistant";
-    # Where it's reached, for links and callbacks built without a request.
-    url = lib.mkOption { type = lib.types.str; };
-    # The front door's address: only its X-Forwarded-For is believed, anything else sending one is refused.
+    url = lib.mkOption {
+      type = lib.types.str;
+      description = ''
+        Address where people reach Home Assistant. It uses this for links and callbacks built without a request.
+      '';
+    };
     trustedProxies = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = config.homelab.publish.proxies;
+      description = ''
+        Addresses of the front door. Home Assistant believes X-Forwarded-For only from these. It refuses other senders
+        of that header.
+      '';
     };
   };
 
