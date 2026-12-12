@@ -134,7 +134,9 @@ claude mcp add --transport http time https://mcp.peacocks.me/time/mcp --header "
 ```
 
 Or in a repo's `.mcp.json`, reading the token from the environment when Claude Code starts. This repo's own
-`.mcp.json` leaves out the `headers`, for cloud sessions (below):
+`.mcp.json` leaves out the `headers`, for cloud sessions (below). It lists every endpoint the edge publishes and is
+generated (`mcp-json.nix`): after adding or removing a server or project, run
+`nix build .#mcp-json && install -m 644 result .mcp.json`. The lint check fails until you do.
 
 ```json
 {
@@ -342,7 +344,7 @@ A repo's `.mcp.json` points at its project:
 ```
 
 `sm2262` (9103) is the SM2262 controller's. `scratch` (9102) is any agent's, for a one-off sample that needs no project of its own: everything in it is shared
-with every agent using it, so nothing there should be private. This repo's `.mcp.json` has it as `rea-scratch`.
+with every agent using it, so nothing there should be private. This repo's `.mcp.json` has it as `rea-scratch`, and `rea-scratch-cli` for its `cli/mcp`.
 
 Adding a project is a line in `hosts/virtual/rea` and a deploy, the edge needs nothing. Each session takes
 about 1.5 times Ghidra's heap (`homelab.mcp.rea.ghidraHeap`, 1G here) once it has a target open, and all of them
