@@ -39,7 +39,7 @@ cgpt add -i "$target" -P 0 -S 0 -T 0 "$disk"
 write_raw "$work/kernel.bin" "$target_dev"
 if [[ -n $current ]]; then
   cgpt add -i "$current" -P 2 "$disk"
-elif (( $(cgpt show -i "$b_index" -P "$disk") > 2 )); then
+elif (($(cgpt show -i "$b_index" -P "$disk") > 2)); then
   # Not booted from A/B: keep the new trial strictly ahead of B.
   cgpt add -i "$b_index" -P 2 "$disk"
 fi

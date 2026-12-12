@@ -4,7 +4,10 @@ if [ "$(wc -c < "$CREDENTIALS_DIRECTORY/cookie-secret")" -lt 32 ]; then
   echo "oauth2-proxy-cookie-secret is under 32 bytes, see modules/services/sso/README.md" >&2
   exit 1
 fi
-{ cat "$CREDENTIALS_DIRECTORY/cookie-secret"; printf %s "$SITE"; } | openssl dgst -sha256 -binary \
+{
+  cat "$CREDENTIALS_DIRECTORY/cookie-secret"
+  printf %s "$SITE"
+} | openssl dgst -sha256 -binary \
   | basenc --base64url | tr -d '\n' > "$RUNTIME_DIRECTORY/cookie-secret"
 
 client=()

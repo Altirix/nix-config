@@ -7,7 +7,10 @@ zero=0000000000000000000000000000000000000000
 while read -r _ new ref; do
   case "$ref" in
     refs/heads/*) ;;
-    *) echo "only branches can be pushed, not $ref" >&2; exit 1 ;;
+    *)
+      echo "only branches can be pushed, not $ref" >&2
+      exit 1
+      ;;
   esac
   for protected in $KICAD_PROTECTED; do
     if [ "$ref" = "refs/heads/$protected" ]; then

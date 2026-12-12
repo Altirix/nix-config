@@ -56,7 +56,7 @@ partition_guid() {
 # Run before changing any GPT attributes, so a payload that does not fit
 # leaves the existing slot bootable.
 require_fits() {
-  if (( $1 > $(blockdev --getsize64 "$2") )); then
+  if (($1 > $(blockdev --getsize64 "$2"))); then
     echo "$3 does not fit $2" >&2
     exit 1
   fi
