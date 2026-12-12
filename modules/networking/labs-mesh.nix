@@ -8,22 +8,25 @@ let
 in
 {
   options.homelab.labsMesh = {
-    # CIDR, e.g. 10.254.0.10/24. null leaves the interface down.
     address = mkOption {
       type = types.nullOr types.str;
       default = null;
+      description = ''
+        Static labs-mesh address of the instance in CIDR form, e.g. 10.254.0.10/24. null leaves the interface down.
+      '';
     };
 
     ip = mkOption {
       type = types.str;
       readOnly = true;
       default = lib.head (lib.splitString "/" cfg.address);
+      description = "Read only. The address without its prefix length.";
     };
 
-    # eth1 from the profile, the second NIC of an incus VM.
     interface = mkOption {
       type = types.str;
       default = "enp6s0";
+      description = "Labs-mesh interface: eth1 from the profile, the second NIC of an incus VM.";
     };
   };
 

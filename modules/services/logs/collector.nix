@@ -13,10 +13,11 @@ in
 
   options.homelab.logs.collector = {
     enable = lib.mkEnableOption "VictoriaLogs, collecting every host's journal";
-    # Older lines go. No disk-usage limit: it would let a sender flood out old days, a full volume stops new lines.
+    # No disk-usage limit: it would let a sender flood out old days, a full volume stops new lines.
     retention = lib.mkOption {
       type = lib.types.str;
       default = "90d";
+      description = "How long VictoriaLogs keeps log lines, e.g. 90d (its -retentionPeriod). Older lines are deleted.";
     };
   };
 

@@ -13,16 +13,19 @@ in
   ];
 
   options.homelab.vgpu.license = {
-    # Address FastAPI-DLS listens on, null leaves the guest unlicensed (throttled).
     server = mkOption {
       type = types.nullOr types.str;
       default = null;
+      description = "Address FastAPI-DLS listens on. null leaves the guest unlicensed (throttled).";
     };
 
-    # The DLS root certificate, 18.x and later guests only trust a gridd patched with it.
     rootCa = mkOption {
       type = types.nullOr types.path;
       default = null;
+      description = ''
+        The DLS root certificate. 18.x and later guests only trust a gridd patched with it. null: gridd is not
+        patched.
+      '';
     };
   };
 
