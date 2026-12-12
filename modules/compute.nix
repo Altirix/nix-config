@@ -42,6 +42,11 @@ in
   config = {
     assertions = [
       {
+        # osdIdBase below leaves 10 ids per host, an 11th disk would take the next host's first id.
+        assertion = lib.length config.homelab.ceph.osdDevices <= 10;
+        message = "compute: at most 10 ceph disks per host, OSD ids are nodeId * 10 + index";
+      }
+      {
         assertion = lib.allUnique (lib.attrValues labsAddresses);
         message = "compute: every homelab.labs.address must be unique across hosts";
       }
