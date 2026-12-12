@@ -15,6 +15,7 @@
     "kicad-palmremote": { "type": "http", "url": "https://mcp.peacocks.me/kicad/palmremote/mcp" },
     "kicad-polaris11": { "type": "http", "url": "https://mcp.peacocks.me/kicad/polaris11/mcp" },
     "kicad-navi14": { "type": "http", "url": "https://mcp.peacocks.me/kicad/navi14/mcp" },
+    "kicad-ewastepod": { "type": "http", "url": "https://mcp.peacocks.me/kicad/ewastepod/mcp" },
     "kicad-scratch": { "type": "http", "url": "https://mcp.peacocks.me/kicad/scratch/mcp" },
     "rea-scratch": { "type": "http", "url": "https://mcp.peacocks.me/rea/scratch/mcp" }
   }
