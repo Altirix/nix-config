@@ -19,6 +19,12 @@ in
       description = "Windows account whose %USERPROFILE%\\.ssh and .gitconfig the default user takes.";
       example = "User";
     };
+    checkout = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "This flake's checkout, relative to the Windows profile. Linked at ~/nix-config, `nix-config` changes into it.";
+      example = "Documents/git/nix-config";
+    };
     gitCredentialManager = lib.mkOption {
       type = lib.types.str;
       default = "${config.wsl.wslConf.automount.root}/c/Program Files/Git/mingw64/bin/git-credential-manager.exe";
@@ -51,7 +57,8 @@ in
     # existing ~/.ssh alone.
     systemd.tmpfiles.rules = [
       "L /home/${user}/.ssh - - - - ${profile}/.ssh"
-    ];
+    ] ++ lib.optional (cfg.checkout != null) "L /home/${user}/nix-config - - - - ${profile}/${cfg.checkout}";
+    environment.shellAliases = lib.mkIf (cfg.checkout != null) { nix-config = "cd ~/nix-config"; };
 
     # Windows' git config (name, email, aliases), then what has to differ in Linux: no CRLF checkouts for repos without
     # an eol in .gitattributes, Linux ssh (through the agent) and Git for Windows' credential manager in place of
