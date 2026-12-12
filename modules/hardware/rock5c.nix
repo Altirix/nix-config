@@ -3,9 +3,9 @@
 # Radxa ROCK 5C / 5C Lite. The Lite is an RK3582: an RK3588S with blocks marked bad in OTP
 # (ip-state). U-Boot fails those nodes in the device tree it hands the kernel.
 #
+# U-Boot 2026.10 has Armbian's RK3582 ip-state fixup upstream, plus the vendor policy of always
+# failing two big cores, the GPU and one rkvdec/rkvenc core.
 # rock5c/patches/ are from Armbian (armbian/build patch/u-boot/v2026.01/board_radxa-e52c, 17853b9):
-# - uboot-rk3582-support.patch: RK3582 ip-state fixup, plus the vendor policy of always
-#   failing two big cores, the GPU and one rkvdec/rkvenc core.
 # - uboot-rk3582-unlock.patch: drops that policy, only blocks this chip's OTP marks bad are
 #   failed. Usually that is a big core, a GPU core or an encoder, not nothing: most of the
 #   chip comes back, rarely all of it. One bad GPU core still fails the whole GPU.
@@ -21,8 +21,7 @@ let
   # U-Boot needs the DDR init blob from rkbin, it is the only unfree package let through.
   uboot = pkgs.buildUBoot {
     defconfig = "rock-5c-rk3588s_defconfig";
-    extraPatches = [ ./rock5c/patches/uboot-rk3582-support.patch ]
-      ++ lib.optional cfg.unlocked ./rock5c/patches/uboot-rk3582-unlock.patch
+    extraPatches = lib.optional cfg.unlocked ./rock5c/patches/uboot-rk3582-unlock.patch
       ++ lib.optional (cfg.gpuShaderMask != null) ./rock5c/patches/uboot-rk3582-keep-gpu.patch;
     # Runs the ip-state fixup on the FDT extlinux boots.
     extraConfig = ''
