@@ -25,14 +25,19 @@ let
   # Legacy mounts, so systemd owns the mount ordering.
   dataset = types.submodule {
     options = {
-      mountpoint = mkOption { type = types.str; };
+      mountpoint = mkOption {
+        type = types.str;
+        description = "Path where the dataset is mounted.";
+      };
       mountOptions = mkOption {
         type = types.nullOr (types.listOf types.str);
         default = null;
+        description = "Mount options for the dataset. Null uses the disko default.";
       };
       options = mkOption {
         type = types.attrsOf types.str;
         default = { };
+        description = "ZFS properties of the dataset. The mountpoint property is always legacy.";
       };
     };
   };
@@ -42,15 +47,17 @@ let
       mode = mkOption {
         type = types.str;
         default = "";
+        description = "Vdev layout, e.g. mirror or raidz1. Empty means a stripe.";
       };
-      members = mkOption { type = types.listOf types.str; };
+      members = mkOption {
+        type = types.listOf types.str;
+        description = "Pool members in this vdev, named as in the pool `members` option.";
+      };
     };
   };
 
   pool = types.submodule {
     options = {
-      # Members are a disk name (partition `zfs`) or `<disk>-<slice>` (partition `<slice>-zfs`)
-      # for disks split between vdevs.
       mode = mkOption {
         type = types.str;
         default = "";
@@ -59,31 +66,40 @@ let
       members = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = ''
+          Pool members when `vdevs` is empty. A member is a disk name (partition `zfs`)
+          or `<disk>-<slice>` (partition `<slice>-zfs`) for a disk split between vdevs.
+        '';
       };
       vdevs = mkOption {
         type = types.listOf vdev;
         default = [ ];
+        description = "Data vdevs of the pool. Empty makes one vdev from `mode` and `members`.";
       };
-      # Support vdevs, e.g. for HDD pools: special (metadata on SSD), cache (L2ARC), hot spares.
       log = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = "Members of the log vdev (SLOG). Empty means no log vdev.";
       };
       special = mkOption {
         type = types.listOf vdev;
         default = [ ];
+        description = "Special vdevs, e.g. metadata on SSD for an HDD pool.";
       };
       dedup = mkOption {
         type = types.listOf vdev;
         default = [ ];
+        description = "Dedup table vdevs. Empty means no dedup vdev.";
       };
       cache = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = "Members used as cache (L2ARC). Empty means no cache.";
       };
       spare = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = "Members used as hot spares. Empty means no spares.";
       };
       size = mkOption {
         type = types.str;
@@ -103,16 +119,21 @@ let
       datasets = mkOption {
         type = types.attrsOf dataset;
         default = { };
+        description = "Datasets of the pool, keyed by dataset name.";
       };
     };
   };
 
   subvolume = types.submodule {
     options = {
-      mountpoint = mkOption { type = types.str; };
+      mountpoint = mkOption {
+        type = types.str;
+        description = "Path where the subvolume is mounted.";
+      };
       mountOptions = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = "Mount options added after the filesystem `mountOptions`.";
       };
     };
   };
@@ -242,10 +263,11 @@ let
 in
 {
   options.homelab.storage = {
-    # Name -> /dev/disk/by-id entry (or an absolute path). Names end up in partition labels, never rename them.
+    # Names end up in partition labels, never rename them.
     disks = mkOption {
       type = types.attrsOf types.str;
       default = { };
+      description = "Disk name to /dev/disk/by-id entry or absolute path. Empty disables this module.";
     };
 
     boot = {
@@ -257,38 +279,49 @@ in
       filesystem = mkOption {
         type = types.enum [ "ext4" "btrfs" "zfs" ];
         default = "ext4";
+        description = "Filesystem of the root partition.";
       };
-      # Adds a BIOS boot partition next to each ESP, grub then boots on BIOS and UEFI.
       bios = mkOption {
         type = types.bool;
         default = false;
+        description = "Add a BIOS boot partition next to each ESP. Grub then boots on BIOS and UEFI.";
       };
       devices = mkOption {
         type = types.listOf types.str;
         readOnly = true;
         default = map (disk: config.disko.devices.disk.${disk}.device) cfg.boot.disks;
+        description = "Device paths of the boot disks, in `disks` order. Read only.";
       };
-      # The rest only applies to a zfs root.
       pool = mkOption {
         type = types.str;
         default = "boot-zfs-mirror";
+        description = "Name of the root zpool. Only for a zfs root.";
       };
       espSize = mkOption {
         type = types.str;
         default = "1G";
+        description = "Size of each ESP.";
       };
-      # Leaves the sectors before the ESP free, e.g. for a loader written to raw sectors.
       espStart = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = ''
+          Start of each ESP. It leaves the sectors before the ESP free, e.g. for a loader written to raw sectors.
+          Null uses the disko default.
+        '';
       };
       options = mkOption {
         type = types.attrsOf types.str;
         default = { };
+        description = "Pool options of the root zpool, merged over ashift 12 and autotrim on. Only for a zfs root.";
       };
       rootFsOptions = mkOption {
         type = types.attrsOf types.str;
         default."com.sun:auto-snapshot" = "false";
+        description = ''
+          Root dataset properties of the root zpool, merged over lz4, atime off, xattr sa, posixacl.
+          Only for a zfs root.
+        '';
       };
       datasets = mkOption {
         type = types.attrsOf dataset;
@@ -300,8 +333,8 @@ in
           };
           var.mountpoint = "/var";
         };
+        description = "Datasets of the root zpool, keyed by dataset name. Only for a zfs root.";
       };
-      # Only for a btrfs root, subvolumes keep / snapshottable apart from /nix and /var.
       btrfs = {
         mountOptions = btrfsMountOptions;
         subvolumes = mkOption {
@@ -311,42 +344,58 @@ in
             "@nix".mountpoint = "/nix";
             "@var".mountpoint = "/var";
           };
+          description = ''
+            Subvolumes of the root btrfs, keyed by name. Only for a btrfs root.
+            They keep / snapshottable apart from /nix and /var.
+          '';
         };
       };
       espMountpoints = mkOption {
         type = types.listOf types.str;
         readOnly = true;
         default = map (slot: slot.mountpoint) bootSlots;
+        description = "Mount point of each ESP: /boot for the first boot disk, /boot-N for disk N. Read only.";
       };
     };
 
     ceph = {
-      # Order sets the OSD ids, only ever append.
       disks = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = ''
+          Disks given whole to ceph, as an unformatted `ceph` partition.
+          The order sets the OSD ids, so only append to the list.
+        '';
       };
       devices = mkOption {
         type = types.listOf types.str;
         readOnly = true;
         default = map (disk: config.disko.devices.disk.${disk}.content.partitions.ceph.device) cfg.ceph.disks;
+        description = "Device paths of the ceph partitions, in `disks` order. Read only.";
       };
     };
 
     pools = mkOption {
       type = types.attrsOf pool;
       default = { };
+      description = "Data zpools, keyed by pool name. The root zpool is set in `boot`.";
     };
 
-    # Disk name -> a whole-disk btrfs (partition `btrfs`), single device. Mirrors go in zfs pools.
     btrfs = mkOption {
       type = types.attrsOf (types.submodule {
         options = {
           mountOptions = btrfsMountOptions;
-          subvolumes = mkOption { type = types.attrsOf subvolume; };
+          subvolumes = mkOption {
+            type = types.attrsOf subvolume;
+            description = "Subvolumes of the filesystem, keyed by name.";
+          };
         };
       });
       default = { };
+      description = ''
+        Disk name to a whole-disk btrfs (partition `btrfs`) on one device.
+        Mirrors go in zfs pools.
+      '';
     };
   };
 

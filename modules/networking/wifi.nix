@@ -9,10 +9,10 @@ in
   options.homelab.wifi = {
     enable = lib.mkEnableOption "a Wi-Fi client with credentials from sops";
 
-    # sops file holding wifi-ssid and wifi-psk.
     secretsFile = lib.mkOption {
       type = lib.types.path;
       default = config.homelab.secrets.groupFile;
+      description = "Sops file that holds wifi-ssid and wifi-psk.";
     };
   };
 
