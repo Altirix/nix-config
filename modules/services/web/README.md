@@ -1,0 +1,117 @@
+# web
+
+nginx sites on the edge. A site serves files, proxies to an upstream, or serves what lab hosts publish. It can
+also get a certificate and check who gets in.
+
+| Item | Value |
+|---|---|
+| Host | `hosts/edge/ionos-de`. `modules/edge.nix` sets `homelab.web.enable`. |
+| Sites | `hosts/edge/ionos-de/services.nix`, plus the site of the SSO gateway ([sso/README.md](../sso/README.md)) |
+| `default.nix` | The sites (`homelab.web`) |
+| `publish.nix` | What a lab host offers to a site (`homelab.publish`) |
+| `config/` | nginx snippets with `@name@` placeholders |
+| Test | `tests/web.nix` |
+
+nix does not manage the files of a `root` site. Copy them in as `admin` (rsync).
+
+## Site options
+
+Each site is `homelab.web.sites.<name>`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `root` | `null` | Serve files from this directory. |
+| `upstream` | `null` | Proxy `/` to this URL, e.g. `http://10.100.0.20:8080`. |
+| `upstreamCertificate` | `null` | The only certificate an https `upstream` may use. `null` does not check it. |
+| `from` | `[ ]` | Hosts whose `homelab.publish` this site serves, at their labs address. |
+| `locations` | `{ }` | More path prefixes, each to its own upstream: `"/time/mcp" = "http://10.100.1.11:8106/mcp"`. |
+| `domains` | `[ ]` | The first is the server name, the rest are aliases. Empty answers any name. |
+| `https` | `false` | Get an ACME certificate for `domains`. Plain HTTP redirects to it. |
+| `address` | `null` | Only answer on this address. `null` answers on all addresses. |
+| `default` | `false` | Answer requests that no other site claims. |
+| `maxBodySize` | `null` | nginx `client_max_body_size`, e.g. `"1g"`. |
+| `tokens` | `null` | Clients with a bearer token each. `locations` answer 401 without a token. |
+| `sso` | `null` | Kanidm sign-in in front of the site. `true`, or `{ title; groups; }`. `groups` default: `[ "web_users" ]`. |
+| `oauth` | `false` | `locations` need an OAuth access token (RFC 9728). No site uses it yet. |
+| `audit` | `false` | Send the MCP endpoints through agentgateway, which logs each tool call. |
+| `mcp` | `[ ]` | `locations` prefixes that are MCP endpoints. |
+| `mcpDeny` | `{ }` | Tools that agentgateway refuses for each MCP prefix. |
+
+Without `root` and `upstream`, `/` is a 404 and only `locations` answer.
+
+An assertion stops the build if a site has:
+
+- both `root` and `upstream`,
+- `https` without `domains`, or `https` with `address`,
+- `oauth` or `sso` without `https`,
+- more than one of `tokens`, `oauth` and `sso`,
+- `upstreamCertificate` without an https `upstream` and `domains`,
+- a `from` host without a labs address, or one that publishes nothing,
+- two `from` hosts that publish the same prefix, more than one whole site, or different `maxBodySize` values.
+
+## Host options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `homelab.web.enable` | `false` | Run nginx with the sites. |
+| `homelab.web.sites` | `{ }` | The sites (above). |
+| `homelab.web.sso.issuer` | none | The issuer of the `sso` clients. The SSO gateway sets it. |
+| `homelab.web.sso.secretsFile` | none | The sops file with the client secrets. The SSO gateway sets it. |
+| `homelab.web.ssoClients` | read-only | The clients that `sso` sites need, `<host>-<site>`. Kanidm reads them. |
+| `homelab.web.oauth.issuer` | none | The issuer for `oauth` sites. |
+| `homelab.web.oauth.clientId` | none | The client whose access tokens open `oauth` sites. |
+| `homelab.web.oauth.scopes` | `[ "openid" ]` | The scopes that `oauth` sites tell clients to ask for. |
+| `homelab.web.oauth.extraIssuers` | `{ }` | More issuers whose tokens count, issuer to client id. |
+
+## Publish options
+
+A lab host sets `homelab.publish`. The service modules fill it in. A site names the host in `from`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `locations` | `{ }` | Prefix to `{ port; path; mcp; deny; }` on this host. `path` default: `/`. |
+| `upstream` | `null` | The whole site on one port: `{ port; https; certificate; }`. |
+| `proxies` | `[ ]` | The front door addresses, as this host sees them. `modules/virtual.nix` sets them. |
+| `maxBodySize` | `null` | The largest request body the host takes. |
+
+`config/published-headers.conf` is for the nginx of a published host. It passes on the front door's
+`X-Forwarded-*` headers and the signed-in user.
+
+## Secrets
+
+All are in `hosts/edge/ionos-de/secrets.yaml`, except the client secrets of `sso` sites.
+
+| Key | For | Format |
+|---|---|---|
+| `<site>-token-<client>` | Each client in `tokens` | Hex. Make one with `openssl rand -hex 32`. |
+| `oauth2-proxy-cookie-secret` | `sso` and `oauth` sites | 32 bytes or more ([sso/README.md](../sso/README.md)) |
+| `<host>-<site>` in `secrets/sso.yaml` | Each `sso` site | The client secret ([sso/README.md](../sso/README.md)) |
+
+The host does not build if a token secret is missing.
+
+To revoke a token, remove the client from `tokens` and remove its secret. To rotate a token, edit the secret only.
+
+## Ports
+
+| Port | Listens on | What |
+|---|---|---|
+| 80 | all, or `address` | nginx |
+| 443 | all | nginx, when a site has `https` |
+| 4180 and up | 127.0.0.1 | oauth2-proxy, one for each `sso` site, and one for all `oauth` sites |
+| 15100 | 127.0.0.1 | agentgateway, for `audit` sites |
+| 15020 | 127.0.0.1 | agentgateway statistics |
+
+## Logs
+
+The access log goes to the journal as `nginx_access`, then to the logs VM ([logs/README.md](../logs/README.md)).
+On `tokens`, `oauth` and `sso` sites, each line names the client or the user.
+
+agentgateway logs each MCP tool call. The full call, with arguments and result, goes to the logs VM over OTLP. A
+shorter line goes to the journal.
+
+## Notes
+
+- nginx replaces the client's `X-Forwarded-For` header. It does not append to it.
+- `locations` are not buffered and have 1 hour timeouts. Streams, uploads and WebSockets pass through.
+- An oauth2-proxy session cookie is for one site only. Each site gets its own cookie key from the host key.
+- oauth2-proxy does not log requests. The callback URL holds an authorization code.

@@ -10,6 +10,12 @@ zizmor --offline --no-progress .
 # Relative links only, the build has no network.
 find . -name '*.md' -print0 | xargs -0 lychee --offline --no-progress
 bash tests/lint-secrets.sh
+for dir in modules/services/*/; do
+  if [ ! -f "$dir/README.md" ]; then
+    echo "$dir has no README.md"
+    exit 1
+  fi
+done
 # modules/services/mcp/mcp-json.nix.
 if ! diff -u .mcp.json "$mcpJson"; then
   echo '.mcp.json is stale: nix build .#mcp-json && install -m 644 result .mcp.json'

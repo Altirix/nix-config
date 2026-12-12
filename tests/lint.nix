@@ -1,6 +1,7 @@
 # Static checks of the flake's own source: dead Nix code, statix lints (statix.toml), shellcheck and shfmt on every
 # script (.shellcheckrc, .editorconfig), ruff on every Python file (ruff.toml), actionlint and zizmor on the workflows,
-# links between the docs, no plaintext secrets or private keys (lint-secrets.sh), and an up-to-date .mcp.json.
+# links between the docs, a README.md in each modules/services/*, no plaintext secrets or private keys
+# (lint-secrets.sh), and an up-to-date .mcp.json.
 # Unused names in a module's `{ config, pkgs, ... }` are idiomatic and not reported.
 { self, pkgs, mcpJson }:
 pkgs.runCommand "lint" {
