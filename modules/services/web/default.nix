@@ -149,8 +149,9 @@ in
       reloadUnits = [ "nginx.service" ];
     }) tokenSites;
 
+    # The directories files are copied into by hand. A root in the nix store is read-only and needs none.
     systemd.tmpfiles.rules = lib.mapAttrsToList (_: s: "d ${s.root} 0755 admin users -")
-      (lib.filterAttrs (_: s: s.root != null) sites);
+      (lib.filterAttrs (_: s: s.root != null && !lib.hasPrefix builtins.storeDir s.root) sites);
 
     networking.firewall.allowedTCPPorts = [ 80 ] ++ lib.optional https 443;
   };
