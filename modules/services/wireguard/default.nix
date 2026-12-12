@@ -10,40 +10,58 @@ let
 
   peer = types.submodule {
     options = {
-      publicKey = mkOption { type = types.str; };
-      allowedIPs = mkOption { type = types.listOf types.str; };
+      publicKey = mkOption {
+        type = types.str;
+        description = "The public key of the peer.";
+      };
+      allowedIPs = mkOption {
+        type = types.listOf types.str;
+        description = "The addresses of the peer. They go in the main routing table.";
+      };
       endpoint = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "Where to reach the peer. null waits for the peer to connect.";
       };
       persistentKeepalive = mkOption {
         type = types.nullOr types.ints.unsigned;
         default = null;
+        description = "Keepalive interval, in seconds. null sends no keepalives.";
       };
-      # Reads wireguard-psk-<peer> from `keyFile`.
       presharedKey = mkOption {
         type = types.bool;
         default = false;
+        description = "Use a preshared key, read from wireguard-psk-<peer> in `keyFile`.";
       };
     };
   };
 
   forward = types.submodule {
     options = {
-      proto = mkOption { type = types.enum [ "tcp" "udp" ]; };
-      # A port or a range ("27015-27030").
-      port = mkOption { type = types.either types.port (types.strMatching "[0-9]+-[0-9]+"); };
-      to = mkOption { type = types.str; };
-      # Port on the peer, the same as `port` when unset. A range shifts one to one, starting here.
+      proto = mkOption {
+        type = types.enum [ "tcp" "udp" ];
+        description = "The protocol to forward.";
+      };
+      port = mkOption {
+        type = types.either types.port (types.strMatching "[0-9]+-[0-9]+");
+        description = ''A public port or a range, e.g. "27015-27030".'';
+      };
+      to = mkOption {
+        type = types.str;
+        description = "The address to forward to: a peer, or an address that a peer routes.";
+      };
       toPort = mkOption {
         type = types.nullOr types.port;
         default = null;
+        description = "Port on the peer. null keeps `port`. A range shifts one to one, starting at this port.";
       };
-      # Arrives from this host's tunnel address, so replies find their way back without help.
-      # Off keeps the client's address, the peer then has to route replies back through the tunnel.
       masquerade = mkOption {
         type = types.bool;
         default = true;
+        description = ''
+          Traffic arrives from the tunnel address of this host, so replies find their way back without help. false
+          keeps the address of the client. The peer must then route replies back through the tunnel.
+        '';
       };
     };
   };
@@ -73,37 +91,44 @@ in
     interface = mkOption {
       type = types.str;
       default = "wg0";
+      description = "Name of the WireGuard interface.";
     };
 
-    address = mkOption { type = types.listOf types.str; };
+    address = mkOption {
+      type = types.listOf types.str;
+      description = "The addresses of this host in the tunnel, with prefix length.";
+    };
 
     listenPort = mkOption {
       type = types.port;
       default = 51820;
+      description = "UDP port that WireGuard listens on. The firewall opens it.";
     };
 
-    # WireGuard's default, clients use the same unless told otherwise.
     mtu = mkOption {
       type = types.ints.between 1280 1500;
       default = 1420;
+      description = ''
+        MTU of the tunnel, in bytes. The default is the WireGuard default. Clients use the same unless told otherwise.
+      '';
     };
 
-    # Peers can use this host as their way out to the internet (masqueraded behind its address).
     egress = mkOption {
       type = types.bool;
       default = false;
+      description = "Peers can use this host as their way out to the internet, masqueraded behind its address.";
     };
 
-    # Public ports DNATed to a peer (or anything it routes).
     forwards = mkOption {
       type = types.listOf forward;
       default = [ ];
+      description = "Public ports that are DNATed to a peer, or to anything a peer routes.";
     };
 
-    # Name -> peer, the name only picks the preshared key secret.
     peers = mkOption {
       type = types.attrsOf peer;
       default = { };
+      description = "The peers, name to peer. The name only selects the preshared key secret.";
     };
 
     keyFile = mkOption {

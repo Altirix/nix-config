@@ -10,112 +10,137 @@ let
       root = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "Directory to serve files from. nix does not manage its files. null serves no files.";
       };
-      # Hosts whose homelab.publish this site serves: their locations, and their upstream, certificate and body
-      # size for whatever the site doesn't set itself.
       from = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = ''
+          Hosts whose `homelab.publish` this site serves. The site gets their locations. It also gets their upstream,
+          certificate and body size where it does not set its own.
+        '';
       };
-      # e.g. http://10.100.0.20:8080
       upstream = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "URL to proxy `/` to, e.g. http://10.100.0.20:8080. null does not proxy `/`.";
       };
-      # An https `upstream`'s own (self-signed) certificate, the only one accepted, issued for the site's first
-      # domain. null doesn't check it.
       upstreamCertificate = mkOption {
         type = types.nullOr types.path;
         default = null;
+        description = ''
+          The own (self-signed) certificate of an https `upstream`, issued for the first domain of the site. It is the
+          only certificate accepted. null does not check the certificate.
+        '';
       };
-      # More path prefixes, each proxied to its own upstream with the prefix swapped for the upstream's path:
-      # "/time/mcp" = "http://10.100.1.11:8106/mcp". Unbuffered with long timeouts so streams pass straight
-      # through (uploads too), redirects to the upstream's path are pointed back under the prefix.
       locations = mkOption {
         type = types.attrsOf (types.strMatching "http://[^/]+/.*");
         default = { };
+        description = ''
+          More path prefixes, each proxied to its own upstream. The prefix is replaced by the path of the upstream,
+          e.g. "/time/mcp" = "http://10.100.1.11:8106/mcp". They are not buffered and have long timeouts, so streams
+          and uploads pass straight through. Redirects to the path of the upstream go back under the prefix.
+        '';
       };
-      # Clients with a bearer token each, read from <site>-token-<client> in the host's secrets.yaml (hex: nginx
-      # matches them case-insensitively). `locations` answer 401 without one, the upstream never sees it and the
-      # access log names the client. Drop a client (and its secret) to revoke it, edit the secret to rotate it.
       tokens = mkOption {
         type = types.nullOr (types.listOf types.str);
         default = null;
+        description = ''
+          Clients with a bearer token each, read from <site>-token-<client> in the secrets.yaml of the host. Tokens
+          are hex, because nginx matches them case-insensitively. `locations` answer 401 without a token. The upstream
+          never sees the token, and the access log names the client. Remove a client and its secret to revoke it.
+          Edit the secret to rotate it. null checks no tokens.
+        '';
       };
-      # `locations` are an OAuth protected resource (MCP authorization): 401 without an access token from one of
-      # `oauth`'s issuers, pointing at /.well-known/oauth-protected-resource/<path> (RFC 9728) for where to get
-      # one. oauth2-proxy checks the token, the upstream never sees it and the access log names the user. Ready
-      # for MCP to switch to from `tokens`, unused until then.
       oauth = mkOption {
         type = types.bool;
         default = false;
+        description = ''
+          Make `locations` an OAuth protected resource (MCP authorization). Without an access token from one of the
+          `oauth` issuers, they answer 401. The 401 points to /.well-known/oauth-protected-resource/<path> (RFC 9728),
+          which tells where to get a token. oauth2-proxy checks the token. The upstream never sees it, and the access
+          log names the user. It is ready for MCP to use instead of `tokens`, but not used yet.
+        '';
       };
-      # Browser sign-in in front of the whole site (`/` and `locations`), for sites without their own login: no
-      # session, the browser is sent to the issuer (`oauth.issuer`) and back. Who may sign in is the issuer's call.
-      # Only the session cookie counts, bearer tokens don't. The access log names the user.
-      # `true` or { title; groups; }: its own OIDC client at `homelab.web.sso.issuer` (ssoClients), named
-      # <host>-<site>, signing in members of `groups`. The issuer lists it as `title` (the first domain).
       sso = mkOption {
         type = types.coercedTo types.bool (on: if on then { } else null) (types.nullOr (types.submodule {
           options = {
             title = mkOption {
               type = types.nullOr types.str;
               default = null;
+              description = "Name that the issuer shows for the client. null uses the first domain of the site.";
             };
             groups = mkOption {
               type = types.listOf types.str;
               default = [ "web_users" ];
+              description = "Groups whose members may sign in.";
             };
           };
         }));
         default = null;
+        description = ''
+          Browser sign-in in front of the whole site (`/` and `locations`), for sites without their own login. Without
+          a session, the browser goes to the issuer and back. The issuer decides who may sign in. Only the session
+          cookie counts, bearer tokens do not. The access log names the user. Set `true` or { title; groups; }. The
+          site gets its own OIDC client <host>-<site> at `homelab.web.sso.issuer` (`ssoClients`). null turns it off.
+        '';
       };
 
-      # Its MCP endpoints (`mcp`) go through agentgateway on loopback, which logs every call: the tool, its
-      # arguments and result, and the client or user. To the logs VM over OTLP (homelab.logs.shipTo), a shorter line
-      # without arguments and results to the journal. The rest of the site is proxied as before.
       audit = mkOption {
         type = types.bool;
         default = false;
+        description = ''
+          Send the MCP endpoints (`mcp`) through agentgateway on loopback, which logs every call. The log has the tool,
+          its arguments and result, and the client or user. It goes to the logs VM over OTLP (homelab.logs.shipTo).
+          The journal gets a shorter line without arguments and results. The rest of the site is proxied as before.
+        '';
       };
-      # `locations` prefixes that are MCP endpoints (streamable HTTP), with what `from` hosts publish as such.
       mcp = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = ''
+          `locations` prefixes that are MCP endpoints (streamable HTTP). The MCP prefixes that `from` hosts publish
+          are added.
+        '';
       };
-      # MCP endpoints' tools agentgateway refuses and leaves out of the tool list, prefix -> tools, with what `from`
-      # hosts publish (`audit` sites).
       mcpDeny = mkOption {
         type = types.attrsOf (types.listOf types.str);
         default = { };
+        description = ''
+          Tools that agentgateway refuses and leaves out of the tool list, MCP prefix to tools (`audit` sites). What
+          `from` hosts publish is added.
+        '';
       };
 
-      # nginx's client_max_body_size for the site, e.g. "1g" for `locations` that take uploads.
       maxBodySize = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = ''
+          nginx client_max_body_size for the site, e.g. "1g" for `locations` that take uploads. null uses the value
+          that the `from` hosts publish, if any.
+        '';
       };
 
-      # First is the server name, the rest aliases. Empty answers any name.
       domains = mkOption {
         type = types.listOf types.str;
         default = [ ];
+        description = "Names of the site. The first is the server name, the rest are aliases. Empty answers any name.";
       };
-      # ACME certificate for `domains`, plain HTTP redirects to it.
       https = mkOption {
         type = types.bool;
         default = false;
+        description = "Get an ACME certificate for `domains`. Plain HTTP redirects to HTTPS.";
       };
 
-      # Only answer on this address (e.g. the tunnel), null answers on every address.
       address = mkOption {
         type = types.nullOr types.str;
         default = null;
+        description = "Only answer on this address, e.g. the tunnel. null answers on every address.";
       };
-      # Answers requests no other site claims.
       default = mkOption {
         type = types.bool;
         default = false;
+        description = "Answer requests that no other site claims.";
       };
     };
   };
@@ -127,18 +152,27 @@ in
     sites = mkOption {
       type = types.attrsOf site;
       default = { };
+      description = "The nginx sites, by name.";
     };
 
     # Sign-in for `sso` sites, an oauth2-proxy each with its own client. Every instance seals its cookies with a key
     # of its own derived from oauth2-proxy-cookie-secret in the host's secrets.yaml (32 bytes).
     sso = {
-      # A client's issuer without the client, e.g. Kanidm's https://auth.example.com/oauth2/openid/.
-      issuer = mkOption { type = types.str; };
-      # The clients' secrets, keyed by client (<host>-<site>), shared with the issuer, which sets them.
-      secretsFile = mkOption { type = types.path; };
+      issuer = mkOption {
+        type = types.str;
+        description = ''
+          Issuer of the `sso` clients without the client part, e.g. Kanidm's https://auth.example.com/oauth2/openid/.
+        '';
+      };
+      secretsFile = mkOption {
+        type = types.path;
+        description = ''
+          File with the secrets of the clients, keyed by client (<host>-<site>). It is shared with the issuer, which
+          sets the secrets.
+        '';
+      };
     };
 
-    # The clients `sso` sites sign in with, client -> { title; groups; domain; }, for the issuer to provide.
     ssoClients = mkOption {
       readOnly = true;
       default = lib.mapAttrs' (name: s: lib.nameValuePair (ssoClient name) {
@@ -146,22 +180,33 @@ in
         inherit (s.sso) groups;
         domain = lib.head s.domains;
       }) ssoSites;
+      description = ''
+        The clients that `sso` sites sign in with, client to { title; groups; domain; }. The issuer reads them to
+        provide the clients.
+      '';
     };
 
-    # The client whose access tokens open `oauth` sites. Who gets a token is the issuer's call.
     oauth = {
-      # e.g. Kanidm's https://auth.example.com/oauth2/openid/<client>, also where `oauth` sites send clients
-      # (RFC 9728) with the scopes they ask for.
-      issuer = mkOption { type = types.str; };
-      clientId = mkOption { type = types.str; };
+      issuer = mkOption {
+        type = types.str;
+        description = ''
+          Issuer of the `oauth` client, e.g. Kanidm's https://auth.example.com/oauth2/openid/<client>. `oauth` sites
+          also send clients there (RFC 9728), with the scopes to ask for.
+        '';
+      };
+      clientId = mkOption {
+        type = types.str;
+        description = "The client whose access tokens open `oauth` sites. The issuer decides who gets a token.";
+      };
       scopes = mkOption {
         type = types.listOf types.str;
         default = [ "openid" ];
+        description = "Scopes that `oauth` sites tell clients to ask for.";
       };
-      # More clients whose bearer tokens count, issuer -> client id.
       extraIssuers = mkOption {
         type = types.attrsOf types.str;
         default = { };
+        description = "More clients whose bearer tokens count, issuer to client id.";
       };
     };
   };

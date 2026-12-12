@@ -13,8 +13,10 @@ in
 {
   options.homelab.sso.gateway = {
     enable = lib.mkEnableOption "the front door to an SSO server";
-    # The host running it.
-    server = lib.mkOption { type = lib.types.str; };
+    server = lib.mkOption {
+      type = lib.types.str;
+      description = "The host that runs the SSO server.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
