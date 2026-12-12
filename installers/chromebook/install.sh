@@ -6,7 +6,7 @@ if [[ $# != 1 && $# != 2 ]]; then
   echo 'usage: chromebook-install DISK [HOST-KEY]' >&2
   exit 2
 fi
-if (( EUID != 0 )); then
+if ((EUID != 0)); then
   echo 'Run as root' >&2
   exit 1
 fi

@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Every listed DTB must exist: do not silently omit a supported board revision.
 board_dtbs=(@dtbs@)
-if (( ${#board_dtbs[@]} == 0 )); then
+if ((${#board_dtbs[@]} == 0)); then
   echo 'No board DTBs configured' >&2
   exit 1
 fi
@@ -35,7 +35,7 @@ fdtput -d "$work/kernel.itb" /configurations default
 
 printf 'kern_guid=%%U init=%s/init %s\n' "$system" "$(cat "$system/kernel-params")" > "$work/cmdline"
 # vboot's kernel command-line area is 4096 bytes including its terminator.
-if (( $(stat -c %s "$work/cmdline") >= 4096 )); then
+if (($(stat -c %s "$work/cmdline") >= 4096)); then
   echo 'Kernel command line exceeds the vboot limit' >&2
   exit 1
 fi

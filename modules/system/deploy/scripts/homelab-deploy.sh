@@ -10,7 +10,7 @@
 #  5. stop the timer if nothing new failed, else show the new failures and switch back right away.
 
 usage() {
-  cat <<'EOF'
+  cat << 'EOF'
 usage: homelab-deploy [--flake REF] switch [options] HOST... [-- NIX_ARGS...]
        homelab-deploy [--flake REF] status [--rev REV] [--no-fetch] [-- NIX_ARGS...]
        homelab-deploy activate [options] USER@ADDRESS TOPLEVEL
@@ -52,7 +52,11 @@ unit=homelab-deploy-rollback
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 
 log() { printf '%s\n' "$*" >&2; }
-usage_error() { log "homelab-deploy: $*"; usage >&2; exit 64; }
+usage_error() {
+  log "homelab-deploy: $*"
+  usage >&2
+  exit 64
+}
 
 # Runs a command on the host, its arguments quoted for the remote shell.
 remote() {
@@ -61,7 +65,7 @@ remote() {
   ssh -n "${ssh_opts[@]}" "$dest" -- "$(printf '%q ' "$@")"
 }
 
-reachable() { ssh -n "${ssh_opts[@]}" -o ConnectTimeout=5 "$1" true 2>/dev/null; }
+reachable() { ssh -n "${ssh_opts[@]}" -o ConnectTimeout=5 "$1" true 2> /dev/null; }
 
 # Waits until the host answers over ssh, false once the deadline (epoch seconds) has passed.
 wait_reachable() {
@@ -75,7 +79,7 @@ wait_reachable() {
 failed_units() {
   local out
   out=$(remote "$1" systemctl list-units --failed --plain --no-legend --full) || return 1
-  awk '{print $1}' <<<"$out" | sort -u | sed '/^$/d'
+  awk '{print $1}' <<< "$out" | sort -u | sed '/^$/d'
 }
 
 # Switches the host back to `prev`, the same command the timer runs: its own nix-env and switch-to-configuration.
@@ -85,7 +89,7 @@ rollback_script='p=$1; "$p/sw/bin/nix-env" -p /nix/var/nix/profiles/system --set
 rollback() {
   local dest=$1 prev=$2 current
   log "$dest: rolling back to $prev"
-  remote "$dest" sudo systemctl stop "$unit.timer" 2>/dev/null || true
+  remote "$dest" sudo systemctl stop "$unit.timer" 2> /dev/null || true
   remote "$dest" sudo systemd-run --quiet --collect --no-ask-password --pipe --service-type=exec --unit="$unit-now" \
     "$prev/sw/bin/bash" -c "$rollback_script" "$unit" "$prev" || log "$dest: switching back reported errors"
   current=$(remote "$dest" readlink -f /run/current-system) || current=
@@ -125,7 +129,7 @@ settle() {
   left=$((deadline - $(date +%s)))
   ((left > 0)) || return 1
   # Prints running or degraded once startup is done, either is settled here: failures are judged by unit.
-  remote "$dest" timeout "$left" systemctl is-system-running --wait >/dev/null || true
+  remote "$dest" timeout "$left" systemctl is-system-running --wait > /dev/null || true
   while :; do
     jobs=$(remote "$dest" systemctl list-jobs --no-legend --plain | wc -l) || jobs=unknown
     [[ $jobs == 0 ]] && return 0
@@ -141,7 +145,7 @@ activate() {
   local prev before after_failed new_failed start deadline settled rc=0 current
 
   # A host that built its own closure (buildOnTarget) has it already, and this box doesn't.
-  if remote "$dest" nix-store --check-validity "$new" 2>/dev/null; then
+  if remote "$dest" nix-store --check-validity "$new" 2> /dev/null; then
     log "$dest: has $new"
   else
     log "$dest: copying $new"
@@ -167,9 +171,9 @@ activate() {
   [[ -z $before ]] || log "$dest: already failed before the switch, not counted: ${before//$'\n'/ }"
 
   # Leftovers of an earlier deploy would refuse the unit name.
-  remote "$dest" sudo systemctl stop "$unit.timer" "$unit.service" 2>/dev/null || true
+  remote "$dest" sudo systemctl stop "$unit.timer" "$unit.service" 2> /dev/null || true
   remote "$dest" sudo systemctl reset-failed "$unit.service" "$unit-now.service" homelab-deploy-switch.service \
-    2>/dev/null || true
+    2> /dev/null || true
 
   start=$(date +%s)
   deadline=$((start + after - margin))
@@ -286,16 +290,16 @@ cmd_switch() {
   # Everything is built before anything is switched, so a host that doesn't build stops the run untouched.
   for name in "$@"; do
     info=$(host_info "$name")
-    host=$(jq -r '.host // empty' <<<"$info")
+    host=$(jq -r '.host // empty' <<< "$info")
     [[ -n $host ]] || usage_error "$name has no homelab.deploy.host, nothing to deploy it to"
-    if (($# > 1)) && [[ $(jq -r .alone <<<"$info") == true ]]; then
+    if (($# > 1)) && [[ $(jq -r .alone <<< "$info") == true ]]; then
       usage_error "$name is deployed alone (homelab.deploy.alone), run it on its own"
     fi
     hosts+=("$name")
     dests+=("$user@$host")
-    afters+=("${rollback_after:-$(jq -r .rollbackAfter <<<"$info")}")
-    settles+=("${settle_timeout:-$(jq -r .settleTimeout <<<"$info")}")
-    top=$(build "$name" "$user@$host" "$(jq -r .buildOnTarget <<<"$info")")
+    afters+=("${rollback_after:-$(jq -r .rollbackAfter <<< "$info")}")
+    settles+=("${settle_timeout:-$(jq -r .settleTimeout <<< "$info")}")
+    top=$(build "$name" "$user@$host" "$(jq -r .buildOnTarget <<< "$info")")
     tops+=("$top")
   done
   for i in "${!hosts[@]}"; do
@@ -320,7 +324,7 @@ classify() {
   local rev=$1 target=$2 base dirty="" behind ahead state
   base=${rev%-dirty}
   [[ $base == "$rev" ]] || dirty=1
-  if ! git -C "$repo" cat-file -e "$base^{commit}" 2>/dev/null; then
+  if ! git -C "$repo" cat-file -e "$base^{commit}" 2> /dev/null; then
     echo "${dirty:+dirty, }unknown commit (not in this clone)"
     return
   fi
@@ -342,8 +346,14 @@ cmd_status() {
   local rev="" fetch=1 target targets name host out rc state all_ok=1 tmp
   while (($# > 0)); do
     case $1 in
-      --rev) rev=${2:?--rev needs a revision}; shift 2 ;;
-      --no-fetch) fetch=0; shift ;;
+      --rev)
+        rev=${2:?--rev needs a revision}
+        shift 2
+        ;;
+      --no-fetch)
+        fetch=0
+        shift
+        ;;
       *) usage_error "status: unknown argument $1" ;;
     esac
   done
@@ -360,7 +370,7 @@ cmd_status() {
 
   targets=$(nix eval --json "${nix_args[@]}" "$flake#nixosConfigurations" \
     --apply 'cs: builtins.mapAttrs (_: c: c.config.homelab.deploy.host or null) cs')
-  log "not deployed by this tool (no homelab.deploy.host): $(jq -r 'to_entries | map(select(.value == null).key) | join(" ")' <<<"$targets")"
+  log "not deployed by this tool (no homelab.deploy.host): $(jq -r 'to_entries | map(select(.value == null).key) | join(" ")' <<< "$targets")"
 
   tmp=$(mktemp -d)
   # shellcheck disable=SC2064 # expand now, tmp is local
@@ -368,10 +378,10 @@ cmd_status() {
   while read -r name host; do
     {
       rc=0
-      remote "$user@$host" nixos-version --configuration-revision >"$tmp/$name.out" 2>"$tmp/$name.err" || rc=$?
-      echo "$rc" >"$tmp/$name.rc"
+      remote "$user@$host" nixos-version --configuration-revision > "$tmp/$name.out" 2> "$tmp/$name.err" || rc=$?
+      echo "$rc" > "$tmp/$name.rc"
     } &
-  done < <(jq -r 'to_entries[] | select(.value != null) | "\(.key) \(.value)"' <<<"$targets")
+  done < <(jq -r 'to_entries[] | select(.value != null) | "\(.key) \(.value)"' <<< "$targets")
   wait
 
   printf '%-12s %-28s %-14s %s\n' HOST ADDRESS REVISION "STATE (against $target_name, ${target:0:12})"
@@ -388,7 +398,7 @@ cmd_status() {
     fi
     [[ $state == "up to date" ]] || all_ok=0
     printf '%-12s %-28s %-14s %s\n' "$name" "$host" "${out:0:12}" "$state"
-  done < <(jq -r 'to_entries[] | select(.value != null) | "\(.key) \(.value)"' <<<"$targets")
+  done < <(jq -r 'to_entries[] | select(.value != null) | "\(.key) \(.value)"' <<< "$targets")
   ((all_ok)) || exit 1
 }
 
@@ -396,14 +406,39 @@ cmd_status() {
 args=()
 while (($# > 0)); do
   case $1 in
-    --) shift; nix_args=("$@"); break ;;
-    --flake) flake=${2:?--flake needs a flake reference}; shift 2 ;;
-    --keep-failed) keep_failed=1; shift ;;
-    --rollback-after) rollback_after=${2:?}; shift 2 ;;
-    --settle-timeout) settle_timeout=${2:?}; shift 2 ;;
-    --hold) hold=${2:?}; shift 2 ;;
-    -h | --help) usage; exit 0 ;;
-    *) args+=("$1"); shift ;;
+    --)
+      shift
+      nix_args=("$@")
+      break
+      ;;
+    --flake)
+      flake=${2:?--flake needs a flake reference}
+      shift 2
+      ;;
+    --keep-failed)
+      keep_failed=1
+      shift
+      ;;
+    --rollback-after)
+      rollback_after=${2:?}
+      shift 2
+      ;;
+    --settle-timeout)
+      settle_timeout=${2:?}
+      shift 2
+      ;;
+    --hold)
+      hold=${2:?}
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
   esac
 done
 set -- "${args[@]}"
