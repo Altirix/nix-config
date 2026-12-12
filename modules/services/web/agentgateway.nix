@@ -1,0 +1,89 @@
+{ config, lib, pkgs, nodes, homelabPackages, ... }:
+
+# agentgateway in front of the audited sites' MCP endpoints: it logs every tool call and refuses the denied tools.
+# nginx's locations for them proxy to it (default.nix).
+let
+  cfg = config.homelab.web;
+  inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes gatewayPort;
+
+  gatewayConfig = {
+    config = {
+      adminAddr = "off";
+      readinessAddr = "off";
+      statsAddr = "127.0.0.1:15020";
+      logging.format = "json";
+    };
+    # MCP messages are buffered whole to read them, results run to megabytes (REA's decompiles, browser screenshots).
+    frontendPolicies.http.maxBufferSize = 64 * 1024 * 1024;
+    # nginx names the client (token-check.conf) or user in X-Web-User, nothing else sets it.
+    frontendPolicies.accessLog = {
+      add."web.user" = ''request.headers["x-web-user"]'';
+    } // lib.optionalAttrs (logsHost != null) {
+      otlp = {
+        host = "${logsHost}:9428";
+        protocol = "http";
+        path = "/insert/opentelemetry/v1/logs";
+        fields.add = {
+          "web.user" = ''request.headers["x-web-user"]'';
+          "mcp.arguments" = "mcp.tool.arguments";
+          "mcp.result" = "mcp.tool.result";
+          "mcp.error" = "mcp.tool.error";
+        };
+      };
+    };
+    # Loopback only, for nginx: nothing reaches the endpoints behind it without nginx's token check, whatever the
+    # firewall allows.
+    gateways.mcp = {
+      port = gatewayPort;
+      bindAddress = "127.0.0.1";
+      protocol = "HTTP";
+    };
+    routes = map (r: lib.recursiveUpdate {
+      inherit (r) name;
+      gateways = "mcp";
+      matches = [{ path.pathPrefix = r.prefix; }];
+      # Tool calls take as long as they take (a schematic render, a library index, REA's decompiles): its own default
+      # cuts them off at 10s. As long as nginx in front of it allows.
+      policies.timeout = {
+        requestTimeout = "1h";
+        backendRequestTimeout = "1h";
+        responseIdleTimeout = "1h";
+      };
+      backends = [{ mcp.targets = [{ name = r.target; mcp.host = r.url; }]; }];
+    } (lib.optionalAttrs (r.deny != [ ]) {
+      # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
+      policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
+    })) gatewayRoutes;
+  };
+  inherit (homelabPackages) agentgateway;
+  # Checked by agentgateway itself at build, a config it would refuse never deploys.
+  gatewayConfigFile = pkgs.runCommand "agentgateway.yaml" {
+    config = (pkgs.formats.yaml { }).generate "agentgateway-unchecked.yaml" gatewayConfig;
+  } ''
+    ${lib.getExe agentgateway} --validate-only -f "$config"
+    cp "$config" $out
+  '';
+  logsHost = if config.homelab.logs.shipTo == null then null
+    else nodes.${config.homelab.logs.shipTo}.config.homelab.labs.address;
+in
+{
+  config = lib.mkIf (cfg.enable && gatewayRoutes != [ ]) {
+    services.nginx.upstreams.agentgateway = {
+      servers."127.0.0.1:${toString gatewayPort}" = { };
+      extraConfig = "keepalive 8;";
+    };
+
+    systemd.services.agentgateway = {
+      description = "agentgateway, the audited sites' MCP endpoints";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      serviceConfig = {
+        ExecStart = "${lib.getExe agentgateway} -f ${gatewayConfigFile}";
+        DynamicUser = true;
+        Restart = "always";
+        RestartSec = 5;
+      };
+    };
+  };
+}
