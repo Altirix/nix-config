@@ -54,7 +54,8 @@ An assertion stops the build if a forward:
 
 - covers TCP 22 or the WireGuard port,
 - shares a port with another forward,
-- has a remapped range that goes past port 65535.
+- has a remapped range that goes past port 65535,
+- exists while `address` has no IPv4 address. The forwards are IPv4 only.
 
 ## Keys
 

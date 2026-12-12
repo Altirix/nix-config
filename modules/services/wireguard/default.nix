@@ -155,6 +155,11 @@ in
         assertion = lib.all (f: f.toPort == null || f.toPort + high f - low f <= 65535) cfg.forwards;
         message = "wireguard: a remapped range runs past port 65535";
       }
+      {
+        # forwards.nft is an `ip` table: with no IPv4 tunnel address its set would be empty, which nft refuses.
+        assertion = cfg.forwards == [ ] || tunnelAddresses != [ ];
+        message = "wireguard: forwards need an IPv4 address in homelab.wireguard.address";
+      }
     ];
 
     sops.secrets = lib.genAttrs ([ "wireguard-private-key" ] ++ map pskSecret pskPeers) (key: {
