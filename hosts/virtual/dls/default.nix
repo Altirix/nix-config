@@ -4,12 +4,9 @@
 # homelab.vgpu.license.server to listen.ip and license.rootCa to a copy of /var/lib/fastapi-dls/cert/my_root_certificate.pem.
 {
   imports = [
-    ../../../modules/virtual.nix
     # Without its flake's `self` the module builds fastapi-dls from this host's pkgs, so the nixpkgs.config below
     # applies to it (nixosModules.default uses the input's packages, built with nixpkgs' default config).
     (import "${inputs.fastapi-dls-nixos}/default.nix" { })
-    ./storage.nix
-    ./networking.nix
   ];
 
   system.stateVersion = "26.05";

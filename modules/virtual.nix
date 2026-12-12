@@ -46,6 +46,13 @@
     boot.initrd.availableKernelModules = [ "ahci" "xhci_pci" "virtio_pci" "virtio_scsi" "sd_mod" "sr_mod" ];
     nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 
+    # Its root disk: an ESP and an ext4 root. Disk names end up in partition labels (disk-<name>-<partition>), never
+    # rename them once installed. A host's storage.nix adds data volumes, hosts/compute/*/storage.nix shows the rest.
+    homelab.storage = {
+      disks.root = lib.mkDefault "scsi-0QEMU_QEMU_HARDDISK_incus_root";
+      boot.disks = lib.mkDefault [ "root" ];
+    };
+
     # Address ranges: networking/README.md.
     homelab.labs = {
       gateway = "10.100.0.1";

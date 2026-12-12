@@ -1,13 +1,5 @@
-{ ... }:
-
 # InvenTree (modules/services/inventree), at inventree.peacocks.me through the edge.
 {
-  imports = [
-    ../../../modules/virtual.nix
-    ./storage.nix
-    ./networking.nix
-  ];
-
   system.stateVersion = "26.05";
 
   homelab.vm = {

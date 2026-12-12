@@ -1,13 +1,5 @@
-{ ... }:
-
 # The lab's SSO (modules/services/sso), at auth.peacocks.me through the edge.
 {
-  imports = [
-    ../../../modules/virtual.nix
-    ./storage.nix
-    ./networking.nix
-  ];
-
   system.stateVersion = "26.05";
 
   homelab.sso.server = {

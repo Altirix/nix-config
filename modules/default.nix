@@ -2,7 +2,7 @@
 
 # Every host gets this: the generic building blocks and the baseline config.
 # Host-type modules (compute.nix, storage.nix, virtual.nix, edge.nix, sbc.nix, wsl.nix) add their own blocks on top,
-# a host imports one of them. printer.nix is an SBC role that imports sbc.nix.
+# flake.nix imports the one named by the host's group directory. printer.nix is an SBC role that imports sbc.nix.
 {
   imports = [
     inputs.disko.nixosModules.disko
