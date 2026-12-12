@@ -1,5 +1,6 @@
 # Invariants every host of the flake must keep, and contracts between hosts, checked on the evaluated configs:
-# per-host rules, sops secrets that exist, services that don't run as root, and what hosts must not share.
+# per-host rules, sops secrets that exist, services that don't run as root, documented options, and what hosts must
+# not share.
 # Builds nothing of the hosts, so it runs without KVM and covers the aarch64 hosts too. Every violation is listed,
 # not only the first.
 { self, pkgs, live }:
@@ -97,7 +98,15 @@ let
     map (u: "${name}: ${u}.service runs as root") (lib.filter asRoot owned))
     hosts);
 
-  violations = failing hostRules hosts ++ failing ssh liveHosts ++ missingSecrets ++ rootServices
+  # Every homelab.* option this repo declares says what it is, submodules' options too (nixos-option and editors
+  # show it).
+  undocumented = lib.unique (lib.concatMap (system:
+    map (o: "option ${o.name} has no description")
+      (lib.filter (o: o.visible && !o.internal && (o.description or null == null || o.description == ""))
+        (lib.optionAttrSetToDocList system.options.homelab)))
+    (lib.attrValues hosts));
+
+  violations = failing hostRules hosts ++ failing ssh liveHosts ++ missingSecrets ++ rootServices ++ undocumented
     # ZFS refuses pools written under another hostId.
     ++ unique "the hostId" (c: c.networking.hostId)
     ++ unique "the labs address" (c: c.homelab.labs.address or null)
