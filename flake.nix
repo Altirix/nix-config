@@ -92,6 +92,9 @@
         };
       };
 
+      # `nix fmt`, the lint check fails on anything it would change.
+      formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixpkgs-fmt;
+
       checks.x86_64-linux = import ./tests { inherit self chromebooks; pkgs = nixpkgs.legacyPackages.x86_64-linux; };
     };
 }

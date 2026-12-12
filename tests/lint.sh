@@ -1,5 +1,6 @@
 cd "$src" || exit 1
 export HOME="$TMPDIR"
+nixpkgs-fmt --check .
 deadnix --fail --no-lambda-pattern-names .
 statix check .
 find . -name '*.sh' -print0 | xargs -0 shellcheck

@@ -1,0 +1,4 @@
+# Commits git blame skips (GitHub reads this file; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs).
+
+# treewide: format with nixpkgs-fmt
+ea7711865839c7dbf8370be540d616e93cd29f8a
