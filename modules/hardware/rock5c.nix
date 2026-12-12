@@ -52,19 +52,25 @@ in
 
     # A block the OTP calls good can still be marginal, check under load with
     # `stress-ng --cpu 0 --taskset 4-7 --timeout 30m` before trusting a print to it.
-    # Takes effect once rock5c-install-uboot has written the new U-Boot.
     unlocked = lib.mkOption {
       type = lib.types.bool;
       default = false;
+      description = ''
+        Drop the vendor policy that fails good blocks on an RK3582. Only blocks the OTP marks bad are failed.
+        Takes effect once rock5c-install-uboot has written the new U-Boot.
+      '';
     };
 
-    # shader_present with the bad core's bit cleared. A full G610 MP4 reports 0x50005
-    # (cores at bits 0, 2, 16, 18), find the bad one with
+    # Find the bad core with
     # `modprobe -r panthor; modprobe panthor shader_mask=<one core>; glmark2-es2-drm --off-screen`.
     gpuShaderMask = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "0x40005";
+      description = ''
+        GPU shader_present mask with the bad core's bit cleared. It keeps a GPU with one bad core. Needs `unlocked`.
+        A full G610 MP4 reports 0x50005 (cores at bits 0, 2, 16, 18). Null means one bad core fails the whole GPU.
+      '';
     };
 
     # Wi-Fi 6 / BT 5.4 module, check with `ip link` and `bluetoothctl list`.
@@ -74,6 +80,7 @@ in
       type = lib.types.package;
       readOnly = true;
       default = uboot;
+      description = "U-Boot package built for this board, with the selected patches. Read only.";
     };
   };
 

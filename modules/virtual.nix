@@ -19,24 +19,28 @@
     ./services/backup
   ];
 
-  # Its size, carried by its pin profile (modules/compute.nix): set here, not with `incus config set` on the
-  # instance, which would override the profile. null keeps Incus' default (1 vCPU, 1 GiB, the pool's disk size). CPUs
-  # change live, memory and disk at the next restart. A disk only grows: the root partition and filesystem follow it at
-  # boot (growPartition, autoResize).
+  # The VM's size, carried by its pin profile (modules/compute.nix): set here, not with `incus config set` on the
+  # instance, which would override the profile.
   options.homelab.vm = {
     cpus = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
       default = null;
+      description = "Number of vCPUs of the VM. Null keeps the Incus default of 1. A change applies live.";
     };
     memory = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "4GiB";
+      description = "Memory of the VM. Null keeps the Incus default of 1 GiB. A change applies at the next restart.";
     };
     disk = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "32GiB";
+      description = ''
+        Size of the root disk. Null keeps the disk size of the storage pool. A change applies at the next restart.
+        A disk only grows. The root partition and filesystem follow it at boot (growPartition, autoResize).
+      '';
     };
   };
 
