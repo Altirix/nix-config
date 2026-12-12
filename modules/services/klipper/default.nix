@@ -17,13 +17,18 @@ in
   options.homelab.klipper = {
     enable = lib.mkEnableOption "Klipper, Moonraker and Mainsail";
 
-    # Only seeds printer.cfg on first start, after that the copy in the config dir is the live one.
-    printerConfig = mkOption { type = types.path; };
+    printerConfig = mkOption {
+      type = types.path;
+      description = ''
+        The first printer.cfg. It seeds printer.cfg in the config directory on first start only. After that, the copy
+        there is the live one.
+      '';
+    };
 
-    # Moonraker lets these in without an API key.
     trustedClients = mkOption {
       type = types.listOf types.str;
       default = [ ];
+      description = "Networks that Moonraker lets in without an API key.";
     };
   };
 

@@ -10,12 +10,20 @@ in
 
   options.homelab.partdb = {
     enable = lib.mkEnableOption "Part-DB";
-    # Where it's reached, for links in emails and URLs built without a request.
-    url = lib.mkOption { type = lib.types.str; };
-    # The front door's address: its X-Forwarded-* say https and the client's address (session cookies are Secure).
+    url = lib.mkOption {
+      type = lib.types.str;
+      description = ''
+        Address where people reach Part-DB. It uses this for links in emails and URLs built without a request.
+      '';
+    };
+    # Session cookies are Secure, so Part-DB must know that the request came over https.
     trustedProxies = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = config.homelab.publish.proxies;
+      description = ''
+        Addresses of the front door. Part-DB trusts their X-Forwarded-* headers for https and for the address of the
+        client.
+      '';
     };
   };
 

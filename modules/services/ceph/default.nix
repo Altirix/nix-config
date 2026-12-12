@@ -41,40 +41,54 @@ in
   options.homelab.ceph = {
     enable = lib.mkEnableOption "a ceph mon, mgr and this host's OSDs";
 
-    fsid = lib.mkOption { type = lib.types.str; };
-
-    # Cluster-wide, name -> address.
-    monitors = lib.mkOption {
-      type = lib.types.attrsOf lib.types.str;
+    fsid = lib.mkOption {
+      type = lib.types.str;
+      description = "The ceph cluster id.";
     };
 
-    publicNetwork = lib.mkOption { type = lib.types.str; };
+    monitors = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      description = "Each mon in the cluster, name to address. The same on each host.";
+    };
+
+    publicNetwork = lib.mkOption {
+      type = lib.types.str;
+      description = "The ceph public network.";
+    };
 
     clusterNetwork = lib.mkOption {
       type = lib.types.str;
       default = cfg.publicNetwork;
+      description = "The ceph cluster network.";
     };
 
-    # Daemons bind here instead of letting ceph pick an interface.
     address = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
+      description = "Address the daemons bind to. null: ceph picks an interface.";
     };
 
     osdDevices = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = config.homelab.storage.ceph.devices;
+      description = "Devices for the OSDs of this host, one OSD on each device.";
     };
 
-    # OSD ids are osdIdBase + index into osdDevices, must not overlap between hosts.
     osdIdBase = lib.mkOption {
       type = lib.types.ints.unsigned;
+      description = ''
+        The first OSD id of this host. An OSD id is osdIdBase plus the index of its device in osdDevices. The ids must
+        not overlap between hosts.
+      '';
     };
 
-    # Holds ceph-mon-keyring ([mon.]) and ceph-admin-keyring ([client.admin]), both seed the mon auth database.
     keyringFile = lib.mkOption {
       type = lib.types.path;
       default = config.homelab.secrets.groupFile;
+      description = ''
+        sops file that holds ceph-mon-keyring ([mon.]) and ceph-admin-keyring ([client.admin]). Both seed the mon
+        auth database.
+      '';
     };
   };
 

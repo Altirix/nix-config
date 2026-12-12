@@ -99,56 +99,80 @@ in
     enable = lib.mkEnableOption "an incus cluster member";
 
     cluster = {
-      # This member's address, peers reach it here.
-      address = mkOption { type = types.str; };
+      address = mkOption {
+        type = types.str;
+        description = "Address of this member, without a port. Peers reach it here on port 8443.";
+      };
 
-      # Every member, name -> address.
-      members = mkOption { type = types.attrsOf types.str; };
+      members = mkOption {
+        type = types.attrsOf types.str;
+        description = "Each member of the cluster, name to address.";
+      };
 
-      # Creates the cluster, everyone else joins it.
-      seed = mkOption { type = types.str; };
+      seed = mkOption {
+        type = types.str;
+        description = "Name of the member that creates the cluster. The other members join it.";
+      };
     };
 
-    # networks, storagePools, projects and profiles are cluster-wide, the same on every member.
-    # Per host keys go in `members`.
     networks = mkOption {
       type = entities;
       default = [ ];
+      description = ''
+        Networks, as entries of the incus preseed. They are cluster-wide, the same on each member. Per host keys go in
+        `members.networks`.
+      '';
     };
 
     storagePools = mkOption {
       type = entities;
       default = [ ];
+      description = ''
+        Storage pools, as entries of the incus preseed. They are cluster-wide, the same on each member. Per host keys
+        go in `members.storagePools`.
+      '';
     };
 
     projects = mkOption {
       type = entities;
       default = [ ];
+      description = "Projects, as entries of the incus preseed. They are cluster-wide, the same on each member.";
     };
 
     profiles = mkOption {
       type = entities;
       default = [ ];
+      description = "Profiles, as entries of the incus preseed. They are cluster-wide, the same on each member.";
     };
 
-    # Per host keys, set on create and through member_config on join, never in the cluster-wide preseed.
     members = {
       networks = mkOption {
         type = memberKeys;
         default = { };
         example = { labs."bridge.external_interfaces" = "labs-uplink"; };
+        description = ''
+          Per host keys of networks, network name to keys. Set on create and through member_config on join, never in
+          the cluster-wide preseed.
+        '';
       };
       storagePools = mkOption {
         type = memberKeys;
         default = { };
         example = { nvme.source = "nvme-zfs-mirror2/vm"; };
+        description = ''
+          Per host keys of storage pools, pool name to keys. Set on create and through member_config on join, never
+          in the cluster-wide preseed.
+        '';
       };
     };
 
-    # Instance -> profiles it must carry (an address pin), the bootstrap adds them once the instance exists.
     instanceProfiles = mkOption {
       type = types.attrsOf (types.listOf types.str);
       default = { };
+      description = ''
+        Instance name to the profiles it must carry, e.g. an address pin. The bootstrap adds them once the instance
+        exists.
+      '';
     };
 
     windows = {
@@ -168,9 +192,18 @@ in
     trustedCertificates = mkOption {
       type = types.attrsOf types.path;
       default = { };
+      description = ''
+        Certificates the cluster trusts, name to certificate file. The bootstrap adds missing ones at each start.
+      '';
     };
 
-    joinCertificate = mkOption { type = types.path; };
+    joinCertificate = mkOption {
+      type = types.path;
+      description = ''
+        Client certificate that the cluster trusts as `incus-join`. With incus-join-key, a new member uses it to get
+        its own join token.
+      '';
+    };
 
     joinKeyFile = mkOption {
       type = types.path;
