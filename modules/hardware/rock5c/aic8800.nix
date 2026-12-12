@@ -16,9 +16,10 @@ let
     hash = "sha256-1b7FMF32X1NkgtNEExLY4Z4v2UgrXc8lzIKyb1ls34s=";
   };
 
-  firmware = runCommand "aic8800-firmware-${version}" {
-    meta.license = lib.licenses.unfreeRedistributableFirmware;
-  } ''
+  firmware = runCommand "aic8800-firmware-${version}"
+    {
+      meta.license = lib.licenses.unfreeRedistributableFirmware;
+    } ''
     mkdir -p $out/lib/firmware/aic8800_fw
     cp -r ${src}/src/USB/driver_fw/fw $out/lib/firmware/aic8800_fw/USB
   '';

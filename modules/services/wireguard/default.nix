@@ -145,8 +145,10 @@ in
         message = "wireguard: a forward would take over SSH or the WireGuard port";
       }
       {
-        assertion = lib.all (i: lib.all (j: !overlap (lib.elemAt cfg.forwards i) (lib.elemAt cfg.forwards j))
-          (lib.range (i + 1) (lib.length cfg.forwards - 1))) (lib.range 0 (lib.length cfg.forwards - 1));
+        assertion = lib.all
+          (i: lib.all (j: !overlap (lib.elemAt cfg.forwards i) (lib.elemAt cfg.forwards j))
+            (lib.range (i + 1) (lib.length cfg.forwards - 1)))
+          (lib.range 0 (lib.length cfg.forwards - 1));
         message = "wireguard: two forwards share a port";
       }
       {
@@ -176,13 +178,15 @@ in
         # Routes every peer's AllowedIPs, never give a peer 0.0.0.0/0.
         RouteTable = "main";
       };
-      wireguardPeers = lib.mapAttrsToList (name: p: {
-        PublicKey = p.publicKey;
-        AllowedIPs = p.allowedIPs;
-      }
-      // lib.optionalAttrs (p.endpoint != null) { Endpoint = p.endpoint; }
-      // lib.optionalAttrs (p.persistentKeepalive != null) { PersistentKeepalive = p.persistentKeepalive; }
-      // lib.optionalAttrs p.presharedKey { PresharedKeyFile = config.sops.secrets.${pskSecret name}.path; }) cfg.peers;
+      wireguardPeers = lib.mapAttrsToList
+        (name: p: {
+          PublicKey = p.publicKey;
+          AllowedIPs = p.allowedIPs;
+        }
+        // lib.optionalAttrs (p.endpoint != null) { Endpoint = p.endpoint; }
+        // lib.optionalAttrs (p.persistentKeepalive != null) { PersistentKeepalive = p.persistentKeepalive; }
+        // lib.optionalAttrs p.presharedKey { PresharedKeyFile = config.sops.secrets.${pskSecret name}.path; })
+        cfg.peers;
     };
 
     systemd.network.networks.${cfg.interface} = {

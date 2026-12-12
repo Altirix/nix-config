@@ -30,18 +30,22 @@ let
   native = lib.mapAttrs (name: host: mkLive name host null) chromebookHosts;
   cross = lib.mapAttrs (name: host: mkLive name host "x86_64-linux") chromebookHosts;
 
-  packages = systems: lib.concatMapAttrs (name: s: {
-    "${name}-installer-image" = s.installer.config.system.build.chromebookUsbImage;
-    "${name}-recovery" = s.recovery.config.system.build.chromebookRecovery;
-  }) systems;
+  packages = systems: lib.concatMapAttrs
+    (name: s: {
+      "${name}-installer-image" = s.installer.config.system.build.chromebookUsbImage;
+      "${name}-recovery" = s.recovery.config.system.build.chromebookRecovery;
+    })
+    systems;
 in
 {
   inherit native cross;
 
-  nixosConfigurations = lib.concatMapAttrs (name: s: {
-    "${name}-installer" = s.installer;
-    "${name}-recovery" = s.recovery;
-  }) native;
+  nixosConfigurations = lib.concatMapAttrs
+    (name: s: {
+      "${name}-installer" = s.installer;
+      "${name}-recovery" = s.recovery;
+    })
+    native;
 
   packages.aarch64-linux = packages native;
   # Both the installer and the systems it carries are cross-compiled.

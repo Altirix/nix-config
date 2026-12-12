@@ -9,16 +9,18 @@ let
   token = client: builtins.hashString "sha256" "web-test-${client}";
 
   # The secrets a host's secrets.yaml would hold, encrypted at build time to a key made then (web-secrets.sh).
-  secrets = pkgs.runCommand "web-test-secrets" {
-    nativeBuildInputs = [ pkgs.age pkgs.sops ];
-    plain = builtins.toJSON {
-      api-token-laptop = token "laptop";
-      api-token-phone = token "phone";
-      oauth2-proxy-cookie-secret = builtins.hashString "sha256" "web-test-cookie";
-      # The sso site's client secret, keyed by client as homelab.sso.server's secretsFile is.
-      edge-app = "web-test-client-secret";
-    };
-  } (builtins.readFile ./web-secrets.sh);
+  secrets = pkgs.runCommand "web-test-secrets"
+    {
+      nativeBuildInputs = [ pkgs.age pkgs.sops ];
+      plain = builtins.toJSON {
+        api-token-laptop = token "laptop";
+        api-token-phone = token "phone";
+        oauth2-proxy-cookie-secret = builtins.hashString "sha256" "web-test-cookie";
+        # The sso site's client secret, keyed by client as homelab.sso.server's secretsFile is.
+        edge-app = "web-test-client-secret";
+      };
+    }
+    (builtins.readFile ./web-secrets.sh);
 
   names = [ "api.test" "pub.test" "app.test" ];
 in

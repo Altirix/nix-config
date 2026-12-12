@@ -32,7 +32,7 @@ let
     "allowUnfree stays off" = c: !(c.nixpkgs.config.allowUnfree or false);
     "a labs address is a bare 10.100.x.y" = c:
       c.homelab.labs.address or null == null
-      || builtins.match "10\\.100\\.[0-9]+\\.[0-9]+" c.homelab.labs.address != null;
+        || builtins.match "10\\.100\\.[0-9]+\\.[0-9]+" c.homelab.labs.address != null;
     # modules/services/logs: shipTo names the host running the collector, reached on its labs address.
     "logs ship to a collector" = c:
       let to = c.homelab.logs.shipTo; in
@@ -68,42 +68,45 @@ let
 
   # Every sops secret a host declares is a key of its file, or sops-nix fails halfway through activating it. sops
   # leaves key names readable, nested keys (a/b) are checked by their first part.
-  missingSecrets = lib.concatLists (lib.mapAttrsToList (name: system:
-    let
-      inherit (system.config.sops) secrets;
-      keysOf = file: lib.concatMap (line: let m = builtins.match "([^ #:][^:]*):.*" line; in lib.optional (m != null) (lib.head m))
-        (lib.splitString "\n" (builtins.readFile file));
-      missing = s: s.format == "yaml" && !(lib.elem (lib.head (lib.splitString "/" s.key)) (keysOf s.sopsFile));
-    in
-    map (s: "${name}: sops secret ${s.name} has no key ${s.key} in ${lib.removePrefix "${self}/" (toString s.sopsFile)}")
-      (lib.filter missing (lib.attrValues secrets)))
+  missingSecrets = lib.concatLists (lib.mapAttrsToList
+    (name: system:
+      let
+        inherit (system.config.sops) secrets;
+        keysOf = file: lib.concatMap (line: let m = builtins.match "([^ #:][^:]*):.*" line; in lib.optional (m != null) (lib.head m))
+          (lib.splitString "\n" (builtins.readFile file));
+        missing = s: s.format == "yaml" && !(lib.elem (lib.head (lib.splitString "/" s.key)) (keysOf s.sopsFile));
+      in
+      map (s: "${name}: sops secret ${s.name} has no key ${s.key} in ${lib.removePrefix "${self}/" (toString s.sopsFile)}")
+        (lib.filter missing (lib.attrValues secrets)))
     hosts);
 
   # Long-running services this repo defines run as a user of their own, not root. The ones below need root by what
   # they do: the vGPU host daemons and the cluster bootstraps.
   needRoot = [ "nvidia-.*" "incus-bootstrap" "ceph-.*-bootstrap" ];
-  rootServices = lib.concatLists (lib.mapAttrsToList (name: system:
-    let
-      c = system.config;
-      defs = system.options.systemd.services.definitionsWithLocations;
-      ours = d: lib.hasPrefix "${self}/" (toString d.file);
-      defined = p: lib.unique (lib.concatMap (d: lib.attrNames d.value) (lib.filter p defs));
-      elsewhere = defined (d: !(ours d));
-      owned = lib.filter (u: c.systemd.services ? ${u} && !(lib.elem u elsewhere)) (defined ours);
-      asRoot = u:
-        let s = c.systemd.services.${u}.serviceConfig; in
-        (s.Type or "simple") != "oneshot" && !(s.DynamicUser or false) && (s.User or "root") == "root"
-        && !(lib.any (re: builtins.match re u != null) needRoot);
-    in
-    map (u: "${name}: ${u}.service runs as root") (lib.filter asRoot owned))
+  rootServices = lib.concatLists (lib.mapAttrsToList
+    (name: system:
+      let
+        c = system.config;
+        defs = system.options.systemd.services.definitionsWithLocations;
+        ours = d: lib.hasPrefix "${self}/" (toString d.file);
+        defined = p: lib.unique (lib.concatMap (d: lib.attrNames d.value) (lib.filter p defs));
+        elsewhere = defined (d: !(ours d));
+        owned = lib.filter (u: c.systemd.services ? ${u} && !(lib.elem u elsewhere)) (defined ours);
+        asRoot = u:
+          let s = c.systemd.services.${u}.serviceConfig; in
+          (s.Type or "simple") != "oneshot" && !(s.DynamicUser or false) && (s.User or "root") == "root"
+          && !(lib.any (re: builtins.match re u != null) needRoot);
+      in
+      map (u: "${name}: ${u}.service runs as root") (lib.filter asRoot owned))
     hosts);
 
   # Every homelab.* option this repo declares says what it is, submodules' options too (nixos-option and editors
   # show it).
-  undocumented = lib.unique (lib.concatMap (system:
-    map (o: "option ${o.name} has no description")
-      (lib.filter (o: o.visible && !o.internal && (o.description or null == null || o.description == ""))
-        (lib.optionAttrSetToDocList system.options.homelab)))
+  undocumented = lib.unique (lib.concatMap
+    (system:
+      map (o: "option ${o.name} has no description")
+        (lib.filter (o: o.visible && !o.internal && (o.description or null == null || o.description == ""))
+          (lib.optionAttrSetToDocList system.options.homelab)))
     (lib.attrValues hosts));
 
   violations = failing hostRules hosts ++ failing ssh liveHosts ++ missingSecrets ++ rootServices ++ undocumented

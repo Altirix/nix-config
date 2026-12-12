@@ -33,11 +33,13 @@ in
       device = installTo 0;
 
       # Really "additionalBoots", the first ESP is covered by `device` above.
-      mirroredBoots = lib.imap1 (i: esp: {
-        devices = [ (installTo i) ];
-        path = esp;
-        efiSysMountPoint = esp;
-      }) (lib.tail esps);
+      mirroredBoots = lib.imap1
+        (i: esp: {
+          devices = [ (installTo i) ];
+          path = esp;
+          efiSysMountPoint = esp;
+        })
+        (lib.tail esps);
     };
   };
 }

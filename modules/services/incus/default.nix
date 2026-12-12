@@ -18,10 +18,12 @@ let
 
   member = kind: e: cfg.members.${kind}.${e.name} or { };
   withMember = kind: map (e: e // { config = e.config // member kind e; });
-  memberConfig = kind: entity: map (e: lib.mapAttrsToList (key: value: {
-    inherit entity key value;
-    inherit (e) name;
-  }) (member kind e));
+  memberConfig = kind: entity: map (e: lib.mapAttrsToList
+    (key: value: {
+      inherit entity key value;
+      inherit (e) name;
+    })
+    (member kind e));
 
   # Cluster-wide state, applied on every member every start.
   preseed = {

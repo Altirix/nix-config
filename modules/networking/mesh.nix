@@ -105,15 +105,17 @@ in
         }
         # Unnumbered links: reuse the loopback /32 on every mesh interface so
         # hellos carry an IPv4 address and FRR has a next hop to install.
-        // lib.listToAttrs (lib.imap0 (i: ifname: {
-          name = "mesh-${toString i}";
-          value = {
-            matchConfig.Name = ifname;
-            address = [ "${cfg.routerIp}/32" ];
-            networkConfig.DHCP = "no";
-            linkConfig.MTUBytes = cfg.mtu;
-          };
-        }) cfg.interfaces);
+        // lib.listToAttrs (lib.imap0
+          (i: ifname: {
+            name = "mesh-${toString i}";
+            value = {
+              matchConfig.Name = ifname;
+              address = [ "${cfg.routerIp}/32" ];
+              networkConfig.DHCP = "no";
+              linkConfig.MTUBytes = cfg.mtu;
+            };
+          })
+          cfg.interfaces);
     }
 
     (lib.mkIf cfg.overlay.enable {
@@ -140,10 +142,12 @@ in
           # Incus enslaves it to labs-mesh, networkd would pull it back out.
           KeepMaster = true;
         };
-        bridgeFDBs = map (peer: {
-          MACAddress = "00:00:00:00:00:00";
-          Destination = peer;
-        }) (lib.filter (ip: ip != cfg.routerIp) (lib.attrValues cfg.addresses));
+        bridgeFDBs = map
+          (peer: {
+            MACAddress = "00:00:00:00:00:00";
+            Destination = peer;
+          })
+          (lib.filter (ip: ip != cfg.routerIp) (lib.attrValues cfg.addresses));
       };
     })
   ]);

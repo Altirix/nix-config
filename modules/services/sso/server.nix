@@ -116,15 +116,17 @@ in
 
         # Each sso site's oauth2-proxy on the gateway, the site's tile in Kanidm's app list, with its secret from
         # `secretsFile`.
-        systems.oauth2 = lib.mapAttrs (client: c: {
-          basicSecretFile = config.sops.secrets."kanidm-client-${client}".path;
-          displayName = c.title;
-          originUrl = "https://${c.domain}/oauth2/callback";
-          originLanding = "https://${c.domain}/";
-          scopeMaps = lib.genAttrs c.groups (_: [ "openid" "profile" ]);
-          # preferred_username "<name>" instead of "<name>@<domain>", it names the user in the gateway's logs.
-          preferShortUsername = true;
-        }) siteClients // lib.optionalAttrs cfg.mcp {
+        systems.oauth2 = lib.mapAttrs
+          (client: c: {
+            basicSecretFile = config.sops.secrets."kanidm-client-${client}".path;
+            displayName = c.title;
+            originUrl = "https://${c.domain}/oauth2/callback";
+            originLanding = "https://${c.domain}/";
+            scopeMaps = lib.genAttrs c.groups (_: [ "openid" "profile" ]);
+            # preferred_username "<name>" instead of "<name>@<domain>", it names the user in the gateway's logs.
+            preferShortUsername = true;
+          })
+          siteClients // lib.optionalAttrs cfg.mcp {
           # Claude's connectors (claude.ai, the apps). Its secret is Kanidm's own, README.md.
           mcp = {
             displayName = "MCP";
@@ -163,12 +165,14 @@ in
         owner = "kanidm";
         restartUnits = [ "kanidm.service" ];
       };
-    } // lib.mapAttrs' (client: _: lib.nameValuePair "kanidm-client-${client}" {
-      sopsFile = cfg.secretsFile;
-      key = client;
-      owner = "kanidm";
-      restartUnits = [ "kanidm.service" ];
-    }) siteClients;
+    } // lib.mapAttrs'
+      (client: _: lib.nameValuePair "kanidm-client-${client}" {
+        sopsFile = cfg.secretsFile;
+        key = client;
+        owner = "kanidm";
+        restartUnits = [ "kanidm.service" ];
+      })
+      siteClients;
 
     # Kanidm's own nightly online backups (online_backup above), consistent by design, never its live database.
     # Restored with `kanidmd database restore` (../backup/README.md).

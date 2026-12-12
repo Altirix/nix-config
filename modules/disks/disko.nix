@@ -147,10 +147,12 @@ let
   mkBtrfs = fs: {
     type = "btrfs";
     extraArgs = [ "-f" ];
-    subvolumes = lib.mapAttrs (_: sv: {
-      inherit (sv) mountpoint;
-      mountOptions = fs.mountOptions ++ sv.mountOptions;
-    }) fs.subvolumes;
+    subvolumes = lib.mapAttrs
+      (_: sv: {
+        inherit (sv) mountpoint;
+        mountOptions = fs.mountOptions ++ sv.mountOptions;
+      })
+      fs.subvolumes;
   };
 
   mkDataset = ds: {
@@ -169,9 +171,9 @@ let
         topology = {
           type = "topology";
           vdev = map (v: { inherit (v) mode members; })
-            (if p.vdevs != [ ] then p.vdevs else [ { inherit (p) mode members; } ]);
+            (if p.vdevs != [ ] then p.vdevs else [{ inherit (p) mode members; }]);
         }
-        // lib.optionalAttrs (p.log != [ ]) { log = [ { members = p.log; } ]; }
+        // lib.optionalAttrs (p.log != [ ]) { log = [{ members = p.log; }]; }
         // lib.optionalAttrs (p.special != [ ]) { special = map (v: { inherit (v) mode members; }) p.special; }
         // lib.optionalAttrs (p.dedup != [ ]) { dedup = map (v: { inherit (v) mode members; }) p.dedup; }
         // lib.optionalAttrs (p.cache != [ ]) { inherit (p) cache; }
@@ -187,62 +189,72 @@ let
     (throw "storage: zpool member ${member} matches more than one disk")
     (lib.attrNames cfg.disks);
 
-  zfsPartitions = lib.concatLists (lib.mapAttrsToList (name: p:
-    map (member: rec {
-      inherit member;
-      disk = diskOf member;
-      partition = if member == disk then "zfs" else "${lib.removePrefix "${disk}-" member}-zfs";
-      value = {
-        inherit (p) size;
-        content = {
-          type = "zfs";
-          pool = name;
-        };
-      };
-    }) (p.members ++ lib.concatMap (v: v.members) (p.vdevs ++ p.special ++ p.dedup) ++ p.log ++ p.cache ++ p.spare)) cfg.pools);
-
-  # Slot 1 mounts /boot, slot N mounts /boot-N.
-  bootSlots = lib.imap1 (i: disk: {
-    inherit disk;
-    index = toString i;
-    mountpoint = if i == 1 then "/boot" else "/boot-${toString i}";
-  }) cfg.boot.disks;
-
-  partitionsFor = disk:
-    lib.listToAttrs (lib.concatMap (slot: lib.optionals (slot.disk == disk) (lib.optional cfg.boot.bios
-      (lib.nameValuePair "bios${slot.index}" {
-        size = "1M";
-        type = "EF02";
-      })
-    ++ [
-      (lib.nameValuePair "ESP${slot.index}" ({
-        size = cfg.boot.espSize;
-        type = "EF00";
-        content = {
-          type = "filesystem";
-          format = "vfat";
-          inherit (slot) mountpoint;
-          mountOptions = [ "umask=0077" ];
-        };
-      } // lib.optionalAttrs (cfg.boot.espStart != null) { start = cfg.boot.espStart; }))
-      (if cfg.boot.filesystem == "zfs" then
-        lib.nameValuePair "zfs${slot.index}" {
-          size = "100%";
-          content = {
-            type = "zfs";
-            pool = cfg.boot.pool;
-          };
-        }
-      else
-        lib.nameValuePair "root${slot.index}" {
-          size = "100%";
-          content = if cfg.boot.filesystem == "btrfs" then mkBtrfs cfg.boot.btrfs else {
-            type = "filesystem";
-            format = cfg.boot.filesystem;
-            mountpoint = "/";
+  zfsPartitions = lib.concatLists (lib.mapAttrsToList
+    (name: p:
+      map
+        (member: rec {
+          inherit member;
+          disk = diskOf member;
+          partition = if member == disk then "zfs" else "${lib.removePrefix "${disk}-" member}-zfs";
+          value = {
+            inherit (p) size;
+            content = {
+              type = "zfs";
+              pool = name;
+            };
           };
         })
-    ])) bootSlots)
+        (p.members ++ lib.concatMap (v: v.members) (p.vdevs ++ p.special ++ p.dedup) ++ p.log ++ p.cache ++ p.spare))
+    cfg.pools);
+
+  # Slot 1 mounts /boot, slot N mounts /boot-N.
+  bootSlots = lib.imap1
+    (i: disk: {
+      inherit disk;
+      index = toString i;
+      mountpoint = if i == 1 then "/boot" else "/boot-${toString i}";
+    })
+    cfg.boot.disks;
+
+  partitionsFor = disk:
+    lib.listToAttrs
+      (lib.concatMap
+        (slot: lib.optionals (slot.disk == disk) (lib.optional cfg.boot.bios
+          (lib.nameValuePair "bios${slot.index}" {
+            size = "1M";
+            type = "EF02";
+          })
+        ++ [
+          (lib.nameValuePair "ESP${slot.index}" ({
+            size = cfg.boot.espSize;
+            type = "EF00";
+            content = {
+              type = "filesystem";
+              format = "vfat";
+              inherit (slot) mountpoint;
+              mountOptions = [ "umask=0077" ];
+            };
+          } // lib.optionalAttrs (cfg.boot.espStart != null) { start = cfg.boot.espStart; }))
+          (if cfg.boot.filesystem == "zfs" then
+            lib.nameValuePair "zfs${slot.index}"
+              {
+                size = "100%";
+                content = {
+                  type = "zfs";
+                  pool = cfg.boot.pool;
+                };
+              }
+          else
+            lib.nameValuePair "root${slot.index}" {
+              size = "100%";
+              content = if cfg.boot.filesystem == "btrfs" then mkBtrfs cfg.boot.btrfs else {
+                type = "filesystem";
+                format = cfg.boot.filesystem;
+                mountpoint = "/";
+              };
+            })
+        ]))
+        bootSlots)
     // lib.optionalAttrs (cfg.btrfs ? ${disk}) {
       btrfs = {
         size = "100%";
@@ -425,22 +437,25 @@ in
     ];
 
     disko.devices = {
-      disk = lib.mapAttrs (name: id: {
-        type = "disk";
-        device = if lib.hasPrefix "/" id then id else "/dev/disk/by-id/${id}";
-        content = {
-          type = "gpt";
-          partitions = partitionsFor name;
-        };
-      }) cfg.disks;
+      disk = lib.mapAttrs
+        (name: id: {
+          type = "disk";
+          device = if lib.hasPrefix "/" id then id else "/dev/disk/by-id/${id}";
+          content = {
+            type = "gpt";
+            partitions = partitionsFor name;
+          };
+        })
+        cfg.disks;
 
-      zpool = lib.optionalAttrs (cfg.boot.disks != [ ] && cfg.boot.filesystem == "zfs") {
-        # Members are the zfsN boot partitions, disko finds them by pool name.
-        ${cfg.boot.pool} = mkPool (lib.genAttrs [ "members" "vdevs" "log" "special" "dedup" "cache" "spare" ] (_: [ ]) // {
-          mode = if lib.length cfg.boot.disks > 1 then "mirror" else "";
-          inherit (cfg.boot) options rootFsOptions datasets;
-        });
-      } // lib.mapAttrs (_: mkPool) cfg.pools;
+      zpool = lib.optionalAttrs (cfg.boot.disks != [ ] && cfg.boot.filesystem == "zfs")
+        {
+          # Members are the zfsN boot partitions, disko finds them by pool name.
+          ${cfg.boot.pool} = mkPool (lib.genAttrs [ "members" "vdevs" "log" "special" "dedup" "cache" "spare" ] (_: [ ]) // {
+            mode = if lib.length cfg.boot.disks > 1 then "mirror" else "";
+            inherit (cfg.boot) options rootFsOptions datasets;
+          });
+        } // lib.mapAttrs (_: mkPool) cfg.pools;
     };
   };
 }

@@ -147,34 +147,38 @@ in
       }
     ];
 
-    systemd.services = lib.mapAttrs' (name: s: lib.nameValuePair "mcp-${name}" {
-      description = "MCP server ${name}";
-      wantedBy = [ "multi-user.target" ];
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      inherit (s) path;
-      # mcp-proxy only hands the server the environment with --pass-environment.
-      environment = { HOME = "/var/lib/mcp-${name}"; } // s.environment;
-      serviceConfig = {
-        ExecStart = utils.escapeSystemdExecArgs (if s.transport == "stdio"
+    systemd.services = lib.mapAttrs'
+      (name: s: lib.nameValuePair "mcp-${name}" {
+        description = "MCP server ${name}";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        inherit (s) path;
+        # mcp-proxy only hands the server the environment with --pass-environment.
+        environment = { HOME = "/var/lib/mcp-${name}"; } // s.environment;
+        serviceConfig = {
+          ExecStart = utils.escapeSystemdExecArgs (if s.transport == "stdio"
           then proxy ++ [ (toString s.port) "--pass-environment" "--" s.command ] ++ s.args
           else [ s.command ] ++ s.args);
-        EnvironmentFile = lib.mkIf (s.environmentFile != null) s.environmentFile;
-        Restart = "on-failure";
-        RestartSec = 5;
+          EnvironmentFile = lib.mkIf (s.environmentFile != null) s.environmentFile;
+          Restart = "on-failure";
+          RestartSec = 5;
 
-        # Each server is its own user (named in the egress log) with a private home for caches and state.
-        User = "mcp-${name}";
-        Group = "mcp-${name}";
-        StateDirectory = "mcp-${name}";
-        WorkingDirectory = "/var/lib/mcp-${name}";
-      } // import ./hardening.nix;
-    }) enabled;
+          # Each server is its own user (named in the egress log) with a private home for caches and state.
+          User = "mcp-${name}";
+          Group = "mcp-${name}";
+          StateDirectory = "mcp-${name}";
+          WorkingDirectory = "/var/lib/mcp-${name}";
+        } // import ./hardening.nix;
+      })
+      enabled;
 
-    users.users = lib.mapAttrs' (name: _: lib.nameValuePair "mcp-${name}" {
-      isSystemUser = true;
-      group = "mcp-${name}";
-    }) enabled;
+    users.users = lib.mapAttrs'
+      (name: _: lib.nameValuePair "mcp-${name}" {
+        isSystemUser = true;
+        group = "mcp-${name}";
+      })
+      enabled;
     users.groups = lib.mapAttrs' (name: _: lib.nameValuePair "mcp-${name}" { }) enabled;
 
     networking.firewall.allowedTCPPorts = ports (lib.attrValues enabled);
@@ -187,8 +191,10 @@ in
           (lib.concatMapStrings (name: builtins.replaceStrings [ "@name@" ] [ name ] (builtins.readFile ./config/egress-server.nft))
             (lib.attrNames enabled))
           (lib.concatMapStringsSep ", " (name: ''"mcp-${name}"'') (lib.attrNames enabled))
-          (let local = lib.concatLists (lib.mapAttrsToList (name: s: map (port: ''"mcp-${name}" . ${toString port}'') s.localPorts) enabled);
-          in lib.optionalString (local != [ ]) "elements = { ${lib.concatStringsSep ", " local} }")
+          (
+            let local = lib.concatLists (lib.mapAttrsToList (name: s: map (port: ''"mcp-${name}" . ${toString port}'') s.localPorts) enabled);
+            in lib.optionalString (local != [ ]) "elements = { ${lib.concatStringsSep ", " local} }"
+          )
           "${toString ephemeral.from}-${toString ephemeral.to}"
         ]
         (builtins.readFile ./config/egress.nft);
@@ -200,11 +206,13 @@ in
       sed 's/"mcp-[a-z0-9-]*"/root/g' -i ruleset.conf
     '';
 
-    homelab.publish.locations = lib.mapAttrs' (name: s: lib.nameValuePair (if s.publishAt != null then s.publishAt else "/${name}/mcp") {
-      inherit (s) port;
-      path = s.endpoint;
-      mcp = true;
-      deny = s.edgeDeny;
-    }) (lib.filterAttrs (_: s: s.public) enabled);
+    homelab.publish.locations = lib.mapAttrs'
+      (name: s: lib.nameValuePair (if s.publishAt != null then s.publishAt else "/${name}/mcp") {
+        inherit (s) port;
+        path = s.endpoint;
+        mcp = true;
+        deny = s.edgeDeny;
+      })
+      (lib.filterAttrs (_: s: s.public) enabled);
   };
 }

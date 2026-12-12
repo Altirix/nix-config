@@ -53,7 +53,8 @@ in
 
     passwordFile = mkOption {
       type = types.str;
-      default = if cfg.secretsFile != null then config.sops.secrets.backup-password.path
+      default =
+        if cfg.secretsFile != null then config.sops.secrets.backup-password.path
         else throw "homelab.backup: secretsFile holds the repository's password (modules/services/backup/README.md)";
       defaultText = lib.literalExpression "config.sops.secrets.backup-password.path";
       description = ''

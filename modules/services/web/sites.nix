@@ -6,31 +6,41 @@ let
 in
 rec {
   # A site's `from` hosts: their labs address and what they publish (hosts without the options have neither).
-  publishedBy = s: map (host: {
-    inherit host;
-    address = nodes.${host}.config.homelab.labs.address or null;
-    p = nodes.${host}.config.homelab.publish or { locations = { }; upstream = null; maxBodySize = null; };
-  }) s.from;
+  publishedBy = s: map
+    (host: {
+      inherit host;
+      address = nodes.${host}.config.homelab.labs.address or null;
+      p = nodes.${host}.config.homelab.publish or { locations = { }; upstream = null; maxBodySize = null; };
+    })
+    s.from;
 
   # A site with what its `from` hosts publish filled in, at their labs address.
   resolve = s:
     let
       published = publishedBy s;
       upstreams = lib.filter (x: x.p.upstream != null) published;
-      upstreamUrl = x: let u = x.p.upstream; in
+      upstreamUrl = x:
+        let u = x.p.upstream; in
         "${if u.https then "https" else "http"}://${x.address}${lib.optionalString (u.port != (if u.https then 443 else 80)) ":${toString u.port}"}";
       first = f: list: if list == [ ] then null else f (lib.head list);
     in
     s // {
-      locations = lib.foldl' (all: x: all // lib.mapAttrs (_: l: "http://${x.address}:${toString l.port}${l.path}")
-        x.p.locations) { } published // s.locations;
+      locations = lib.foldl'
+        (all: x: all // lib.mapAttrs (_: l: "http://${x.address}:${toString l.port}${l.path}")
+          x.p.locations)
+        { }
+        published // s.locations;
       upstream = if s.upstream != null then s.upstream else first upstreamUrl upstreams;
-      upstreamCertificate = if s.upstreamCertificate != null then s.upstreamCertificate
+      upstreamCertificate =
+        if s.upstreamCertificate != null then s.upstreamCertificate
         else first (x: x.p.upstream.certificate) upstreams;
       maxBodySize = lib.findFirst (v: v != null) null ([ s.maxBodySize ] ++ map (x: x.p.maxBodySize) published);
       mcp = s.mcp ++ lib.concatMap (x: lib.attrNames (lib.filterAttrs (_: l: l.mcp) x.p.locations)) published;
-      mcpDeny = lib.foldl' (all: x: all // lib.mapAttrs (_: l: l.deny)
-        (lib.filterAttrs (_: l: l.mcp && l.deny != [ ]) x.p.locations)) { } published // s.mcpDeny;
+      mcpDeny = lib.foldl'
+        (all: x: all // lib.mapAttrs (_: l: l.deny)
+          (lib.filterAttrs (_: l: l.mcp && l.deny != [ ]) x.p.locations))
+        { }
+        published // s.mcpDeny;
     };
   sites = lib.mapAttrs (_: resolve) cfg.sites;
 
@@ -62,13 +72,17 @@ rec {
 
   # agentgateway's routes: each audited site's MCP endpoints, one target each.
   # Targets are named after the prefix without /mcp (time, rea-default-cli), the log's mcp.tool.target.
-  gatewayRoutes = lib.concatLists (lib.mapAttrsToList (site: s: map (prefix: {
-    name = "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
-    target = lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
-    inherit prefix;
-    url = s.locations.${prefix};
-    deny = s.mcpDeny.${prefix} or [ ];
-  }) (lib.optionals s.audit s.mcp)) sites);
+  gatewayRoutes = lib.concatLists (lib.mapAttrsToList
+    (site: s: map
+      (prefix: {
+        name = "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
+        target = lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
+        inherit prefix;
+        url = s.locations.${prefix};
+        deny = s.mcpDeny.${prefix} or [ ];
+      })
+      (lib.optionals s.audit s.mcp))
+    sites);
   gatewayPort = 15100;
 
   # oauth2-proxy instances on loopback, one per sso site (its own client and sessions) and one checking the bearer

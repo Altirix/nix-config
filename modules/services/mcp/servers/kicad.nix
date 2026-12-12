@@ -91,7 +91,8 @@ let
   ];
   # git config through the environment, entries later in the list winning.
   gitConfigEnv = entries: { GIT_CONFIG_COUNT = toString (lib.length entries); } // lib.mergeAttrsList (lib.imap0
-    (i: kv: { "GIT_CONFIG_KEY_${toString i}" = lib.head kv; "GIT_CONFIG_VALUE_${toString i}" = lib.last kv; }) entries);
+    (i: kv: { "GIT_CONFIG_KEY_${toString i}" = lib.head kv; "GIT_CONFIG_VALUE_${toString i}" = lib.last kv; })
+    entries);
   # Pushes go through a gate, a bare repo of the sync user's: it refuses force updates and deletions itself, and its
   # hook refuses the protected branches (`protect`, main) and pushes every other branch on to the source, never
   # forced, before taking it, all within the agent's push (GitHub only protects private repos' branches on a paid
@@ -222,10 +223,12 @@ in
     # The servers edit, the sync users keep sources in step, admin looks around.
     users.users = {
       admin.extraGroups = [ "kicad" ];
-    } // lib.listToAttrs (map (p: lib.nameValuePair (syncUser p) {
-      isSystemUser = true;
-      group = "kicad";
-    }) projects)
+    } // lib.listToAttrs (map
+      (p: lib.nameValuePair (syncUser p) {
+        isSystemUser = true;
+        group = "kicad";
+      })
+      projects)
     // lib.listToAttrs (map (p: lib.nameValuePair "mcp-kicad-${p}" { extraGroups = [ "kicad" ]; }) projects);
 
     # Group-writable for everyone in kicad, new files stay so (setgid, git's sharedRepository).
@@ -235,13 +238,16 @@ in
     # KiCad's default global library tables, which only its first GUI start would copy in: every standard symbol
     # and footprint library for ERC, DRC and the server. Read-only from the store, a server's own config beside
     # them stays its own.
-    // lib.listToAttrs (lib.concatMap (p: let u = "mcp-kicad-${p}"; c = kicadConfig p; in [
-      (lib.nameValuePair "/var/lib/${u}/.config" { d = { user = u; group = u; mode = "0700"; }; })
-      (lib.nameValuePair "/var/lib/${u}/.config/kicad" { d = { user = u; group = u; mode = "0700"; }; })
-      (lib.nameValuePair c { d = { user = u; group = u; mode = "0700"; }; })
-      (lib.nameValuePair "${c}/sym-lib-table" { "L+".argument = "${symbols}/template/sym-lib-table"; })
-      (lib.nameValuePair "${c}/fp-lib-table" { "L+".argument = "${footprints}/template/fp-lib-table"; })
-    ]) projects);
+    // lib.listToAttrs (lib.concatMap
+      (p:
+        let u = "mcp-kicad-${p}"; c = kicadConfig p; in [
+          (lib.nameValuePair "/var/lib/${u}/.config" { d = { user = u; group = u; mode = "0700"; }; })
+          (lib.nameValuePair "/var/lib/${u}/.config/kicad" { d = { user = u; group = u; mode = "0700"; }; })
+          (lib.nameValuePair c { d = { user = u; group = u; mode = "0700"; }; })
+          (lib.nameValuePair "${c}/sym-lib-table" { "L+".argument = "${symbols}/template/sym-lib-table"; })
+          (lib.nameValuePair "${c}/fp-lib-table" { "L+".argument = "${footprints}/template/fp-lib-table"; })
+        ])
+      projects);
 
     programs.git = {
       enable = true;
@@ -255,156 +261,182 @@ in
       };
     };
 
-    homelab.mcp.servers = lib.mapAttrs' (p: project: lib.nameValuePair "kicad-${p}" {
-      enable = true;
-      public = true;
-      publishAt = "/kicad/${p}/mcp";
-      command = lib.getExe server;
-      inherit (project) port;
-      # What shell_run finds: kicad-cli, git, bash, ngspice (and KiCadRoutingTools' Python as python3,
-      # KICAD_MCP_KRT_PYTHON).
-      path = [ kicad pkgs.git pkgs.bash pkgs.ngspice ];
-      environment = {
-        KICAD_MCP_PROJECT_DIR = repo p;
-        KICAD_MCP_WORKSPACE_ROOT = repo p;
-        KICAD_MCP_KICAD_CLI = "${kicad}/bin/kicad-cli";
-        KICAD_MCP_HEADLESS = "true";
-        # Live board editing through the project's headless KiCad (kicad-api-<project>), which opens the board
-        # selected with kicad_set_project.
-        KICAD_API_SOCKET = "ipc://${apiSocket p}";
-        KICAD_MCP_OPERATING_MODE = cfg.mode;
-        KICAD_MCP_PROFILE = cfg.profile;
-        # Routing: KiCadRoutingTools' scripts (route_krt_start), on its own Python.
-        KICAD_MCP_KRT_DIR = "${routingTools}/share/kicad-routing-tools";
-        KICAD_MCP_KRT_PYTHON = routingTools.python.interpreter;
-        # Simulation (sim_*), and ngspice in the shell.
-        KICAD_MCP_NGSPICE_CLI = lib.getExe' pkgs.ngspice "ngspice";
-        # It looks for the libraries beside kicad-cli, which they aren't on NixOS.
-        KICAD_MCP_SYMBOL_LIBRARY_DIR = "${symbols}/symbols";
-        KICAD_MCP_FOOTPRINT_LIBRARY_DIR = "${footprints}/footprints";
-        # Its git (vcs_fetch, vcs_pull, vcs_push) reaches the source through the project's sockets, never with the key.
-        GIT_CONFIG_GLOBAL = "${serverGitConfig p project}";
-      } // libraryEnv;
-    }) sources;
+    homelab.mcp.servers = lib.mapAttrs'
+      (p: project: lib.nameValuePair "kicad-${p}" {
+        enable = true;
+        public = true;
+        publishAt = "/kicad/${p}/mcp";
+        command = lib.getExe server;
+        inherit (project) port;
+        # What shell_run finds: kicad-cli, git, bash, ngspice (and KiCadRoutingTools' Python as python3,
+        # KICAD_MCP_KRT_PYTHON).
+        path = [ kicad pkgs.git pkgs.bash pkgs.ngspice ];
+        environment = {
+          KICAD_MCP_PROJECT_DIR = repo p;
+          KICAD_MCP_WORKSPACE_ROOT = repo p;
+          KICAD_MCP_KICAD_CLI = "${kicad}/bin/kicad-cli";
+          KICAD_MCP_HEADLESS = "true";
+          # Live board editing through the project's headless KiCad (kicad-api-<project>), which opens the board
+          # selected with kicad_set_project.
+          KICAD_API_SOCKET = "ipc://${apiSocket p}";
+          KICAD_MCP_OPERATING_MODE = cfg.mode;
+          KICAD_MCP_PROFILE = cfg.profile;
+          # Routing: KiCadRoutingTools' scripts (route_krt_start), on its own Python.
+          KICAD_MCP_KRT_DIR = "${routingTools}/share/kicad-routing-tools";
+          KICAD_MCP_KRT_PYTHON = routingTools.python.interpreter;
+          # Simulation (sim_*), and ngspice in the shell.
+          KICAD_MCP_NGSPICE_CLI = lib.getExe' pkgs.ngspice "ngspice";
+          # It looks for the libraries beside kicad-cli, which they aren't on NixOS.
+          KICAD_MCP_SYMBOL_LIBRARY_DIR = "${symbols}/symbols";
+          KICAD_MCP_FOOTPRINT_LIBRARY_DIR = "${footprints}/footprints";
+          # Its git (vcs_fetch, vcs_pull, vcs_push) reaches the source through the project's sockets, never with the key.
+          GIT_CONFIG_GLOBAL = "${serverGitConfig p project}";
+        } // libraryEnv;
+      })
+      sources;
 
-    systemd.services = lib.listToAttrs (map (p: lib.nameValuePair "mcp-kicad-${p}" {
-      after = [ "kicad-repo-${p}.service" "kicad-api-${p}.service" ];
-      requires = [ "kicad-repo-${p}.service" ];
-      wants = [ "kicad-api-${p}.service" ];
-      serviceConfig = {
-        # Only its own project there: the others aren't even readable.
-        TemporaryFileSystem = cfg.dir;
-        BindPaths = [ (repo p) ];
-        # Commits, never the repo's config or hooks, which the sync's git would read.
-        BindReadOnlyPaths = [ "${repo p}/.git/config" "${repo p}/.git/hooks" ];
-        ReadWritePaths = [ (repo p) ];
-        UMask = "0002";
-        # The server with all it runs. Jobs run niced and are the first the kernel stops when memory runs out, and
-        # the server goes on (systemd would otherwise stop, and restart, the whole unit, every job with it).
-        MemoryMax = cfg.memoryMax;
-        OOMPolicy = "continue";
-      };
-    }) projects)
+    systemd.services = lib.listToAttrs
+      (map
+        (p: lib.nameValuePair "mcp-kicad-${p}" {
+          after = [ "kicad-repo-${p}.service" "kicad-api-${p}.service" ];
+          requires = [ "kicad-repo-${p}.service" ];
+          wants = [ "kicad-api-${p}.service" ];
+          serviceConfig = {
+            # Only its own project there: the others aren't even readable.
+            TemporaryFileSystem = cfg.dir;
+            BindPaths = [ (repo p) ];
+            # Commits, never the repo's config or hooks, which the sync's git would read.
+            BindReadOnlyPaths = [ "${repo p}/.git/config" "${repo p}/.git/hooks" ];
+            ReadWritePaths = [ (repo p) ];
+            UMask = "0002";
+            # The server with all it runs. Jobs run niced and are the first the kernel stops when memory runs out, and
+            # the server goes on (systemd would otherwise stop, and restart, the whole unit, every job with it).
+            MemoryMax = cfg.memoryMax;
+            OOMPolicy = "continue";
+          };
+        })
+        projects)
     # KiCad itself, headless: the API server the project's MCP server edits boards through, as the same user and in
     # the same sandbox. It opens what the MCP server asks for and saves into the repo.
-    // lib.listToAttrs (map (p: lib.nameValuePair "kicad-api-${p}" {
-      description = "Headless KiCad for project ${p}";
-      after = [ "kicad-repo-${p}.service" ];
-      requires = [ "kicad-repo-${p}.service" ];
-      environment = { HOME = "/var/lib/mcp-kicad-${p}"; } // libraryEnv;
-      serviceConfig = {
-        ExecStart = utils.escapeSystemdExecArgs [ "${kicad}/bin/kicad-cli" "api-server" "--socket" (apiSocket p) ];
-        User = "mcp-kicad-${p}";
-        Group = "mcp-kicad-${p}";
-        # Its HOME is the server's state directory, which tmpfiles would otherwise make root's when it adds the
-        # library tables below it, before the server first starts: both units claim it.
-        StateDirectory = "mcp-kicad-${p}";
-        RuntimeDirectory = "kicad-api-${p}";
-        RuntimeDirectoryMode = "0700";
-        Restart = "on-failure";
-        RestartSec = 5;
-        UMask = "0002";
-        TemporaryFileSystem = cfg.dir;
-        BindPaths = [ (repo p) ];
-        BindReadOnlyPaths = [ "${repo p}/.git/config" "${repo p}/.git/hooks" ];
-        ReadWritePaths = [ (repo p) ];
-      } // import ../hardening.nix;
-    }) projects)
+    // lib.listToAttrs (map
+      (p: lib.nameValuePair "kicad-api-${p}" {
+        description = "Headless KiCad for project ${p}";
+        after = [ "kicad-repo-${p}.service" ];
+        requires = [ "kicad-repo-${p}.service" ];
+        environment = { HOME = "/var/lib/mcp-kicad-${p}"; } // libraryEnv;
+        serviceConfig = {
+          ExecStart = utils.escapeSystemdExecArgs [ "${kicad}/bin/kicad-cli" "api-server" "--socket" (apiSocket p) ];
+          User = "mcp-kicad-${p}";
+          Group = "mcp-kicad-${p}";
+          # Its HOME is the server's state directory, which tmpfiles would otherwise make root's when it adds the
+          # library tables below it, before the server first starts: both units claim it.
+          StateDirectory = "mcp-kicad-${p}";
+          RuntimeDirectory = "kicad-api-${p}";
+          RuntimeDirectoryMode = "0700";
+          Restart = "on-failure";
+          RestartSec = 5;
+          UMask = "0002";
+          TemporaryFileSystem = cfg.dir;
+          BindPaths = [ (repo p) ];
+          BindReadOnlyPaths = [ "${repo p}/.git/config" "${repo p}/.git/hooks" ];
+          ReadWritePaths = [ (repo p) ];
+        } // import ../hardening.nix;
+      })
+      projects)
     # The clone, once: a project's repo is its source's. To change the source, move the repo aside.
-    // lib.mapAttrs' (p: src: lib.nameValuePair "kicad-repo-${p}" (lib.recursiveUpdate (sourceUnit p src) {
-      description = "Clone KiCad project ${p} from ${src.url}";
-      wantedBy = [ "multi-user.target" ];
-      after = [ "systemd-tmpfiles-setup.service" "network-online.target" ];
-      unitConfig.ConditionPathExists = "!${repo p}/.git";
-      # A failed clone (no deploy key yet, GitHub away) tries again until it's there, the server waits for it.
-      startLimitIntervalSec = 0;
-      serviceConfig = {
-        RemainAfterExit = true;
-        Restart = "on-failure";
-        RestartSec = "1min";
-        ExecStart = utils.escapeSystemdExecArgs
-          [ git "clone" "--quiet" "--branch" src.branch "--config" "core.sharedRepository=group" src.url (repo p) ];
-        # The server waited for it: start it, also after a clone that took a few tries (as root, "+").
-        ExecStartPost = "+${config.systemd.package}/bin/systemctl start --no-block mcp-kicad-${p}.service";
-      } // lib.optionalAttrs (cfg.projects.${p}.url == null) {
-        ExecStartPre = utils.escapeSystemdExecArgs [ initLocalSource src.url src.branch ];
-      };
-    })) sources
+    // lib.mapAttrs'
+      (p: src: lib.nameValuePair "kicad-repo-${p}" (lib.recursiveUpdate (sourceUnit p src) {
+        description = "Clone KiCad project ${p} from ${src.url}";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "systemd-tmpfiles-setup.service" "network-online.target" ];
+        unitConfig.ConditionPathExists = "!${repo p}/.git";
+        # A failed clone (no deploy key yet, GitHub away) tries again until it's there, the server waits for it.
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          RemainAfterExit = true;
+          Restart = "on-failure";
+          RestartSec = "1min";
+          ExecStart = utils.escapeSystemdExecArgs
+            [ git "clone" "--quiet" "--branch" src.branch "--config" "core.sharedRepository=group" src.url (repo p) ];
+          # The server waited for it: start it, also after a clone that took a few tries (as root, "+").
+          ExecStartPost = "+${config.systemd.package}/bin/systemctl start --no-block mcp-kicad-${p}.service";
+        } // lib.optionalAttrs (cfg.projects.${p}.url == null) {
+          ExecStartPre = utils.escapeSystemdExecArgs [ initLocalSource src.url src.branch ];
+        };
+      }))
+      sources
     # Behind each socket, per connection, as the sync user: fetches straight from the source (over ssh with the key,
     # or its path for a local one), pushes through the gate, which is first brought in line with the source. Whatever
     # the server asks for, it gets that one repo.
-    // lib.listToAttrs (lib.concatMap (p: let src = sources.${p}; in [
-      (lib.nameValuePair "kicad-git-${p}-upload-pack@" (lib.recursiveUpdate (sourceUnit p src) {
-        description = "git fetch for KiCad project ${p}";
-        serviceConfig = {
-          Type = "simple";
-          StandardInput = "socket";
-          StandardOutput = "socket";
-          StandardError = "journal";
-          ExecStart = utils.escapeSystemdExecArgs (if ssh src.url then
-            let target = sshTarget src.url; in [
-              (lib.getExe pkgs.openssh) "-T" "-o" "BatchMode=yes" "-o" "IdentitiesOnly=yes"
-              "-i" config.sops.secrets.${keySecret p}.path
-              "-o" "UserKnownHostsFile=/var/lib/${syncUser p}/known_hosts" "-o" "StrictHostKeyChecking=accept-new"
-              target.host "git-upload-pack '${target.path}'"
-            ]
-          else [ git "upload-pack" src.url ]);
-        };
-      }))
-      (lib.nameValuePair "kicad-git-${p}-receive-pack@" (lib.recursiveUpdate (sourceUnit p src) {
-        description = "git push for KiCad project ${p}";
-        environment = gitConfigEnv (gitGuard ++ [
-          [ "core.hooksPath" "${pushGateHooks}/bin" ]
-          [ "receive.denyNonFastForwards" "true" ]
-          [ "receive.denyDeletes" "true" ]
-        ]) // { KICAD_SOURCE = src.url; KICAD_PROTECTED = lib.concatStringsSep " " src.protect; };
-        serviceConfig = {
-          Type = "simple";
-          StandardInput = "socket";
-          StandardOutput = "socket";
-          StandardError = "journal";
-          # Quiet: what they print would go into the push's protocol.
-          ExecStartPre = map utils.escapeSystemdExecArgs [
-            [ git "init" "--quiet" "--bare" (pushGate p) ]
-            [ git "-C" (pushGate p) "fetch" "--quiet" "--prune" src.url "+refs/heads/*:refs/heads/*" ]
-          ];
-          ExecStart = utils.escapeSystemdExecArgs [ git "receive-pack" (pushGate p) ];
-        };
-      }))
-    ]) projects);
+    // lib.listToAttrs (lib.concatMap
+      (p:
+        let src = sources.${p}; in [
+          (lib.nameValuePair "kicad-git-${p}-upload-pack@" (lib.recursiveUpdate (sourceUnit p src) {
+            description = "git fetch for KiCad project ${p}";
+            serviceConfig = {
+              Type = "simple";
+              StandardInput = "socket";
+              StandardOutput = "socket";
+              StandardError = "journal";
+              ExecStart = utils.escapeSystemdExecArgs (if ssh src.url then
+                let target = sshTarget src.url; in [
+                  (lib.getExe pkgs.openssh)
+                  "-T"
+                  "-o"
+                  "BatchMode=yes"
+                  "-o"
+                  "IdentitiesOnly=yes"
+                  "-i"
+                  config.sops.secrets.${keySecret p}.path
+                  "-o"
+                  "UserKnownHostsFile=/var/lib/${syncUser p}/known_hosts"
+                  "-o"
+                  "StrictHostKeyChecking=accept-new"
+                  target.host
+                  "git-upload-pack '${target.path}'"
+                ]
+              else [ git "upload-pack" src.url ]);
+            };
+          }))
+          (lib.nameValuePair "kicad-git-${p}-receive-pack@" (lib.recursiveUpdate (sourceUnit p src) {
+            description = "git push for KiCad project ${p}";
+            environment = gitConfigEnv
+              (gitGuard ++ [
+                [ "core.hooksPath" "${pushGateHooks}/bin" ]
+                [ "receive.denyNonFastForwards" "true" ]
+                [ "receive.denyDeletes" "true" ]
+              ]) // { KICAD_SOURCE = src.url; KICAD_PROTECTED = lib.concatStringsSep " " src.protect; };
+            serviceConfig = {
+              Type = "simple";
+              StandardInput = "socket";
+              StandardOutput = "socket";
+              StandardError = "journal";
+              # Quiet: what they print would go into the push's protocol.
+              ExecStartPre = map utils.escapeSystemdExecArgs [
+                [ git "init" "--quiet" "--bare" (pushGate p) ]
+                [ git "-C" (pushGate p) "fetch" "--quiet" "--prune" src.url "+refs/heads/*:refs/heads/*" ]
+              ];
+              ExecStart = utils.escapeSystemdExecArgs [ git "receive-pack" (pushGate p) ];
+            };
+          }))
+        ])
+      projects);
 
     # The project's two git sockets, for its server only.
-    systemd.sockets = lib.listToAttrs (lib.concatMap (p: map (service: lib.nameValuePair "kicad-git-${p}-${service}" {
-      description = "git ${service} socket for KiCad project ${p}";
-      wantedBy = [ "sockets.target" ];
-      socketConfig = {
-        ListenStream = gitSocket p service;
-        Accept = true;
-        SocketUser = "mcp-kicad-${p}";
-        SocketGroup = "mcp-kicad-${p}";
-        SocketMode = "0600";
-      };
-    }) [ "upload-pack" "receive-pack" ]) projects);
+    systemd.sockets = lib.listToAttrs (lib.concatMap
+      (p: map
+        (service: lib.nameValuePair "kicad-git-${p}-${service}" {
+          description = "git ${service} socket for KiCad project ${p}";
+          wantedBy = [ "sockets.target" ];
+          socketConfig = {
+            ListenStream = gitSocket p service;
+            Accept = true;
+            SocketUser = "mcp-kicad-${p}";
+            SocketGroup = "mcp-kicad-${p}";
+            SocketMode = "0600";
+          };
+        }) [ "upload-pack" "receive-pack" ])
+      projects);
 
     sops.secrets = lib.mapAttrs' (p: _: lib.nameValuePair (keySecret p) { owner = syncUser p; })
       (lib.filterAttrs (_: src: ssh src.url) sources);

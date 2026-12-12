@@ -175,11 +175,13 @@ in
 
     ssoClients = mkOption {
       readOnly = true;
-      default = lib.mapAttrs' (name: s: lib.nameValuePair (ssoClient name) {
-        title = if s.sso.title != null then s.sso.title else lib.head s.domains;
-        inherit (s.sso) groups;
-        domain = lib.head s.domains;
-      }) ssoSites;
+      default = lib.mapAttrs'
+        (name: s: lib.nameValuePair (ssoClient name) {
+          title = if s.sso.title != null then s.sso.title else lib.head s.domains;
+          inherit (s.sso) groups;
+          domain = lib.head s.domains;
+        })
+        ssoSites;
       description = ''
         The clients that `sso` sites sign in with, client to { title; groups; domain; }. The issuer reads them to
         provide the clients.

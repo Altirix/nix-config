@@ -38,32 +38,38 @@ let
       bindAddress = "127.0.0.1";
       protocol = "HTTP";
     };
-    routes = map (r: lib.recursiveUpdate {
-      inherit (r) name;
-      gateways = "mcp";
-      matches = [{ path.pathPrefix = r.prefix; }];
-      # Tool calls take as long as they take (a schematic render, a library index, REA's decompiles): its own default
-      # cuts them off at 10s. As long as nginx in front of it allows.
-      policies.timeout = {
-        requestTimeout = "1h";
-        backendRequestTimeout = "1h";
-        responseIdleTimeout = "1h";
-      };
-      backends = [{ mcp.targets = [{ name = r.target; mcp.host = r.url; }]; }];
-    } (lib.optionalAttrs (r.deny != [ ]) {
-      # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
-      policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
-    })) gatewayRoutes;
+    routes = map
+      (r: lib.recursiveUpdate
+        {
+          inherit (r) name;
+          gateways = "mcp";
+          matches = [{ path.pathPrefix = r.prefix; }];
+          # Tool calls take as long as they take (a schematic render, a library index, REA's decompiles): its own default
+          # cuts them off at 10s. As long as nginx in front of it allows.
+          policies.timeout = {
+            requestTimeout = "1h";
+            backendRequestTimeout = "1h";
+            responseIdleTimeout = "1h";
+          };
+          backends = [{ mcp.targets = [{ name = r.target; mcp.host = r.url; }]; }];
+        }
+        (lib.optionalAttrs (r.deny != [ ]) {
+          # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
+          policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
+        }))
+      gatewayRoutes;
   };
   inherit (homelabPackages) agentgateway;
   # Checked by agentgateway itself at build, a config it would refuse never deploys.
-  gatewayConfigFile = pkgs.runCommand "agentgateway.yaml" {
-    config = (pkgs.formats.yaml { }).generate "agentgateway-unchecked.yaml" gatewayConfig;
-  } ''
+  gatewayConfigFile = pkgs.runCommand "agentgateway.yaml"
+    {
+      config = (pkgs.formats.yaml { }).generate "agentgateway-unchecked.yaml" gatewayConfig;
+    } ''
     ${lib.getExe agentgateway} --validate-only -f "$config"
     cp "$config" $out
   '';
-  logsHost = if config.homelab.logs.shipTo == null then null
+  logsHost =
+    if config.homelab.logs.shipTo == null then null
     else nodes.${config.homelab.logs.shipTo}.config.homelab.labs.address;
 in
 {
