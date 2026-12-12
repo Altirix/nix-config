@@ -14,6 +14,7 @@
     ./disks/disko.nix
     ./system/boot.nix
     ./system/deploy
+    ./system/ci.nix
     ./networking/lan.nix
     ./networking/wifi.nix
     ./disks/zfs.nix
