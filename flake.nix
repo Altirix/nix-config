@@ -44,8 +44,9 @@
         let entry = ./hosts/${group}/${name}/default.nix;
         in builtins.pathExists entry && builtins.readFile entry != "";
 
-      hosts = lib.concatMap (group:
-        map (name: { inherit group name; }) (lib.filter (isHost group) (dirs ./hosts/${group})))
+      hosts = lib.concatMap
+        (group:
+          map (name: { inherit group name; }) (lib.filter (isHost group) (dirs ./hosts/${group})))
         (dirs ./hosts);
 
       # Every host gets modules/default.nix and its group's type (modules/compute.nix, virtual.nix ...), then its

@@ -84,7 +84,7 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable (lib.mkMerge [ {
+  config = lib.mkIf cfg.enable (lib.mkMerge [{
     nixpkgs.hostPlatform = lib.mkDefault "aarch64-linux";
     # rkbin for U-Boot's DDR init, linux-firmware for the Mali CSF firmware, the AIC8800 blobs.
     nixpkgs.config.allowUnfreePredicate = pkg: lib.elem (lib.getName pkg)
@@ -113,26 +113,26 @@ in
     environment.systemPackages = [ installUboot pkgs.stress-ng ];
   }
 
-  # Unlocked, the GPU is up unless the OTP marks a core bad and there is no mask.
-  (lib.mkIf cfg.unlocked {
-    hardware.firmware = [ maliFirmware ];
-    hardware.graphics.enable = true;
-  })
+    # Unlocked, the GPU is up unless the OTP marks a core bad and there is no mask.
+    (lib.mkIf cfg.unlocked {
+      hardware.firmware = [ maliFirmware ];
+      hardware.graphics.enable = true;
+    })
 
-  (lib.mkIf (cfg.gpuShaderMask != null) {
-    assertions = [ {
-      assertion = cfg.unlocked;
-      message = "rock5c: gpuShaderMask needs unlocked, the vendor policy always fails the GPU";
-    } ];
+    (lib.mkIf (cfg.gpuShaderMask != null) {
+      assertions = [{
+        assertion = cfg.unlocked;
+        message = "rock5c: gpuShaderMask needs unlocked, the vendor policy always fails the GPU";
+      }];
 
-    boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/panthor-shader-mask.nix { }) ];
-    boot.kernelParams = [ "panthor.shader_mask=${cfg.gpuShaderMask}" ];
+      boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/panthor-shader-mask.nix { }) ];
+      boot.kernelParams = [ "panthor.shader_mask=${cfg.gpuShaderMask}" ];
 
-    environment.systemPackages = [ pkgs.glmark2 ];
-  })
+      environment.systemPackages = [ pkgs.glmark2 ];
+    })
 
-  (lib.mkIf cfg.wifi {
-    boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/aic8800.nix { }) ];
-    hardware.bluetooth.enable = true;
-  }) ]);
+    (lib.mkIf cfg.wifi {
+      boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/aic8800.nix { }) ];
+      hardware.bluetooth.enable = true;
+    })]);
 }

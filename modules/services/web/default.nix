@@ -40,18 +40,22 @@ in
   imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ];
 
   config = lib.mkIf cfg.enable {
-    assertions = lib.mapAttrsToList (name: s: {
-      assertion = (s.root == null || s.upstream == null) && (s.https -> s.domains != [ ] && s.address == null)
-        && (s.oauth || s.sso != null -> s.https) && lib.count lib.id [ s.oauth (s.sso != null) (s.tokens != null) ] <= 1
-        && (s.upstreamCertificate != null -> s.upstream != null && lib.hasPrefix "https://" s.upstream && s.domains != [ ]);
-      message = "web: site ${name} has both root and upstream, https without domains on every address, oauth or sso without https, more than one of tokens/oauth/sso, or upstreamCertificate without an https upstream and domains";
-    }) sites ++ [{
+    assertions = lib.mapAttrsToList
+      (name: s: {
+        assertion = (s.root == null || s.upstream == null) && (s.https -> s.domains != [ ] && s.address == null)
+          && (s.oauth || s.sso != null -> s.https) && lib.count lib.id [ s.oauth (s.sso != null) (s.tokens != null) ] <= 1
+          && (s.upstreamCertificate != null -> s.upstream != null && lib.hasPrefix "https://" s.upstream && s.domains != [ ]);
+        message = "web: site ${name} has both root and upstream, https without domains on every address, oauth or sso without https, more than one of tokens/oauth/sso, or upstreamCertificate without an https upstream and domains";
+      })
+      sites ++ [{
       assertion = lib.allUnique proxies;
       message = "web: an sso site named oauth clashes with the oauth sites' oauth2-proxy";
-    }] ++ lib.mapAttrsToList (name: s: {
-      assertion = fromProblems name s == [ ];
-      message = lib.concatStringsSep "\n" (fromProblems name s);
-    }) cfg.sites;
+    }] ++ lib.mapAttrsToList
+      (name: s: {
+        assertion = fromProblems name s == [ ];
+        message = lib.concatStringsSep "\n" (fromProblems name s);
+      })
+      cfg.sites;
 
     # No account email: Let's Encrypt no longer sends expiry mail, and it would end up in the nix store.
     security.acme.acceptTerms = lib.mkIf https true;
@@ -63,66 +67,78 @@ in
       recommendedTlsSettings = true;
       recommendedProxySettings = true;
 
-      virtualHosts = lib.mapAttrs (name: s: {
-        inherit (s) root default;
-        serverName = if s.domains == [ ] then "_" else lib.head s.domains;
-        serverAliases = lib.drop 1 s.domains;
-        listen = lib.optional (s.address != null) {
-          addr = s.address;
-          port = 80;
-        };
-        enableACME = s.https;
-        forceSSL = s.https;
-        locations = {
-          "/" = if s.upstream != null then proxied // {
-            proxyPass = s.upstream;
-            proxyWebsockets = true;
-            # Uploads stream through to the upstream as they arrive, instead of landing here whole first.
-            extraConfig = proxied.extraConfig + "proxy_request_buffering off;\n" + ssoCheck s
-              + lib.optionalString (s.upstreamCertificate != null)
-                (snippet "upstream-tls.conf" { certificate = "${s.upstreamCertificate}"; domain = lib.head s.domains; });
-          } else if s.root != null then {
-            tryFiles = "$uri $uri/ =404";
-          } else {
-            return = "404";
+      virtualHosts = lib.mapAttrs
+        (name: s: {
+          inherit (s) root default;
+          serverName = if s.domains == [ ] then "_" else lib.head s.domains;
+          serverAliases = lib.drop 1 s.domains;
+          listen = lib.optional (s.address != null) {
+            addr = s.address;
+            port = 80;
           };
-        } // lib.mapAttrs (prefix: url: let gateway = s.audit && lib.elem prefix s.mcp; in proxied // {
-          # Through agentgateway the path stays as it is, it knows the upstream's.
-          proxyPass = if gateway then "http://agentgateway" else "http://${upstreamName name prefix}${(parse url).path}";
-          extraConfig = proxied.extraConfig + ssoCheck s
-            + lib.optionalString (s.tokens != null) (snippet "token-check.conf" { client = clientVar name; })
-            + lib.optionalString s.oauth (snippet "oauth-check.conf" { inherit prefix; })
-            + snippet "proxy-location.conf" { inherit prefix; path = if gateway then prefix else (parse url).path; }
-            # Sites without tokens, oauth or sso have no $web_user, nor anyone to name.
-            + lib.optionalString (gateway && (s.tokens != null || s.oauth || s.sso != null))
-              "proxy_set_header X-Web-User $web_user;\n";
-        }) s.locations
-        // lib.optionalAttrs s.oauth (lib.mapAttrs' (prefix: _:
-          lib.nameValuePair "= /.well-known/oauth-protected-resource${prefix}" {
-            extraConfig = snippet "oauth-resource.conf" {
-              json = builtins.toJSON {
-                resource = "https://${lib.head s.domains}${prefix}";
-                authorization_servers = [ cfg.oauth.issuer ];
-                scopes_supported = cfg.oauth.scopes;
-                bearer_methods_supported = [ "header" ];
+          enableACME = s.https;
+          forceSSL = s.https;
+          locations = {
+            "/" =
+              if s.upstream != null then proxied // {
+                proxyPass = s.upstream;
+                proxyWebsockets = true;
+                # Uploads stream through to the upstream as they arrive, instead of landing here whole first.
+                extraConfig = proxied.extraConfig + "proxy_request_buffering off;\n" + ssoCheck s
+                  + lib.optionalString (s.upstreamCertificate != null)
+                  (snippet "upstream-tls.conf" { certificate = "${s.upstreamCertificate}"; domain = lib.head s.domains; });
+              } else if s.root != null then {
+                tryFiles = "$uri $uri/ =404";
+              } else {
+                return = "404";
               };
-            };
-          }) s.locations);
-        extraConfig = lib.optionalString (s.oauth || s.sso != null || s.tokens != null) "access_log ${accessLog} user;\n"
-          + lib.optionalString s.oauth (snippet "oauth-server.conf" {
-              proxy = proxyAddress "oauth";
-              domain = lib.head s.domains;
-              scopes = lib.concatStringsSep " " cfg.oauth.scopes;
-            })
-          + lib.optionalString (s.sso != null) (snippet "sso-server.conf" { proxy = proxyAddress name; })
-          + lib.optionalString (s.maxBodySize != null) "client_max_body_size ${s.maxBodySize};\n";
-      }) sites;
+          } // lib.mapAttrs
+            (prefix: url:
+              let gateway = s.audit && lib.elem prefix s.mcp; in proxied // {
+                # Through agentgateway the path stays as it is, it knows the upstream's.
+                proxyPass = if gateway then "http://agentgateway" else "http://${upstreamName name prefix}${(parse url).path}";
+                extraConfig = proxied.extraConfig + ssoCheck s
+                  + lib.optionalString (s.tokens != null) (snippet "token-check.conf" { client = clientVar name; })
+                  + lib.optionalString s.oauth (snippet "oauth-check.conf" { inherit prefix; })
+                  + snippet "proxy-location.conf" { inherit prefix; path = if gateway then prefix else (parse url).path; }
+                  # Sites without tokens, oauth or sso have no $web_user, nor anyone to name.
+                  + lib.optionalString (gateway && (s.tokens != null || s.oauth || s.sso != null))
+                  "proxy_set_header X-Web-User $web_user;\n";
+              })
+            s.locations
+          // lib.optionalAttrs s.oauth (lib.mapAttrs'
+            (prefix: _:
+              lib.nameValuePair "= /.well-known/oauth-protected-resource${prefix}" {
+                extraConfig = snippet "oauth-resource.conf" {
+                  json = builtins.toJSON {
+                    resource = "https://${lib.head s.domains}${prefix}";
+                    authorization_servers = [ cfg.oauth.issuer ];
+                    scopes_supported = cfg.oauth.scopes;
+                    bearer_methods_supported = [ "header" ];
+                  };
+                };
+              })
+            s.locations);
+          extraConfig = lib.optionalString (s.oauth || s.sso != null || s.tokens != null) "access_log ${accessLog} user;\n"
+            + lib.optionalString s.oauth (snippet "oauth-server.conf" {
+            proxy = proxyAddress "oauth";
+            domain = lib.head s.domains;
+            scopes = lib.concatStringsSep " " cfg.oauth.scopes;
+          })
+            + lib.optionalString (s.sso != null) (snippet "sso-server.conf" { proxy = proxyAddress name; })
+            + lib.optionalString (s.maxBodySize != null) "client_max_body_size ${s.maxBodySize};\n";
+        })
+        sites;
 
-      upstreams = lib.mkMerge (lib.mapAttrsToList (name: s: lib.mapAttrs' (prefix: url:
-        lib.nameValuePair (upstreamName name prefix) {
-          servers.${(parse url).server} = { };
-          extraConfig = "keepalive 8;";
-        }) s.locations) sites);
+      upstreams = lib.mkMerge (lib.mapAttrsToList
+        (name: s: lib.mapAttrs'
+          (prefix: url:
+            lib.nameValuePair (upstreamName name prefix) {
+              servers.${(parse url).server} = { };
+              extraConfig = "keepalive 8;";
+            })
+          s.locations)
+        sites);
 
       # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the logs VM, not a file. On tokens,
       # oauth and sso sites they name the client or user (the token's client, its sub, the session's username).
@@ -130,24 +146,32 @@ in
         access_log ${accessLog};
       '' + builtins.readFile ./config/upgrade-map.conf + lib.optionalString logsUser ''
         log_format user '$remote_addr $web_user [$time_local] "$request" $status $body_bytes_sent $request_time';
-      '' + lib.concatStrings (lib.mapAttrsToList (name: _:
-        snippet "token-map.conf" { client = clientVar name; tokens = config.sops.templates."${name}-tokens".path; }) tokenSites);
+      '' + lib.concatStrings (lib.mapAttrsToList
+        (name: _:
+          snippet "token-map.conf" { client = clientVar name; tokens = config.sops.templates."${name}-tokens".path; })
+        tokenSites);
 
       # A "Bearer <64 hex>" key is past the 64 byte default bucket, nginx refuses to start.
       mapHashBucketSize = lib.mkIf tokens 128;
     };
 
     # From the host's secrets.yaml (sops.defaultSopsFile), only this host can read them.
-    sops.secrets = lib.mkMerge (lib.mapAttrsToList (name: s:
-      lib.genAttrs (map (tokenSecret name) s.tokens) (key: { inherit key; })) tokenSites);
+    sops.secrets = lib.mkMerge (lib.mapAttrsToList
+      (name: s:
+        lib.genAttrs (map (tokenSecret name) s.tokens) (key: { inherit key; }))
+      tokenSites);
 
-    sops.templates = lib.mapAttrs' (name: s: lib.nameValuePair "${name}-tokens" {
-      content = lib.concatMapStrings (client: ''
-        "Bearer ${config.sops.placeholder.${tokenSecret name client}}" ${client};
-      '') s.tokens;
-      owner = "nginx";
-      reloadUnits = [ "nginx.service" ];
-    }) tokenSites;
+    sops.templates = lib.mapAttrs'
+      (name: s: lib.nameValuePair "${name}-tokens" {
+        content = lib.concatMapStrings
+          (client: ''
+            "Bearer ${config.sops.placeholder.${tokenSecret name client}}" ${client};
+          '')
+          s.tokens;
+        owner = "nginx";
+        reloadUnits = [ "nginx.service" ];
+      })
+      tokenSites;
 
     # The directories files are copied into by hand. A root in the nix store is read-only and needs none.
     systemd.tmpfiles.rules = lib.mapAttrsToList (_: s: "d ${s.root} 0755 admin users -")

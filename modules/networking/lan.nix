@@ -58,7 +58,7 @@ let
       inherit (v) dns;
       networkConfig.DHCP = "no";
     }
-    // lib.optionalAttrs (v.gateway != null) { routes = [ { Gateway = v.gateway; } ]; }
+    // lib.optionalAttrs (v.gateway != null) { routes = [{ Gateway = v.gateway; }]; }
     // lib.optionalAttrs (v.domain != null) { domains = [ v.domain ]; };
 in
 {
@@ -103,13 +103,15 @@ in
     networking.useNetworkd = true;
     systemd.network.enable = true;
 
-    systemd.network.netdevs = lib.mapAttrs (name: v: {
-      netdevConfig = {
-        Kind = "vlan";
-        Name = name;
-      };
-      vlanConfig.Id = v.id;
-    }) cfg.vlans;
+    systemd.network.netdevs = lib.mapAttrs
+      (name: v: {
+        netdevConfig = {
+          Kind = "vlan";
+          Name = name;
+        };
+        vlanConfig.Id = v.id;
+      })
+      cfg.vlans;
 
     systemd.network.networks = lib.mapAttrs vlanNetwork cfg.vlans // {
       "lan" = {

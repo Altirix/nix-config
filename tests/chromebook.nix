@@ -6,7 +6,8 @@ let
   layout = import ../modules/hardware/chromebook/layout.nix;
   rootfsImage = fixtures.rootfs layout.usbRoot;
 in
-pkgs.runCommand "chromebook-boot-contract" {
+pkgs.runCommand "chromebook-boot-contract"
+{
   inherit rootfsImage;
   inherit (fixtures) kernelImage recovery;
   fixture = fixtures.system;
@@ -21,4 +22,5 @@ pkgs.runCommand "chromebook-boot-contract" {
   exportReferencesGraph = [ "recovery-graph" fixtures.recovery ];
   nativeBuildInputs = with fixtures.tools; [ pack install ]
     ++ [ pkgs.vboot-utils pkgs.ubootTools pkgs.dtc pkgs.gptfdisk pkgs.e2fsprogs ];
-} (builtins.readFile ./chromebook-contract.sh)
+}
+  (builtins.readFile ./chromebook-contract.sh)

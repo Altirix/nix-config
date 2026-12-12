@@ -50,19 +50,20 @@ let
   gatewayPort = p: cfg.projects.${p};
 
   # config/rea-gateway.json with the project's rea-gateway-project.json, checked by supergateway at build.
-  gatewayConfig = p: pkgs.runCommand "rea-gateway-${p}.json" {
-    config = builtins.replaceStrings
-      [ "@port@" "@sessionTimeout@" "@projects@" ]
-      [
-        (toString (gatewayPort p))
-        (toString cfg.sessionTimeout)
-        (builtins.replaceStrings [ "@project@" "@rea@" "@tools@" "@cliTools@" ]
-          [ p (lib.getExe rea) tools (builtins.toJSON (toolList ../config/rea-tools-cli.txt)) ]
-          (builtins.readFile ../config/rea-gateway-project.json))
-      ]
-      (builtins.readFile ../config/rea-gateway.json);
-    passAsFile = [ "config" ];
-  } ''
+  gatewayConfig = p: pkgs.runCommand "rea-gateway-${p}.json"
+    {
+      config = builtins.replaceStrings
+        [ "@port@" "@sessionTimeout@" "@projects@" ]
+        [
+          (toString (gatewayPort p))
+          (toString cfg.sessionTimeout)
+          (builtins.replaceStrings [ "@project@" "@rea@" "@tools@" "@cliTools@" ]
+            [ p (lib.getExe rea) tools (builtins.toJSON (toolList ../config/rea-tools-cli.txt)) ]
+            (builtins.readFile ../config/rea-gateway-project.json))
+        ]
+        (builtins.readFile ../config/rea-gateway.json);
+      passAsFile = [ "config" ];
+    } ''
     cp "$configPath" $out
     ${lib.getExe supergateway} --checkConfig --config $out
   '';
@@ -155,9 +156,12 @@ in
       # room for sample uploads.
       homelab.publish = {
         # Each project's MCP endpoints on their own (the edge audits them), the rest of /rea/ as is.
-        locations = { "/rea/".port = cfg.port; } // lib.listToAttrs (lib.concatMap (p: map (mcp:
-          lib.nameValuePair "/rea/${p}/${mcp}" { inherit (cfg) port; path = "/${p}/${mcp}"; mcp = true; })
-          [ "mcp" "cli/mcp" ]) projects);
+        locations = { "/rea/".port = cfg.port; } // lib.listToAttrs (lib.concatMap
+          (p: map
+            (mcp:
+              lib.nameValuePair "/rea/${p}/${mcp}" { inherit (cfg) port; path = "/${p}/${mcp}"; mcp = true; })
+            [ "mcp" "cli/mcp" ])
+          projects);
         maxBodySize = "1g";
       };
 
@@ -175,108 +179,118 @@ in
       };
 
       # A project's gateway and every session's REA, seeing only /var/lib/rea/<project> of all the projects.
-      systemd.services = lib.listToAttrs (map (p: lib.nameValuePair "rea@${p}" {
-        description = "REA over MCP for ${p}, one per session";
-        wantedBy = [ "multi-user.target" ];
-        requires = [ "rea-dirs.service" ];
-        after = [ "rea-dirs.service" ];
-        # A host that mounts it from a volume of its own (rea) never runs REA on the root disk.
-        unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
-        # REA checks child process ownership with ps.
-        path = [ pkgs.procps rea.jdk ]
-          ++ lib.optionals cfg.dynamic [ pkgs.rizin ]
-          # prlimit (util-linux) bounds the extractors, unblob bundles its own.
-          ++ lib.optionals cfg.firmware [ pkgs.binwalk unblob pkgs.util-linux ];
-        # Every session's REA inherits these, the gateway config adds HOME and the directory per project.
-        environment = {
-          GHIDRA_INSTALL_DIR = "${rea.ghidra}/lib/ghidra";
-          GHIDRA_HEADLESS_MAXMEM = cfg.ghidraHeap;
-          # Schemas without nested prose and no output schemas: tools/list is 15x smaller (3.3MB to 224KB for
-          # 207 tools in 6.5.0), and REA still validates every result against the full contract.
-          REA_MCP_INPUT_SCHEMA_PROFILE = "compact";
-          REA_MCP_OUTPUT_SCHEMA_PROFILE = "off";
-          JAVA_HOME = rea.jdk.home;
-          REA_JADX_MCP_JAR = "${rea.jadxMcp}";
-          # Every BFD target, not just the host's: samples are ARM firmware as often as x86.
-          REA_OBJDUMP_COMMAND = "${pkgs.binutils-unwrapped-all-targets}/bin/objdump";
-        } // lib.optionalAttrs cfg.dynamic {
-          # execute_rizin_command (ESIL emulation included) and rizin debug sessions.
-          REA_RIZIN_COMMAND = lib.getExe pkgs.rizin;
-          # Web module resolution. Browser scenarios take it as executable_path, /etc/rea/chromium for callers.
-          REA_BROWSER_EXECUTABLE = chromium;
-        } // lib.optionalAttrs cfg.firmware {
-          REA_BINWALK_COMMAND = lib.getExe pkgs.binwalk;
-          REA_UNBLOB_COMMAND = lib.getExe unblob;
-          REA_FIRMWARE_PRLIMIT_COMMAND = "${pkgs.util-linux}/bin/prlimit";
-        };
-        serviceConfig = {
-          ExecStart = "${lib.getExe supergateway} --config ${gatewayConfig p}";
-          User = user p;
-          Group = user p;
-          Slice = "rea.slice";
-          # Only its own project there, the others aren't even visible.
-          TemporaryFileSystem = "/var/lib/rea";
-          BindPaths = [ "/var/lib/rea/${p}" ];
-          ReadWritePaths = [ "/var/lib/rea/${p}" ];
-          Restart = "on-failure";
-          RestartSec = 5;
-        } // import ../hardening.nix;
-      }) projects)
+      systemd.services = lib.listToAttrs
+        (map
+          (p: lib.nameValuePair "rea@${p}" {
+            description = "REA over MCP for ${p}, one per session";
+            wantedBy = [ "multi-user.target" ];
+            requires = [ "rea-dirs.service" ];
+            after = [ "rea-dirs.service" ];
+            # A host that mounts it from a volume of its own (rea) never runs REA on the root disk.
+            unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
+            # REA checks child process ownership with ps.
+            path = [ pkgs.procps rea.jdk ]
+              ++ lib.optionals cfg.dynamic [ pkgs.rizin ]
+              # prlimit (util-linux) bounds the extractors, unblob bundles its own.
+              ++ lib.optionals cfg.firmware [ pkgs.binwalk unblob pkgs.util-linux ];
+            # Every session's REA inherits these, the gateway config adds HOME and the directory per project.
+            environment = {
+              GHIDRA_INSTALL_DIR = "${rea.ghidra}/lib/ghidra";
+              GHIDRA_HEADLESS_MAXMEM = cfg.ghidraHeap;
+              # Schemas without nested prose and no output schemas: tools/list is 15x smaller (3.3MB to 224KB for
+              # 207 tools in 6.5.0), and REA still validates every result against the full contract.
+              REA_MCP_INPUT_SCHEMA_PROFILE = "compact";
+              REA_MCP_OUTPUT_SCHEMA_PROFILE = "off";
+              JAVA_HOME = rea.jdk.home;
+              REA_JADX_MCP_JAR = "${rea.jadxMcp}";
+              # Every BFD target, not just the host's: samples are ARM firmware as often as x86.
+              REA_OBJDUMP_COMMAND = "${pkgs.binutils-unwrapped-all-targets}/bin/objdump";
+            } // lib.optionalAttrs cfg.dynamic {
+              # execute_rizin_command (ESIL emulation included) and rizin debug sessions.
+              REA_RIZIN_COMMAND = lib.getExe pkgs.rizin;
+              # Web module resolution. Browser scenarios take it as executable_path, /etc/rea/chromium for callers.
+              REA_BROWSER_EXECUTABLE = chromium;
+            } // lib.optionalAttrs cfg.firmware {
+              REA_BINWALK_COMMAND = lib.getExe pkgs.binwalk;
+              REA_UNBLOB_COMMAND = lib.getExe unblob;
+              REA_FIRMWARE_PRLIMIT_COMMAND = "${pkgs.util-linux}/bin/prlimit";
+            };
+            serviceConfig = {
+              ExecStart = "${lib.getExe supergateway} --config ${gatewayConfig p}";
+              User = user p;
+              Group = user p;
+              Slice = "rea.slice";
+              # Only its own project there, the others aren't even visible.
+              TemporaryFileSystem = "/var/lib/rea";
+              BindPaths = [ "/var/lib/rea/${p}" ];
+              ReadWritePaths = [ "/var/lib/rea/${p}" ];
+              Restart = "on-failure";
+              RestartSec = 5;
+            } // import ../hardening.nix;
+          })
+          projects)
       # REA writes bundles 0600, whatever the umask, so nginx couldn't serve them.
-      // lib.listToAttrs (map (p: lib.nameValuePair "rea-shared@${p}" {
-        description = "Make what REA project ${p} shares readable to nginx";
-        unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
-        serviceConfig = {
-          Type = "oneshot";
-          User = user p;
-          ExecStart = "${pkgs.findutils}/bin/find /var/lib/rea/${p}/shared -user ${user p} ! -perm -g+r -exec ${pkgs.coreutils}/bin/chmod g+rX {} +";
-        };
-      }) projects)
+      // lib.listToAttrs (map
+        (p: lib.nameValuePair "rea-shared@${p}" {
+          description = "Make what REA project ${p} shares readable to nginx";
+          unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
+          serviceConfig = {
+            Type = "oneshot";
+            User = user p;
+            ExecStart = "${pkgs.findutils}/bin/find /var/lib/rea/${p}/shared -user ${user p} ! -perm -g+r -exec ${pkgs.coreutils}/bin/chmod g+rX {} +";
+          };
+        })
+        projects)
       // {
 
-      # tmpfiles runs before a host's own mount of /var/lib/rea is up (at boot with nofail, and on switch), and
-      # would create the projects' directories underneath it. Again once it's mounted, before anything uses it.
-      rea-dirs = {
-        description = "Create REA's project directories";
-        requiredBy = [ "nginx.service" ];
-        before = [ "nginx.service" ];
-        unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          ExecStart = "${config.systemd.package}/bin/systemd-tmpfiles --create --prefix=/var/lib/rea";
+        # tmpfiles runs before a host's own mount of /var/lib/rea is up (at boot with nofail, and on switch), and
+        # would create the projects' directories underneath it. Again once it's mounted, before anything uses it.
+        rea-dirs = {
+          description = "Create REA's project directories";
+          requiredBy = [ "nginx.service" ];
+          before = [ "nginx.service" ];
+          unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${config.systemd.package}/bin/systemd-tmpfiles --create --prefix=/var/lib/rea";
+          };
         };
-      };
 
-      nginx = {
-        unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
-        serviceConfig = {
-          ReadWritePaths = map (p: "/var/lib/rea/${p}/samples") projects;
-          # The bind mount above makes nginx copy uploads from its temp dir rather than rename them, and the copy
-          # takes the umask (NixOS sets 0027), not dav_access: 0640 uploads REA can't read.
-          UMask = lib.mkForce "0022";
+        nginx = {
+          unitConfig.RequiresMountsFor = [ "/var/lib/rea" ];
+          serviceConfig = {
+            ReadWritePaths = map (p: "/var/lib/rea/${p}/samples") projects;
+            # The bind mount above makes nginx copy uploads from its temp dir rather than rename them, and the copy
+            # takes the umask (NixOS sets 0027), not dav_access: 0640 uploads REA can't read.
+            UMask = lib.mkForce "0022";
+          };
         };
-      };
       };
       systemd.tmpfiles.rules = [ "d /var/lib/rea 0755 root root -" ]
-        ++ lib.concatMap (p: let u = user p; in [
-          "d /var/lib/rea/${p} 0755 root root -"
-          # nginx writes uploads (0644), REA reads them.
-          "d /var/lib/rea/${p}/samples 2755 nginx ${u} -"
-          # REA writes, nginx (group) reads. REA only writes into directories that exist, so bundles go
-          # flat: <branch>__<agent>.json.
-          "d /var/lib/rea/${p}/shared 2750 ${u} nginx -"
-          "d /var/lib/rea/${p}/shared/evidence 2750 ${u} nginx -"
-          # What headless Ghidra exports (ReaExportDecompiled.java), served like evidence.
-          "d /var/lib/rea/${p}/shared/ghidra 2750 ${u} nginx -"
-          "d /var/lib/rea/${p}/scratch 0750 ${u} ${u} -"
-          "d /var/lib/rea/${p}/home 0750 ${u} ${u} -"
-        ]) projects;
+        ++ lib.concatMap
+        (p:
+          let u = user p; in [
+            "d /var/lib/rea/${p} 0755 root root -"
+            # nginx writes uploads (0644), REA reads them.
+            "d /var/lib/rea/${p}/samples 2755 nginx ${u} -"
+            # REA writes, nginx (group) reads. REA only writes into directories that exist, so bundles go
+            # flat: <branch>__<agent>.json.
+            "d /var/lib/rea/${p}/shared 2750 ${u} nginx -"
+            "d /var/lib/rea/${p}/shared/evidence 2750 ${u} nginx -"
+            # What headless Ghidra exports (ReaExportDecompiled.java), served like evidence.
+            "d /var/lib/rea/${p}/shared/ghidra 2750 ${u} nginx -"
+            "d /var/lib/rea/${p}/scratch 0750 ${u} ${u} -"
+            "d /var/lib/rea/${p}/home 0750 ${u} ${u} -"
+          ])
+        projects;
 
-      systemd.paths = lib.listToAttrs (map (p: lib.nameValuePair "rea-shared@${p}" {
-        wantedBy = [ "multi-user.target" ];
-        pathConfig.PathChanged = "/var/lib/rea/${p}/shared/evidence";
-      }) projects);
+      systemd.paths = lib.listToAttrs (map
+        (p: lib.nameValuePair "rea-shared@${p}" {
+          wantedBy = [ "multi-user.target" ];
+          pathConfig.PathChanged = "/var/lib/rea/${p}/shared/evidence";
+        })
+        projects);
 
       # Loopback reaches every project's gateway and nginx, past the sandbox: not for a project's own users.
       networking.nftables.tables.rea-local = {

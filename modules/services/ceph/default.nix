@@ -5,10 +5,12 @@ let
   host = config.networking.hostName;
   inherit (pkgs) ceph;
 
-  osds = lib.imap0 (i: device: {
-    id = toString (cfg.osdIdBase + i);
-    inherit device;
-  }) cfg.osdDevices;
+  osds = lib.imap0
+    (i: device: {
+      id = toString (cfg.osdIdBase + i);
+      inherit device;
+    })
+    cfg.osdDevices;
 
   bootstrapScript = name: runtimeInputs: pkgs.writeShellApplication {
     inherit name;
@@ -191,13 +193,15 @@ in
         script = "ceph-volume lvm activate --all --no-systemd";
       };
     }
-    // lib.listToAttrs (map (osd: lib.nameValuePair "ceph-osd-${osd.id}-bootstrap" (bootstrap {
-      daemon = "ceph-osd-${osd.id}";
-      script = bootstrapScript "ceph-osd-bootstrap" [ pkgs.lvm2 pkgs.util-linux ];
-      environment = {
-        OSD_ID = osd.id;
-        OSD_DEVICE = osd.device;
-      };
-    })) osds);
+    // lib.listToAttrs (map
+      (osd: lib.nameValuePair "ceph-osd-${osd.id}-bootstrap" (bootstrap {
+        daemon = "ceph-osd-${osd.id}";
+        script = bootstrapScript "ceph-osd-bootstrap" [ pkgs.lvm2 pkgs.util-linux ];
+        environment = {
+          OSD_ID = osd.id;
+          OSD_DEVICE = osd.device;
+        };
+      }))
+      osds);
   };
 }

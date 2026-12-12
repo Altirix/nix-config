@@ -60,7 +60,8 @@ assert installer.boot.loader.external.installHook.name == "chromebook-live-no-in
 assert recovery.boot.loader.external.installHook.name == "chromebook-live-no-install";
 assert !installer.systemd.services.chromebook-mark-good.enable;
 assert !recovery.systemd.services.chromebook-mark-good.enable;
-pkgs.runCommand "tomato-board" {
+pkgs.runCommand "tomato-board"
+{
   inherit kernel;
   inherit (kernel) modDirVersion;
   radioKill = ../modules/hardware/tomato/radio-kill.dtso;
@@ -70,4 +71,5 @@ pkgs.runCommand "tomato-board" {
     firmware = pkgs.runCommand "empty-firmware" { } "mkdir -p $out";
   };
   nativeBuildInputs = [ pkgs.dtc ];
-} (builtins.readFile ./tomato-board.sh)
+}
+  (builtins.readFile ./tomato-board.sh)

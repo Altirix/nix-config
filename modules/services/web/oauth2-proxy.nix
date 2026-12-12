@@ -59,34 +59,38 @@ let
 in
 {
   config = lib.mkIf (cfg.enable && proxies != [ ]) {
-    sops.secrets = lib.mkMerge (lib.mapAttrsToList (name: _: {
-      ${ssoSecret name} = {
-        sopsFile = cfg.sso.secretsFile;
-        key = ssoClient name;
-        restartUnits = [ "${proxyUnit name}.service" ];
-      };
-    }) ssoSites ++ [{
+    sops.secrets = lib.mkMerge (lib.mapAttrsToList
+      (name: _: {
+        ${ssoSecret name} = {
+          sopsFile = cfg.sso.secretsFile;
+          key = ssoClient name;
+          restartUnits = [ "${proxyUnit name}.service" ];
+        };
+      })
+      ssoSites ++ [{
       oauth2-proxy-cookie-secret.restartUnits = map (name: "${proxyUnit name}.service") proxies;
     }]);
 
-    systemd.services = lib.listToAttrs (map (name: lib.nameValuePair (proxyUnit name) {
-      description = "oauth2-proxy for ${name}";
-      wantedBy = [ "multi-user.target" ];
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
-      environment.SITE = name;
-      serviceConfig = {
-        ExecStart = utils.escapeSystemdExecArgs ([ (lib.getExe oauth2ProxyScript) ]
-          ++ proxyArgs name ++ (if ssoSites ? ${name} then ssoArgs name else oauthArgs));
-        DynamicUser = true;
-        RuntimeDirectory = proxyUnit name;
-        RuntimeDirectoryMode = "0700";
-        LoadCredential = [ "cookie-secret:${config.sops.secrets.oauth2-proxy-cookie-secret.path}" ]
-          ++ lib.optional (ssoSites ? ${name}) "client-secret:${config.sops.secrets.${ssoSecret name}.path}";
-        # It exits while the issuer is unreachable (discovery at start), don't hit the start limit waiting for it.
-        Restart = "always";
-        RestartSec = 5;
-      };
-    }) proxies);
+    systemd.services = lib.listToAttrs (map
+      (name: lib.nameValuePair (proxyUnit name) {
+        description = "oauth2-proxy for ${name}";
+        wantedBy = [ "multi-user.target" ];
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+        environment.SITE = name;
+        serviceConfig = {
+          ExecStart = utils.escapeSystemdExecArgs ([ (lib.getExe oauth2ProxyScript) ]
+            ++ proxyArgs name ++ (if ssoSites ? ${name} then ssoArgs name else oauthArgs));
+          DynamicUser = true;
+          RuntimeDirectory = proxyUnit name;
+          RuntimeDirectoryMode = "0700";
+          LoadCredential = [ "cookie-secret:${config.sops.secrets.oauth2-proxy-cookie-secret.path}" ]
+            ++ lib.optional (ssoSites ? ${name}) "client-secret:${config.sops.secrets.${ssoSecret name}.path}";
+          # It exits while the issuer is unreachable (discovery at start), don't hit the start limit waiting for it.
+          Restart = "always";
+          RestartSec = 5;
+        };
+      })
+      proxies);
   };
 }

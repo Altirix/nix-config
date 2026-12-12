@@ -32,7 +32,10 @@ in
     services.openssh.settings.PasswordAuthentication = false;
     nix.settings.experimental-features = [ "nix-command" "flakes" ];
     environment.systemPackages = [
-      pkgs.vboot-utils pkgs.gptfdisk pkgs.parted pkgs.e2fsprogs
+      pkgs.vboot-utils
+      pkgs.gptfdisk
+      pkgs.parted
+      pkgs.e2fsprogs
       config.system.build.chromebookTools.partition
     ];
     fileSystems."/" = {

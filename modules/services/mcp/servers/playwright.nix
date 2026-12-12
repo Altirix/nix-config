@@ -80,15 +80,21 @@ let
         homelab.mcp.servers.${name} = {
           command = lib.mkDefault (lib.getExe pkgs.playwright-mcp);
           args = lib.mkDefault ([
-            "--browser" browser
-            "--config" "${../config + "/playwright-${browser}.json"}"
+            "--browser"
+            browser
+            "--config"
+            "${../config + "/playwright-${browser}.json"}"
           ] ++ lib.optionals (defaults ? initScript) [ "--init-script" "${defaults.initScript}" ] ++ [
             "--isolated"
-            "--host" "0.0.0.0"
-            "--port" (toString cfg.port)
+            "--host"
+            "0.0.0.0"
+            "--port"
+            (toString cfg.port)
             # Only Host: localhost is allowed otherwise, which rejects http://mcp-web:<port>.
-            "--allowed-hosts" "*"
-            "--output-dir" "${state}/output"
+            "--allowed-hosts"
+            "*"
+            "--output-dir"
+            "${state}/output"
           ]);
           transport = lib.mkDefault "http";
           port = lib.mkDefault defaults.port;
@@ -134,12 +140,23 @@ let
             unitConfig.JoinsNamespaceOf = "mcp-${name}.service";
             serviceConfig = sandbox // {
               ExecStart = utils.escapeSystemdExecArgs [
-                "${pkgs.tigervnc}/bin/Xvnc" ":${toString display}"
-                "-geometry" "1920x1080" "-depth" "24"
+                "${pkgs.tigervnc}/bin/Xvnc"
+                ":${toString display}"
+                "-geometry"
+                "1920x1080"
+                "-depth"
+                "24"
                 # X on its socket in /tmp alone, the abstract one is open to every user on the VM.
-                "-nolisten" "tcp" "-nolisten" "local"
-                "-rfbport" rfbPort "-localhost"
-                "-SecurityTypes" "None" "-AlwaysShared"
+                "-nolisten"
+                "tcp"
+                "-nolisten"
+                "local"
+                "-rfbport"
+                rfbPort
+                "-localhost"
+                "-SecurityTypes"
+                "None"
+                "-AlwaysShared"
               ];
             };
           };
@@ -152,8 +169,10 @@ let
             serviceConfig = sandbox // {
               ExecStart = utils.escapeSystemdExecArgs [
                 (lib.getExe' pkgs.python3Packages.websockify "websockify")
-                "--web" "${viewRoot}"
-                "0.0.0.0:${toString viewPort}" "127.0.0.1:${rfbPort}"
+                "--web"
+                "${viewRoot}"
+                "0.0.0.0:${toString viewPort}"
+                "127.0.0.1:${rfbPort}"
               ];
             };
           };

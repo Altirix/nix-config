@@ -4,8 +4,10 @@
 # (lint-secrets.sh), secrets of the right length (secret-formats.toml), and an up-to-date .mcp.json.
 # Unused names in a module's `{ config, pkgs, ... }` are idiomatic and not reported.
 { self, pkgs, mcpJson }:
-pkgs.runCommand "lint" {
+pkgs.runCommand "lint"
+{
   src = self;
   inherit mcpJson;
   nativeBuildInputs = with pkgs; [ deadnix statix shellcheck shfmt ruff actionlint zizmor lychee cacert findutils gnugrep gnused diffutils python3 ];
-} (builtins.readFile ./lint.sh)
+}
+  (builtins.readFile ./lint.sh)
