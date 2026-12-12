@@ -1,9 +1,5 @@
 # The NixOS-WSL distro, see hosts/README.md (Install a WSL distro).
-{ ... }:
-
 {
-  imports = [ ../../../modules/wsl.nix ];
-
   # No hardware-configuration.nix, WSL has no hardware to describe.
   nixpkgs.hostPlatform = "x86_64-linux";
 

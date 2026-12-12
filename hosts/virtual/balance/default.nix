@@ -1,13 +1,5 @@
-{ ... }:
-
 # Balance (modules/services/balance), at balance.peacocks.me through the edge.
 {
-  imports = [
-    ../../../modules/virtual.nix
-    ./storage.nix
-    ./networking.nix
-  ];
-
   system.stateVersion = "26.05";
 
   # The API and the worker (Node), PostgreSQL and Caddy.

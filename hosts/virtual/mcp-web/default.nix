@@ -1,15 +1,7 @@
-{ ... }:
-
 # MCP servers that take untrusted input from the web (modules/services/mcp/README.md, Where servers run): pages
 # and their scripts, any URL, any file. Kept apart from the ones holding tokens and keys (hosts/virtual/mcp), with
 # nothing worth taking and no way into the lab, only the internet.
 {
-  imports = [
-    ../../../modules/virtual.nix
-    ./storage.nix
-    ./networking.nix
-  ];
-
   system.stateVersion = "26.05";
 
   # Two headed browsers, each on its own display, and SearXNG.

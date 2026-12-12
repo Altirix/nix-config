@@ -1,11 +1,5 @@
-{ ... }:
-
 {
-  imports = [
-    ../../../modules/printer.nix
-    ./hardware-configuration.nix
-    ./storage.nix
-  ];
+  imports = [ ../../../modules/printer.nix ];
 
   system.stateVersion = "26.05";
 

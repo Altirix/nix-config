@@ -1,12 +1,20 @@
 # Hosts
 
-Every `hosts/<group>/<name>/default.nix` is a host. The group directory (`compute/`, `edge/`,
-`virtual/`, `sbc/`, `wsl/`) is only for layout, and a host with an empty `default.nix` is a placeholder and not built.
+Every `hosts/<group>/<name>/default.nix` is a host. A host with an empty `default.nix` is a placeholder and not built.
+
+`flake.nix` gives each host these modules. The host's `default.nix` does not import them.
+
+| Module | From |
+|---|---|
+| `modules/default.nix` | every host |
+| `modules/<group>.nix` | the group directory: `compute`, `edge`, `virtual`, `sbc`, `wsl` |
+| `hardware-configuration.nix`, `storage.nix`, `networking.nix` | the host directory, if the file exists |
+| `secrets.yaml` | the host directory, if the file exists (`sops.defaultSopsFile`) |
 
 ```
 _template/                 a VM, copy this for a new host
 compute/<name>/            the three incus + ceph hypervisors
-  default.nix              imports ../../../modules/compute.nix + host-only tweaks
+  default.nix              host-only settings
   storage.nix              disks, boot, ceph disks, zpools
   networking.nix           trunk interface, VLAN ids/addresses, mesh links/nodeId
   hardware-configuration.nix
@@ -33,7 +41,7 @@ virtual/rea/               REA per project and session, dynamic analysis, no egr
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
 ```
 
-The template is an incus VM (`modules/virtual.nix`, one ext4 disk, a pinned labs address). `modules/compute.nix`
+The template is for a VM (`modules/virtual.nix`: one ext4 disk, a pinned labs address). `modules/compute.nix`
 is only for the three hypervisors; their `storage.nix`/`networking.nix` show zfs
 roots, ceph disks, VLAN trunks and the mesh.
 
@@ -43,8 +51,8 @@ roots, ceph disks, VLAN trunks and the mesh.
 cp -r hosts/_template hosts/virtual/<name>
 ```
 
-`modules/virtual.nix` describes an Incus VM's hardware and the template's `storage.nix` its root disk, so a VM needs
-no `hardware-configuration.nix`.
+`modules/virtual.nix` describes an Incus VM's hardware and root disk, so a VM needs no `hardware-configuration.nix`
+or `storage.nix`. Add a `storage.nix` only for data volumes (see `virtual/logs/`).
 
 Pick its address in a zone ([modules/networking/README.md](../modules/networking/README.md)) and set it in
 `networking.nix`, then deploy the hypervisors (`homelab-deploy switch <hypervisor>`, one per run). They make its pin profile; an instance without a pin can't send

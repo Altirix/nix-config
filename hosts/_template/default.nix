@@ -1,17 +1,9 @@
-# Copy to hosts/<group>/<name>/, the directory name becomes the hostname.
+# Copy to hosts/<group>/<name>/. The directory name is the hostname, the group its type: flake.nix imports
+# modules/<group>.nix and the host's hardware-configuration.nix, storage.nix and networking.nix when they exist.
 # Add a secrets.yaml (with a .sops.yaml rule) if the host has its own secrets.
 #
-# Defaults to an incus VM, whose hardware modules/virtual.nix describes. Other hardware imports its host type and a
-# hardware-configuration.nix (`nixos-generate-config --show-hardware-config`). modules/compute.nix is only for the
-# hypervisors in hosts/compute/.
-{ ... }:
-
+# For an Incus VM (hosts/virtual/), modules/virtual.nix describes the hardware and the root disk. Other hardware
+# adds a hardware-configuration.nix (`nixos-generate-config --show-hardware-config`) and a storage.nix.
 {
-  imports = [
-    ../../../modules/virtual.nix # adjust ../ to the host's depth
-    ./storage.nix
-    ./networking.nix
-  ];
-
   system.stateVersion = "26.11";
 }

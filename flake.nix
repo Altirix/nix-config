@@ -48,7 +48,9 @@
         map (name: { inherit group name; }) (lib.filter (isHost group) (dirs ./hosts/${group})))
         (dirs ./hosts);
 
-      # Every host gets modules/default.nix, the host directory imports its type (compute.nix, virtual.nix ...).
+      # Every host gets modules/default.nix and its group's type (modules/compute.nix, virtual.nix ...), then its
+      # directory's default.nix and the standard files it has.
+      hostFiles = [ "hardware-configuration.nix" "storage.nix" "networking.nix" ];
       mkHost = { group, name }:
         let
           dir = ./hosts/${group}/${name};
@@ -58,7 +60,9 @@
           specialArgs = { inherit inputs; nodes = self.nixosConfigurations; };
           modules = [
             ./modules
+            ./modules/${group}.nix
             dir
+          ] ++ lib.filter builtins.pathExists (map (file: dir + "/${file}") hostFiles) ++ [
             {
               networking.hostName = name;
               # ZFS won't import pools written under another hostId, pin it in the host before renaming one.

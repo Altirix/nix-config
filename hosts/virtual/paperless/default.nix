@@ -1,13 +1,5 @@
-{ ... }:
-
 # Paperless-ngx (modules/services/paperless), at docs.peacocks.me through the edge.
 {
-  imports = [
-    ../../../modules/virtual.nix
-    ./storage.nix
-    ./networking.nix
-  ];
-
   system.stateVersion = "26.05";
 
   # OCR is CPU-bound.

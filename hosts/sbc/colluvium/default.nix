@@ -1,7 +1,4 @@
-{ ... }:
 {
-  imports = [ ../../../modules/sbc.nix ];
-
   homelab.hardware.tomato = {
     enable = true;
     wifi = true;
