@@ -7,7 +7,11 @@ also get a certificate and check who gets in.
 |---|---|
 | Host | `hosts/edge/ionos-de`. `modules/edge.nix` sets `homelab.web.enable`. |
 | Sites | `hosts/edge/ionos-de/services.nix`, plus the site of the SSO gateway ([sso/README.md](../sso/README.md)) |
-| `default.nix` | The sites (`homelab.web`) |
+| `default.nix` | nginx: the sites (`homelab.web`) |
+| `options.nix` | The options of `homelab.web` |
+| `sites.nix` | The sites with what their `from` hosts publish, and the names the other files share |
+| `oauth2-proxy.nix` | Sign-in for `sso` sites, token checks for `oauth` sites |
+| `agentgateway.nix` | The audit of MCP tool calls on `audit` sites |
 | `publish.nix` | What a lab host offers to a site (`homelab.publish`) |
 | `config/` | nginx snippets with `@name@` placeholders |
 | Test | `tests/web.nix` |

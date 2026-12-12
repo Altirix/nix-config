@@ -1,0 +1,82 @@
+# What the web modules share: the sites with what their `from` hosts publish filled in, and the names derived from
+# them. Imported by default.nix, oauth2-proxy.nix and agentgateway.nix.
+{ config, lib, nodes }:
+let
+  cfg = config.homelab.web;
+in
+rec {
+  # A site's `from` hosts: their labs address and what they publish (hosts without the options have neither).
+  publishedBy = s: map (host: {
+    inherit host;
+    address = nodes.${host}.config.homelab.labs.address or null;
+    p = nodes.${host}.config.homelab.publish or { locations = { }; upstream = null; maxBodySize = null; };
+  }) s.from;
+
+  # A site with what its `from` hosts publish filled in, at their labs address.
+  resolve = s:
+    let
+      published = publishedBy s;
+      upstreams = lib.filter (x: x.p.upstream != null) published;
+      upstreamUrl = x: let u = x.p.upstream; in
+        "${if u.https then "https" else "http"}://${x.address}${lib.optionalString (u.port != (if u.https then 443 else 80)) ":${toString u.port}"}";
+      first = f: list: if list == [ ] then null else f (lib.head list);
+    in
+    s // {
+      locations = lib.foldl' (all: x: all // lib.mapAttrs (_: l: "http://${x.address}:${toString l.port}${l.path}")
+        x.p.locations) { } published // s.locations;
+      upstream = if s.upstream != null then s.upstream else first upstreamUrl upstreams;
+      upstreamCertificate = if s.upstreamCertificate != null then s.upstreamCertificate
+        else first (x: x.p.upstream.certificate) upstreams;
+      maxBodySize = lib.findFirst (v: v != null) null ([ s.maxBodySize ] ++ map (x: x.p.maxBodySize) published);
+      mcp = s.mcp ++ lib.concatMap (x: lib.attrNames (lib.filterAttrs (_: l: l.mcp) x.p.locations)) published;
+      mcpDeny = lib.foldl' (all: x: all // lib.mapAttrs (_: l: l.deny)
+        (lib.filterAttrs (_: l: l.mcp && l.deny != [ ]) x.p.locations)) { } published // s.mcpDeny;
+    };
+  sites = lib.mapAttrs (_: resolve) cfg.sites;
+
+  # What's wrong with a site's `from`: a host without a labs address or that publishes nothing, a prefix two of them
+  # publish, more than one whole site, or body sizes they disagree on.
+  fromProblems = name: s:
+    let
+      published = publishedBy s;
+      prefixes = lib.concatMap (x: lib.attrNames x.p.locations) published;
+    in
+    map (x: "web: site ${name} takes from ${x.host}, which has no homelab.labs.address")
+      (lib.filter (x: x.address == null) published)
+    ++ map (x: "web: site ${name} takes from ${x.host}, which publishes nothing")
+      (lib.filter (x: x.p.locations == { } && x.p.upstream == null) published)
+    ++ map (pre: "web: site ${name}'s hosts all publish ${pre}")
+      (lib.unique (lib.filter (pre: lib.count (q: q == pre) prefixes > 1) prefixes))
+    ++ lib.optional (lib.length (lib.filter (x: x.p.upstream != null) published) > 1)
+      "web: site ${name}'s hosts each publish a whole site"
+    ++ lib.optional (lib.length (lib.unique (lib.filter (v: v != null) (map (x: x.p.maxBodySize) published))) > 1)
+      "web: site ${name}'s hosts disagree on maxBodySize";
+
+  tokenSites = lib.filterAttrs (_: s: s.tokens != null) sites;
+  tokenSecret = name: client: "${name}-token-${client}";
+
+  https = lib.any (s: s.https) (lib.attrValues sites);
+  oauth = lib.any (s: s.oauth) (lib.attrValues sites);
+  ssoSites = lib.filterAttrs (_: s: s.sso != null) sites;
+  tokens = tokenSites != { };
+
+  # agentgateway's routes: each audited site's MCP endpoints, one target each.
+  # Targets are named after the prefix without /mcp (time, rea-default-cli), the log's mcp.tool.target.
+  gatewayRoutes = lib.concatLists (lib.mapAttrsToList (site: s: map (prefix: {
+    name = "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
+    target = lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
+    inherit prefix;
+    url = s.locations.${prefix};
+    deny = s.mcpDeny.${prefix} or [ ];
+  }) (lib.optionals s.audit s.mcp)) sites);
+  gatewayPort = 15100;
+
+  # oauth2-proxy instances on loopback, one per sso site (its own client and sessions) and one checking the bearer
+  # tokens of oauth sites, a port each from 4180.
+  proxies = lib.attrNames ssoSites ++ lib.optional oauth "oauth";
+  proxyAddress = name: "http://127.0.0.1:${toString (4180 + lib.lists.findFirstIndex (n: n == name) 0 proxies)}";
+  proxyUnit = name: "oauth2-proxy-${name}";
+  ssoClient = name: "${config.networking.hostName}-${name}";
+  # sops' name for a site's client secret here, its key in `sso.secretsFile` is the client.
+  ssoSecret = name: "sso-${name}-secret";
+}
