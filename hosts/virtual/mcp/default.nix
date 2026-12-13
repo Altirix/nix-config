@@ -14,7 +14,12 @@
     # (modules/services/mcp/README.md, Parts), the host doesn't build with it on and them missing.
     jlcpcb = { enable = true; public = true; };
     digikey = { enable = false; public = true; };
+    # The router's config, read-only: a copy of its export (modules/networking/router/README.md).
+    router = { enable = true; public = true; };
   };
+
+  # The ThreatFox list's URL holds an account key, which `hide-sensitive` leaves in the export.
+  homelab.mcp.router.hide = [ "/ip dns adlist" ];
 
   # A KiCad MCP server per project (modules/services/mcp/servers/kicad.nix), at mcp.peacocks.me/kicad/<project>/mcp.
   # One per line of work: agents on different projects never share a server or files. Each starts on its repo's main

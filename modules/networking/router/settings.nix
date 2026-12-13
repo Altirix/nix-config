@@ -1,0 +1,26 @@
+# The lab's router, as far as nix-config decides it. The router's own config and policy are in Altirix/Mikrotik.
+# desired.nix makes the names and rules from every host's config with these, README.md says how they get there.
+{
+  # The REST API, reached from home.
+  url = "https://10.10.0.1";
+  # Where `homelab-router snapshot` reads the export.
+  ssh = "admin@10.10.0.1";
+
+  dns = {
+    # On every record nix-config owns.
+    comment = "nix-config";
+    # Instances that are not hosts of this flake (`otherAddresses` in modules/compute.nix).
+    extra = {
+      "win11.labs.internal" = "10.100.3.10";
+    };
+  };
+
+  edge = {
+    # The router's interface to the edge.
+    interface = "wg-vpn";
+    # The rule that lets a front door reach host `name` on the ports it serves there.
+    comment = name: "labs: edge to ${name}";
+    # New rules go above this one: the drop for everything else from the edge.
+    before = "labs: edge only to its sites";
+  };
+}

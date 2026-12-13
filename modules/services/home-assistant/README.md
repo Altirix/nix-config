@@ -7,13 +7,13 @@ through: no companion apps, long-lived access tokens or webhooks (`/api/...`), o
 
 ## Router (MikroTik)
 
-Only the edge gets in, to port 8123: `labs: edge to hass` on the router (Altirix/Mikrotik). From home use the site
-too.
+Only the edge gets in, to port 8123: `labs: edge to hass` on the router. `homelab-router apply` makes the rule
+([modules/networking/router/README.md](../../networking/router/README.md)). From home use the site too.
 
 ## Set up
 
 1. Point an A record for `ha.peacocks.me` at the VPS. Install the VM
-   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), add the router rule (Altirix/Mikrotik).
+   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), run `homelab-router apply` (the router rule and the VM's name).
 2. Give its sign-in client a secret, then deploy `auth` (it makes the client, `ionos-de-hass`) and `ionos-de`:
 
    ```sh

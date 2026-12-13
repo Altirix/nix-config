@@ -5,7 +5,8 @@ Part-DB on `hosts/virtual/partdb` (`10.100.2.10`, apps zone), at `https://parts.
 
 ## Router (MikroTik)
 
-Only the edge gets in, `labs: edge to partdb` on the router (Altirix/Mikrotik). From home use the site too.
+Only the edge gets in, `labs: edge to partdb` on the router. `homelab-router apply` makes the rule
+([modules/networking/router/README.md](../../networking/router/README.md)). From home use the site too.
 
 ## Logged in only
 

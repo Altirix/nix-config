@@ -1,0 +1,23 @@
+# homelab-router, the deploy box's tool for the router (modules/wsl.nix, also `nix run .#homelab-router`): OpenTofu
+# with the RouterOS provider, config/main.tf, and what the hosts' config asks of the router (desired.nix) as its
+# variables. README.md has the how-to.
+{ lib, writeShellApplication, writeText, opentofu, coreutils, curl, jq, openssh, sops, nodes }:
+let
+  settings = import ./settings.nix;
+  desired = import ./desired.nix { inherit lib nodes settings; };
+  tfvars = writeText "homelab.auto.tfvars.json" (builtins.toJSON desired.tfvars);
+in
+(writeShellApplication {
+  name = "homelab-router";
+  runtimeInputs = [ (opentofu.withPlugins (plugins: [ plugins.terraform-routeros_routeros ])) coreutils curl jq openssh sops ];
+  runtimeEnv = {
+    ROUTER_ROOT = "${./config}";
+    ROUTER_TFVARS = tfvars;
+    ROUTER_SSH = settings.ssh;
+    SNAPSHOT_HOST = desired.snapshot.host or "";
+    SNAPSHOT_FILE = desired.snapshot.file or "";
+  };
+  text = builtins.readFile ./scripts/homelab-router.sh;
+}).overrideAttrs {
+  passthru = { inherit tfvars; };
+}
