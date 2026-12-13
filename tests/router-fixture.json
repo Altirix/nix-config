@@ -9,7 +9,7 @@
     { ".id": "*1", "chain": "forward", "action": "accept", "connection-state": "established,related", "comment": "labs: replies" },
     { ".id": "*2", "chain": "forward", "action": "drop", "src-address-list": "quarantine" },
     { ".id": "*3", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.0.0.1", "dst-address": "10.100.1.11", "dst-port": "8102,9200-9299", "in-interface": "wg-vpn", "comment": "labs: edge to mcp" },
-    { ".id": "*4", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "udp", "src-address": "10.0.0.1", "dst-address": "10.100.3.10", "dst-port": "8000-8010", "in-interface": "wg-vpn", "comment": "labs: edge to parsec" },
+    { ".id": "*4", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "udp", "src-address": "10.0.0.1", "dst-address": "10.100.3.10", "dst-port": "27015-27030", "in-interface": "wg-vpn", "comment": "by hand: edge to a game server" },
     { ".id": "*5", "chain": "forward", "action": "drop", "connection-state": "new", "src-address": "10.0.0.1", "in-interface": "wg-vpn", "comment": "labs: edge only to its sites" },
     { ".id": "*6", "chain": "forward", "action": "drop", "connection-state": "new", "dst-address-list": "private", "comment": "labs: nothing private" }
   ]

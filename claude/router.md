@@ -32,6 +32,7 @@ Last update: 2026-12-13.
 | `desired.nix` against the real export | 6 generated rules are the same as the rules by hand: auth, partdb, paperless, inventree, rea, logs |
 | The `router` server alone in a VM, behind mcp-proxy, with the real unit (emulated, no KVM) | Passed: no export gives a readable error, admin writes the file, the server reads it, `mcp-time` cannot read it, `mcp-router` cannot write it, a hidden menu is in no answer |
 | `homelab-router snapshot` with a stand-in for ssh | Passed: CR removed, the file replaced in one step, a bad answer leaves the old file |
+| `homelab-router export` in `checks.x86_64-linux.router`, and its filters on the real export | Passed: wrapped lines joined, the ThreatFox key redacted, no long hex string left |
 | `checks.x86_64-linux.mcp` with the `router` entry | Evaluated only. CI runs it. |
 | `checks.x86_64-linux.lint`, `policy` | Passed |
 | A real RouterOS | Not tested. No router in a cloud session. |
@@ -60,5 +61,5 @@ Last update: 2026-12-13.
 |---|---|
 | The router keeps the export fresh on its own | A scheduled `/tool fetch upload=yes` over SFTP. Not built: RouterOS' SFTP client and a hardened sshd were not tested together. |
 | Rules between VMs | `labs: mcp to paperless`, `labs: rea ships logs`. They need a new option. |
-| UDP forwards | `homelab.wireguard.forwards` could make `labs: edge to parsec`. |
+| Forwards | There are none now, the owner dropped Parsec. If one comes back, `homelab.wireguard.forwards` could make its rule. |
 | OpenTofu for hosts | The owner asked. My answer: incus instances and data volumes (`lxc/incus`), and public A records. Not the switch. |

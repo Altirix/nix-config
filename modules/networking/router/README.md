@@ -106,19 +106,42 @@ The `router` MCP server on the `mcp` VM (`modules/services/mcp/servers/router.ni
 `/var/lib/router-export/router.rsc`. `homelab-router snapshot` writes that file:
 
 1. It runs `/export hide-sensitive` on the router over ssh, as you.
-2. It copies the output to the VM over ssh, as `admin`.
+2. It joins the lines that RouterOS wrapped, and removes the secrets that are still there (see below).
+3. It copies the result to the VM over ssh, as `admin`.
 
 The server has no credential of the router and no connection to it. It reads one file. So an agent can read the
 config, and nothing that an agent does there can change the router. `export_info` tells the agent how old the copy is.
 
-`homelab.mcp.router.hide` lists menus that the server leaves out. The `mcp` host hides `/ip dns adlist`: the URL
-there holds an account key, and `hide-sensitive` does not remove it.
+### Secrets that `hide-sensitive` leaves in
+
+`hide-sensitive` only hides the fields that RouterOS knows as secret: passwords, private keys, pre-shared keys. A key
+that is a part of a URL, a comment or a script is an ordinary value, and stays in the export.
+
+`export.redact` in `settings.nix` lists these values. Each entry has two regular expressions:
+
+| Field | Meaning |
+|---|---|
+| `before` | The text in front of the secret. It stays. |
+| `secret` | The secret. `REDACTED` replaces it. |
+
+The list has one entry now: the auth key in the URL of the ThreatFox DNS adlist.
+
+`homelab-router export` prints the same export, without the copy to the VM. Use it for the export in
+Altirix/Mikrotik, so no secret gets into that repository:
+
+```sh
+homelab-router export > ../Mikrotik/rb4011.rsc
+```
+
+When you add a secret to the router in a field that RouterOS does not hide, add an entry to `export.redact` first.
+
+`homelab.mcp.router.hide` lists menus that the server leaves out of its answers. No host uses it now.
 
 ## Limits
 
 | Limit | Why |
 |---|---|
-| Only TCP rules from the edge's sites | UDP forwards (`homelab.wireguard.forwards`, Parsec) and rules between VMs stay in Altirix/Mikrotik |
+| Only TCP rules from the edge's sites | A forward (`homelab.wireguard.forwards`) and rules between VMs need a rule in Altirix/Mikrotik |
 | One change at a time | With parallel changes the RouterOS provider (1.99.1) puts some new rules at the end of the list |
 | The export is a copy | It is as new as the last `apply` or `snapshot` |
 

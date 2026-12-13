@@ -1,6 +1,7 @@
 # homelab-router against a stand-in for the router (router-fake.py, started with router-fixture.json), run by
 # router.nix. The fixture has what a real router has beside nix-config's part: rules without a comment, rules made by
-# hand, a rule nix-config wants with old ports, a name it no longer wants.
+# hand, a rule nix-config wants with old ports, a name it no longer wants. router-export.rsc is the router's export,
+# with a made-up key where `hide-sensitive` leaves one.
 set -euo pipefail
 
 export HOME=$TMPDIR XDG_STATE_HOME=$TMPDIR/state
@@ -76,6 +77,16 @@ rm "$XDG_STATE_HOME"/homelab-router/terraform.tfstate*
 cp "$router" "$before"
 homelab-router apply --yes --no-snapshot
 untouched . "an apply without the state changed the router"
+
+# The export: the wrapped lines are joined, the key in the adlist's URL is gone, the rest is as the router sent it.
+homelab-router export > "$TMPDIR/export.rsc"
+grep -qx 'add url="https://threatfox-api.abuse.ch/v2/files/exports/REDACTED/hostfile.txt"' "$TMPDIR/export.rsc" \
+  || fail "the adlist's key is not redacted"
+if grep -q -e 00112233 -e bbccddeeff "$TMPDIR/export.rsc"; then fail "a part of the adlist's key is in the export"; fi
+if grep -q $'\r' "$TMPDIR/export.rsc"; then fail "the export has CR"; fi
+grep -q 'connection-state=new dst-address=10.100.1.11 dst-port=8102,9200-9299 protocol=tcp$' "$TMPDIR/export.rsc" \
+  || fail "a wrapped line is not joined"
+[[ $(wc -l < "$TMPDIR/export.rsc") == 10 ]] || fail "the export lost or gained lines"
 
 # The password is in no file the tool leaves.
 if grep -rq "$ROUTER_PASSWORD" "$XDG_STATE_HOME"; then fail "the password is in $XDG_STATE_HOME"; fi

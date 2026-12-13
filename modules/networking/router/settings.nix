@@ -6,6 +6,16 @@
   # Where `homelab-router snapshot` reads the export.
   ssh = "admin@10.10.0.1";
 
+  export = {
+    # Secrets that `/export hide-sensitive` leaves in: RouterOS only hides the fields it knows as secret, and a key
+    # inside a URL is an ordinary value. What matches `secret` right after `before` becomes REDACTED. Both are
+    # extended regular expressions, without `#` and without groups.
+    redact = [
+      # The ThreatFox adlist: the account's auth key is a part of the path.
+      { before = "threatfox-api\\.abuse\\.ch/v2/files/exports/"; secret = "[^/\"]+"; }
+    ];
+  };
+
   dns = {
     # On every record nix-config owns.
     comment = "nix-config";

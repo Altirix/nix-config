@@ -21,7 +21,7 @@ in
     hide = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "/ip dns adlist" ];
+      example = [ "/user" ];
       description = "Menus of the export that the server leaves out of every answer, with the menus below them.";
     };
   };

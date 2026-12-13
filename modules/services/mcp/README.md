@@ -608,8 +608,8 @@ file on the VM, a copy of the router's `/export hide-sensitive`. It has no crede
 to it: the router still drops everything the agents zone sends it (`labs: no router access`). `export_info` says how old
 the copy is. `homelab-router apply` and `homelab-router snapshot` write the copy
 ([modules/networking/router/README.md](../../networking/router/README.md#the-export-for-agents)); until the first one the
-server answers that there is no export. `homelab.mcp.router.hide` leaves menus out, on `mcp` the DNS adlist, whose URL
-holds an account key.
+server answers that there is no export. The copy has no secrets: `homelab-router` removes what `hide-sensitive` leaves
+in. `homelab.mcp.router.hide` leaves menus out of the answers, no host uses it now.
 
 ## fdfdb (8110)
 

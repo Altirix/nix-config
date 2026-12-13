@@ -1,6 +1,7 @@
 # homelab-router: put nix-config's part of the router's config on the router, and copy the router's export to the
 # MCP VM. ../README.md has the how-to. Wrapped by ../package.nix, which adds set -euo pipefail and sets ROUTER_ROOT
-# (main.tf and the router's certificate authority), ROUTER_TFVARS, ROUTER_SSH, SNAPSHOT_HOST and SNAPSHOT_FILE.
+# (main.tf and the router's certificate authority), ROUTER_TFVARS, ROUTER_SSH, ROUTER_REDACT (a sed script),
+# SNAPSHOT_HOST and SNAPSHOT_FILE.
 #
 # OpenTofu only changes the names and rules in ROUTER_TFVARS. Before each plan the tool reads what the router has
 # now, so a name or rule that is already there is adopted (main.tf), never added twice.
@@ -10,11 +11,13 @@ usage() {
 usage: homelab-router plan
        homelab-router apply [--yes] [--no-snapshot]
        homelab-router snapshot
+       homelab-router export
        homelab-router show
 
 plan      what would change on the router. It changes nothing.
 apply     plan, ask, apply, then snapshot. --yes does not ask, --no-snapshot leaves the export alone.
 snapshot  copy the router's export to the MCP VM, where the `router` MCP server reads it.
+export    print the router's export, without its secrets. This is the export to commit in Altirix/Mikrotik.
 show      the names and rules that nix-config wants on the router, as JSON.
 
 The user and password of the router's REST API come from ROUTER_USERNAME and ROUTER_PASSWORD, else from
@@ -105,18 +108,25 @@ check_order() {
   [[ -z $below ]] || die "these rules are below \"$(jq -r .rules_before "$ROUTER_TFVARS")\" on the router and match nothing, move them above it: $below"
 }
 
-snapshot() {
-  local file
-  [[ -n $SNAPSHOT_HOST ]] || die "no host runs the router MCP server, there is nowhere to copy the export to"
-  file=$(mktemp)
+# The router's export without its secrets, into a new file whose path is in `export_file`.
+# `hide-sensitive` only hides the fields RouterOS knows as secret, ROUTER_REDACT (settings.nix) removes the rest.
+# RouterOS ends its lines with CR LF, and wraps a long line with a backslash and four spaces. A secret can be in two
+# halves then, so the lines are joined before the secrets are removed.
+export_file=
+read_export() {
+  export_file=$(mktemp)
   # shellcheck disable=SC2064 # the path is known now
-  trap "rm -f '$file'" EXIT
-  # RouterOS ends its lines with CR LF.
-  ssh "$ROUTER_SSH" '/export hide-sensitive' | tr -d '\r' > "$file"
-  grep -q '^/interface' "$file" || die "$ROUTER_SSH did not answer with an export"
+  trap "rm -f '$export_file'" EXIT
+  ssh "$ROUTER_SSH" '/export hide-sensitive' | tr -d '\r' | sed -z 's/\\\n    //g' | sed -E -f "$ROUTER_REDACT" > "$export_file"
+  grep -q '^/interface' "$export_file" || die "$ROUTER_SSH did not answer with an export"
+}
+
+snapshot() {
+  [[ -n $SNAPSHOT_HOST ]] || die "no host runs the router MCP server, there is nowhere to copy the export to"
+  read_export
   # shellcheck disable=SC2029 # the path is this side's
-  ssh "${HOMELAB_DEPLOY_USER:-admin}@$SNAPSHOT_HOST" "cat > '$SNAPSHOT_FILE.new' && mv '$SNAPSHOT_FILE.new' '$SNAPSHOT_FILE'" < "$file"
-  echo "homelab-router: $(wc -l < "$file") lines of export are on $SNAPSHOT_HOST"
+  ssh "${HOMELAB_DEPLOY_USER:-admin}@$SNAPSHOT_HOST" "cat > '$SNAPSHOT_FILE.new' && mv '$SNAPSHOT_FILE.new' '$SNAPSHOT_FILE'" < "$export_file"
+  echo "homelab-router: $(wc -l < "$export_file") lines of export are on $SNAPSHOT_HOST"
 }
 
 command=${1:-}
@@ -159,6 +169,10 @@ case $command in
     ;;
   snapshot)
     snapshot
+    ;;
+  export)
+    read_export
+    cat "$export_file"
     ;;
   show)
     jq . "$ROUTER_TFVARS"
