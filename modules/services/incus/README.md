@@ -96,3 +96,22 @@ curl.exe --fail --insecure -L https://10.100.0.12/-/client-token -o "$tokens\cli
 Restart-Service NVDisplay.ContainerLocalSystem
 nvidia-smi -q | Select-String License
 ```
+
+## Metrics
+
+`homelab.incus.metrics`, on in `modules/compute.nix`. Each member sends the metrics of its own instances: CPU,
+memory, disk, network and processes, labelled `name`, `project` and `type`. They go to the monitoring VM with the
+host's own ([monitoring README](../monitoring/README.md)). Grafana shows them in the Incus dashboard.
+
+| Item | Value |
+|---|---|
+| Certificate | `/var/lib/incus-metrics/{cert,key}.pem`, made on the host at the first start (`scripts/incus-metrics-cert.sh`) |
+| Trust | the bootstrap adds it as `metrics-<host>`, type `metrics`: it reads `/1.0/metrics` and nothing else |
+| Scrape | vmagent, `https://127.0.0.1:8443/1.0/metrics`, every minute, job `incus` |
+
+A lost certificate is made again and trusted at the next start. Remove the old trust entry by hand:
+
+```sh
+incus config trust list
+incus config trust remove <fingerprint>
+```

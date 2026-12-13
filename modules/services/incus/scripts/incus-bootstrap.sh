@@ -1,7 +1,7 @@
 # Joins the cluster through any member, or creates it on the seed, then applies the cluster-wide preseed.
 # Env: SERVER_NAME, SEED, PEERS ("ip ..."), SEED_PRESEED, JOIN_PRESEED, PRESEED,
 #      CERTIFICATES ("name=path ..."), JOIN_CERT, JOIN_KEY, INSTANCE_PROFILES ("instance=profile,... ..."),
-#      WINDOWS_UNATTEND ("pool volume iso", or empty)
+#      WINDOWS_UNATTEND ("pool volume iso", or empty), METRICS_CERT (path, or empty), METRICS_NAME
 incus admin waitready --timeout 60
 
 if ! incus cluster list > /dev/null 2>&1; then
@@ -39,6 +39,13 @@ for entry in $CERTIFICATES; do
   fingerprint=$(openssl x509 -in "$cert" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr '[:upper:]' '[:lower:]')
   incus query "/1.0/certificates/$fingerprint" > /dev/null 2>&1 || incus config trust add-certificate "$cert" --name "$name"
 done
+
+# This member's metrics certificate (incus-metrics-cert.sh), as type metrics: it reads /1.0/metrics and nothing else.
+if [[ -n $METRICS_CERT ]]; then
+  fingerprint=$(openssl x509 -in "$METRICS_CERT" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr '[:upper:]' '[:lower:]')
+  incus query "/1.0/certificates/$fingerprint" > /dev/null 2>&1 \
+    || incus config trust add-certificate "$METRICS_CERT" --name "$METRICS_NAME" --type metrics
+fi
 
 incus admin init --preseed < "$PRESEED"
 

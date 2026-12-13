@@ -30,12 +30,17 @@ let
     "host-details"
   ];
   # A directory per Grafana folder.
-  dashboards = pkgs.runCommand "grafana-dashboards" { } (''
+  dashboards = pkgs.runCommand "grafana-dashboards" { nativeBuildInputs = [ pkgs.jq ]; } (''
     mkdir -p $out/Homelab
     cp ${./config/dashboards}/*.json $out/Homelab/
     cp ${nodeExporterFull}/prometheus/node-exporter-full.json $out/Homelab/
     # postgres_exporter's own, from the source of the exporter the hosts run (postgres.nix).
     cp ${pkgs.prometheus-postgres-exporter.src}/postgres_mixin/dashboards/postgres-overview.json $out/Homelab/
+    # Incus's own, made for import: its Prometheus source becomes VictoriaMetrics, its Loki log panels go (the
+    # hypervisors' journals are in VictoriaLogs).
+    sed 's/''${DS_PROMETHEUS}/victoriametrics/g' ${pkgs.incus.src}/grafana/incus.json \
+      | jq 'del(.__inputs, .__requires) | .panels |= map(select(.type != "logs" and .title != "Loki logs"))' \
+      > $out/Homelab/incus.json
   '' + lib.optionalString collector.ceph ''
     mkdir -p $out/Ceph
     ${lib.concatMapStrings (d: ''

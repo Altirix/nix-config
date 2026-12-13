@@ -128,6 +128,8 @@ in
 
       incus = {
         enable = lib.mkDefault true;
+        # Each member's instances, with its own metrics (services/incus/README.md).
+        metrics = true;
 
         cluster = {
           address = mesh.routerIp;

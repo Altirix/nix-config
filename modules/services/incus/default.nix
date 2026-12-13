@@ -81,6 +81,16 @@ let
     text = builtins.readFile ./scripts/incus-bootstrap.sh;
   };
 
+  # Metrics of this member's instances (README.md, Metrics): a client certificate made on the host, trusted as
+  # type metrics, and vmagent reading /1.0/metrics with it.
+  metricsDir = "/var/lib/incus-metrics";
+  metricsName = "metrics-${host}";
+  metricsCertScript = pkgs.writeShellApplication {
+    name = "incus-metrics-cert";
+    runtimeInputs = [ pkgs.openssl pkgs.coreutils ];
+    text = builtins.readFile ./scripts/incus-metrics-cert.sh;
+  };
+
   # Other members reach this member's VMs through the relay, see incus-ssh-proxy.sh.
   relayPort = 2222;
   peers = lib.filterAttrs (name: _: name != host) cfg.cluster.members;
@@ -207,6 +217,15 @@ in
       '';
     };
 
+    metrics = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Send the metrics of this member's instances (CPU, memory, disk, network, processes) with the host's own. In a
+        cluster each member reports only its own instances.
+      '';
+    };
+
     joinKeyFile = mkOption {
       type = types.path;
       default = config.homelab.secrets.groupFile;
@@ -275,6 +294,8 @@ in
         WINDOWS_UNATTEND = lib.optionalString (cfg.windows.pool != null) "${cfg.windows.pool} windows-unattend ${windowsUnattend}";
         JOIN_CERT = "${cfg.joinCertificate}";
         JOIN_KEY = config.sops.secrets."incus-join-key".path;
+        METRICS_CERT = lib.optionalString cfg.metrics "${metricsDir}/cert.pem";
+        METRICS_NAME = metricsName;
       };
       startLimitIntervalSec = 0;
       serviceConfig = {
@@ -285,6 +306,43 @@ in
       };
       script = lib.getExe bootstrapScript;
     };
+
+    # The metrics client certificate, before the bootstrap trusts it and vmagent loads it.
+    systemd.services.incus-metrics-cert = lib.mkIf cfg.metrics {
+      description = "Incus metrics client certificate";
+      before = [ "incus-bootstrap.service" "vmagent.service" ];
+      requiredBy = [ "incus-bootstrap.service" "vmagent.service" ];
+      environment = {
+        DIR = metricsDir;
+        NAME = metricsName;
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = lib.getExe metricsCertScript;
+        StateDirectory = "incus-metrics";
+        StateDirectoryMode = "0700";
+      };
+    };
+
+    # vmagent runs as a user of its own made at start, systemd hands it the key. The server's certificate isn't
+    # checked: it's this host, on loopback.
+    systemd.services.vmagent.serviceConfig.LoadCredential = lib.mkIf cfg.metrics
+      [ "incus-metrics-cert:${metricsDir}/cert.pem" "incus-metrics-key:${metricsDir}/key.pem" ];
+    homelab.monitoring.metrics.extraScrapeConfigs = lib.mkIf cfg.metrics [{
+      job_name = "incus";
+      scheme = "https";
+      metrics_path = "/1.0/metrics";
+      tls_config = {
+        cert_file = "/run/credentials/vmagent.service/incus-metrics-cert";
+        key_file = "/run/credentials/vmagent.service/incus-metrics-key";
+        insecure_skip_verify = true;
+      };
+      static_configs = [{
+        targets = [ "127.0.0.1:8443" ];
+        labels.instance = host;
+      }];
+    }];
 
     # `ssh <instance>.incus` reaches a VM on any member over vsock, also as a nixos-anywhere target. The same name
     # works from other machines through a member (README.md).

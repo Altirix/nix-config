@@ -139,6 +139,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     assert '"folderTitle":"Homelab"' in body and '"folderTitle":"Ceph"' in body, body
     assert '"uid":"edtb0oxdq"' in body, body  # Ceph - Cluster, from Ceph's source
     assert '"uid":"wGgaPlciz"' in body, body  # Postgres Overview, from postgres_exporter's source
+    assert '"uid":"bGY-LSB7k"' in body, body  # Incus, from Incus's source
     # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
     status, body = grafana(
         "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"
