@@ -1,0 +1,105 @@
+# vmalert's rules (alerts.nix), MetricsQL against VictoriaMetrics. Every host reports with instance=<hostname>
+# (metrics.nix). severity: critical is something to fix today, warning is something to look at.
+groups:
+  - name: hosts
+    interval: 1m
+    rules:
+      # Hosts push their metrics: a host that is off or cut off goes quiet, it doesn't report up == 0. Stays
+      # firing for a day after the last sample, then the host is gone from the window.
+      - alert: HostNotReporting
+        expr: lag(up{job="node"}[1d]) > 300
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} has sent no metrics for {{ $value | humanizeDuration }}"
+
+      - alert: ExporterDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: vmagent can't scrape {{ $labels.job }}"
+
+      # Failed services, timers' jobs (backups, ACME renewals), and a failed journal upload.
+      - alert: SystemdUnitFailed
+        expr: node_systemd_unit_state{state="failed"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.name }} failed"
+
+      - alert: HostRebooted
+        expr: time() - node_boot_time_seconds < 600
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} started {{ $value | humanizeDuration }} ago"
+
+      # Kanidm's tokens and passkeys depend on the clock.
+      - alert: ClockSkew
+        expr: abs(node_timex_offset_seconds) > 0.5 or node_timex_sync_status == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: the clock is off or not synchronised"
+
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanizePercentage }} of memory available"
+
+  - name: disks
+    interval: 1m
+    rules:
+      # The collector's volumes have no size limit on purpose (README.md): a full one stops new data.
+      - alert: DiskFull
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}
+            / node_filesystem_size_bytes < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free"
+
+      - alert: DiskFillingUp
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}
+            / node_filesystem_size_bytes < 0.15
+          and predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}[6h], 3 * 86400) < 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.mountpoint }} will be full within 3 days"
+
+      - alert: ZpoolNotOnline
+        expr: node_zfs_zpool_state{state!="online"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: zpool {{ $labels.zpool }} is {{ $labels.state }}"
+
+      # Hosts with homelab.monitoring.metrics.smart.
+      - alert: SmartFailing
+        expr: smartctl_device_smart_status != 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.device }} fails its SMART health check"
+
+      - alert: NvmeCriticalWarning
+        expr: smartctl_device_critical_warning > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.device }} reports a critical warning"

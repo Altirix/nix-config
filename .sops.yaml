@@ -26,7 +26,7 @@ keys:
   - &host_mcp age15t5rf2zahu0a8dd99knu9sj5t7nhfnu4tutt8pxyx5v8krmdugusnusj86 # MCP
   - &host_rea_dynamic age1uyv9yrzamhxlt3ejdutkuhz65jrwgg2zn4cm8y4km4vex3kgf57qrk97p3 # REA Dynamic Exec
   - &host_auth age1fhr9ufh7p5g9tmj5e5nq5wg38xqpt3gw3sc6dghd3my3p3cqt4qsgjdlqw # Kanidm Auth
-  - &host_logs age15ahlqk9gs90z550knyv5pyfvalj9g7wqpej5kmeu73jcn35sqg5quja7s5 # Victoria Logs
+  - &host_monitoring age15ahlqk9gs90z550knyv5pyfvalj9g7wqpej5kmeu73jcn35sqg5quja7s5 # Monitoring (VictoriaLogs, VictoriaMetrics, Grafana)
   - &host_paperless age13603y8jh0jhspm2pfu8my20qzz74dewsfexvg0gm6e9pxzpp4pesa9drpv # Paperless
   - &host_inventree age19z9y3yav7p0kyc80w4zdasyvx73cmcduk3dm3gd3tdz82an29egsv6prmm # Inventree
   - &host_mcp_web age1nqyu5mcy883sapn5ljhvaeqqcwp8hnaxwgsxkczts9l77emdt5uq03g6yz # MCP web (fetch, searxng, playwright)

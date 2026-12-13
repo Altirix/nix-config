@@ -98,7 +98,7 @@ HTTP only, SSE is deprecated). A server's `edgeDeny` tools are refused there and
 (`browser_file_upload`) and downloads into it (`browser_install`). Their views are a site of their own behind
 Kanidm (Solving a challenge). Every
 request needs `Authorization: Bearer <token>`, one token per client in `hosts/edge/ionos-de/secrets.yaml` so each
-can be revoked, and the access log (the journal's `nginx_access`, on to the logs VM) names the client. OAuth
+can be revoked, and the access log (the journal's `nginx_access`, on to the monitoring VM) names the client. OAuth
 sign-in through Kanidm (`modules/services/sso`) is ready to replace the tokens later (`oauth` in place of `tokens` on
 the site, its `mcp` and `mcp-cli` clients already exist), MCP doesn't use it yet. The router only lets the edge's tunnel
 address `10.0.0.1` in on the exposed servers' ports (`nix-config: labs: edge to mcp`), so a compromised edge still
@@ -170,16 +170,16 @@ the `headers` (the session can then read the token).
 
 ## Usage
 
-Four views, all in VictoriaLogs (`modules/services/logs`):
+Four views, all in VictoriaLogs (`modules/services/monitoring`), in Grafana's Explore or the Logs dashboard:
 
 - **Every client, per request**: the edge's access log (`SYSLOG_IDENTIFIER:nginx_access`) has the client, path,
   status and duration of each request through `mcp.peacocks.me`.
 - **Every client, per tool call**: `mcp.peacocks.me` is audited (`audit = true` in
   `hosts/edge/ionos-de/services.nix`): its MCP endpoints go through agentgateway on the edge, which understands
-  MCP. Each call goes to the logs VM over OTLP with the tool (`mcp.tool.name`, `mcp.tool.target` the server), its
+  MCP. Each call goes to the monitoring VM over OTLP with the tool (`mcp.tool.name`, `mcp.tool.target` the server), its
   arguments and result (`mcp.arguments`, `mcp.result`, `mcp.error`) and the client (`web.user`, from the token);
   a shorter line without arguments and results goes to the edge's journal (`_SYSTEMD_UNIT:agentgateway.service`).
-  Arguments and results can hold whatever the tools were given or fetched, the logs VM keeps them for its
+  Arguments and results can hold whatever the tools were given or fetched, the monitoring VM keeps them for its
   retention. REA's uploads and shared files aren't MCP and pass straight through.
 
   ```
@@ -198,8 +198,9 @@ Four views, all in VictoriaLogs (`modules/services/logs`):
 
 - **Claude Code, per tool call**: Claude Code's own OpenTelemetry export has a `claude_code.tool_result` event for
   every tool it calls, MCP or not, with the tool, its MCP server, success, error and duration, and with
-  `OTEL_LOG_TOOL_DETAILS=1` its parameters (which can hold secrets). VictoriaLogs takes OTLP directly. In
-  `~/.claude/settings.json` on each machine that should report (one that reaches the logs VM, `labs: logs in`), not
+  `OTEL_LOG_TOOL_DETAILS=1` its parameters (which can hold secrets). VictoriaLogs takes OTLP directly, its metrics
+  (sessions, tokens, cost, lines changed) go to VictoriaMetrics on the same port. In
+  `~/.claude/settings.json` on each machine that should report (one that reaches the monitoring VM, `labs: logs in`), not
   this repo's `.claude/settings.json`, which cloud sessions also read and couldn't send from:
 
   ```json
@@ -209,6 +210,8 @@ Four views, all in VictoriaLogs (`modules/services/logs`):
       "OTEL_LOGS_EXPORTER": "otlp",
       "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
       "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://10.100.0.11:9428/insert/opentelemetry/v1/logs",
+      "OTEL_METRICS_EXPORTER": "otlp",
+      "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://10.100.0.11:9428/opentelemetry/v1/metrics",
       "OTEL_LOG_TOOL_DETAILS": "1"
     }
   }
@@ -458,7 +461,7 @@ The VM serves nothing else (asserted), holds no secrets (it isn't a sops recipie
 - **Who connects**: the router, `nix-config: labs: edge to rea` (and `labs: agents to rea` per LAN agent).
 
 - **Egress**: the router's `labs: rea opens nothing` drops every connection the VM opens but its journal's to the
-  logs VM's insert port (`labs: rea ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
+  monitoring VM's insert port (`labs: rea ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
   enforces it, so root there changes nothing. It has no DNS or NTP either, and deploys push the closure (no
   `--use-substitutes`).
 

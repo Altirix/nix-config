@@ -1,0 +1,111 @@
+{ config, lib, ... }:
+
+# A host's metrics: node_exporter (and smartctl_exporter on hosts with disks of their own) on loopback, scraped by
+# vmagent, which pushes them to the collector's insert port (default.nix). Push, not pull: the collector is in a zone
+# that opens nothing (modules/networking/README.md), and a host it can't reach still reports. Service modules add
+# their own exporters to `scrape`.
+let
+  cfg = config.homelab.monitoring;
+  inherit (lib) mkOption types;
+  host = config.networking.hostName;
+
+  nodePort = config.services.prometheus.exporters.node.port;
+  smartPort = config.services.prometheus.exporters.smartctl.port;
+in
+{
+  options.homelab.monitoring.metrics = {
+    enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Send this host's metrics to the collector (`shipTo`). Without `shipTo`, nothing is sent.";
+    };
+
+    interval = mkOption {
+      type = types.str;
+      default = "60s";
+      description = "How often vmagent scrapes the exporters, e.g. 60s.";
+    };
+
+    smart = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Report the SMART health of the host's own disks (smartctl_exporter). Not for VMs or SD cards.";
+    };
+
+    scrape = mkOption {
+      type = types.attrsOf (types.submodule {
+        options = {
+          port = mkOption {
+            type = types.port;
+            description = "Port on 127.0.0.1 that serves the metrics.";
+          };
+          path = mkOption {
+            type = types.str;
+            default = "/metrics";
+            description = "Path of the metrics.";
+          };
+          metricRelabel = mkOption {
+            type = types.listOf (types.attrsOf types.anything);
+            default = [ ];
+            description = "Prometheus metric_relabel_configs, for example to drop series that nobody reads.";
+          };
+        };
+      });
+      default = { };
+      description = ''
+        Exporters on this host that vmagent scrapes, job name to port and path. The series get the label
+        instance=<hostname>. Service modules add their exporters here.
+      '';
+    };
+  };
+
+  config = lib.mkIf (cfg.shipTo != null && cfg.metrics.enable) {
+    services.prometheus.exporters.node = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      # Failed units are the lab's main signal (alerts.yml).
+      enabledCollectors = [ "systemd" ];
+    };
+
+    services.prometheus.exporters.smartctl = lib.mkIf cfg.metrics.smart {
+      enable = true;
+      listenAddress = "127.0.0.1";
+    };
+
+    homelab.monitoring.metrics.scrape = {
+      node = {
+        port = nodePort;
+        # A unit has five state series, only active and failed are read (dashboards, alerts.yml).
+        metricRelabel = [{
+          source_labels = [ "__name__" "state" ];
+          regex = "node_systemd_unit_state;(activating|deactivating|inactive)";
+          action = "drop";
+        }];
+      };
+      smartctl = lib.mkIf cfg.metrics.smart { port = smartPort; };
+    };
+
+    services.vmagent = {
+      enable = true;
+      remoteWrite.url = "${cfg.insertUrl}/api/v1/write";
+      extraArgs = [
+        "-httpListenAddr=127.0.0.1:8429"
+        # What it keeps while the collector is away, so a long outage can't fill a small disk.
+        "-remoteWrite.maxDiskUsagePerURL=1GB"
+      ];
+      prometheusConfig = {
+        global.scrape_interval = cfg.metrics.interval;
+        scrape_configs = lib.mapAttrsToList
+          (job: t: {
+            job_name = job;
+            metrics_path = t.path;
+            static_configs = [{
+              targets = [ "127.0.0.1:${toString t.port}" ];
+              labels.instance = host;
+            }];
+          } // lib.optionalAttrs (t.metricRelabel != [ ]) { metric_relabel_configs = t.metricRelabel; })
+          cfg.metrics.scrape;
+      };
+    };
+  };
+}

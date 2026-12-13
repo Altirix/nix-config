@@ -102,6 +102,9 @@ in
 
       zfs.arcMax = 16 * 1024 * 1024 * 1024;
 
+      # Their own NVMe and SATA disks (modules/services/monitoring).
+      monitoring.metrics.smart = true;
+
       ceph = {
         enable = lib.mkDefault true;
         fsid = "420bd11d-4495-4048-b8b0-4a84afbc25cb";

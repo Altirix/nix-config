@@ -1,0 +1,132 @@
+# monitoring
+
+The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10.100.0.11`, shared zone), at
+`https://monitoring.peacocks.me` after Kanidm sign-in.
+
+| Part | File | What it does |
+|---|---|---|
+| Journal | `default.nix` | Every host sends its journal with `systemd-journal-upload`. It resumes where it stopped after an outage. |
+| Metrics | `metrics.nix` | Every host runs node_exporter on loopback. vmagent scrapes it each minute and pushes to the collector. It keeps up to 1 GB on disk while the collector is away. |
+| Collector | `collector.nix` | VictoriaLogs (logs, 90 days) and VictoriaMetrics (metrics, 1 year), both on loopback, nginx in front. |
+| Grafana | `grafana.nix` | Dashboards, Explore and the alert list. Users come from the front door's sign-in. |
+| Alerts | `alerts.nix`, `config/alerts.yml` | vmalert checks the rules each minute. Grafana shows what fires. |
+
+`homelab.monitoring.shipTo` names the collector's host. `modules/default.nix` sets it to `monitoring` on every host,
+`modules/wsl.nix` sets it to null.
+
+## What comes in
+
+| Source | How | Where |
+|---|---|---|
+| Every host's journal | `systemd-journal-upload` | VictoriaLogs |
+| Every host's metrics: CPU, memory, disks, network, systemd units, ZFS, the clock | node_exporter, vmagent | VictoriaMetrics |
+| SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
+| agentgateway on the edge: requests and tool calls per route | its stats port, vmagent | VictoriaMetrics |
+| MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
+| The edge's nginx access log | the journal (`nginx_access`) | VictoriaLogs |
+| Claude Code's events and metrics | OTLP ([MCP usage](../mcp/README.md#usage)) | VictoriaLogs, VictoriaMetrics |
+| The router's log | syslog, UDP `5514`, only from `10.100.0.1` (Altirix/Mikrotik, `victorialogs` logging action) | VictoriaLogs |
+
+A service module adds its own exporter with `homelab.monitoring.metrics.scrape.<job> = { port = <port>; };`. vmagent
+scrapes `127.0.0.1:<port>/metrics` and labels the series `instance=<hostname>`.
+
+## Ports
+
+Everything listens on loopback. nginx on the VM puts two ports on labs:
+
+| Port | Paths | For |
+|---|---|---|
+| `9428` | `/insert/` (VictoriaLogs), `/api/v1/write` and `/opentelemetry/v1/metrics` (VictoriaMetrics) | every sender. It can add lines and samples, never read or delete them |
+| `9427` | `/` (Grafana), `/select/` (VictoriaLogs' queries and its UI at `/select/vmui`) | the edge's front door, home |
+| `5514` UDP | syslog | the router only |
+
+A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can still flood or
+forge its own lines and samples. `rea` sends too, the one connection the router lets it open (`labs: rea ships
+logs`): a sample that runs there can reach the insert port and nothing more.
+
+There's no disk-usage limit on purpose, so a flood can't push old data out. A full volume stops new data instead.
+The `DiskFull` and `DiskFillingUp` alerts watch both volumes.
+
+## Grafana
+
+Open `https://monitoring.peacocks.me` (members of `web_users`, the `monitoring` site in
+`hosts/edge/ionos-de/services.nix`). The edge signs you in and names you in `X-Forwarded-User`. nginx on the VM
+passes that name to Grafana only from the edge's address (`grafana.proxies`), and Grafana makes the user at the
+first visit with the role `grafana.role` (Editor). Grafana has no login form and no admin user of its own.
+From home, `http://10.100.0.11:9427/` gets no user: use the site.
+
+| Dashboard | Shows |
+|---|---|
+| Hosts | hosts that report or are silent, failed units, firing alerts, the fullest filesystems, then CPU, memory, load, filesystems, network, disk I/O, uptime and SMART per host |
+| Logs | lines and errors per host, the noisiest units, the edge's clients, the lines themselves. Filter by host and LogsQL |
+
+The dashboards are `config/dashboards/*.json`. Grafana doesn't save changes over them: to change one, edit it in
+Grafana, export it as JSON (Share, Export) and replace the file.
+
+Explore queries VictoriaMetrics in PromQL/[MetricsQL](https://docs.victoriametrics.com/victoriametrics/metricsql/)
+and VictoriaLogs in [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/):
+
+```
+_HOSTNAME:ionos-de _SYSTEMD_UNIT:sshd.service                    # ssh on the edge
+_HOSTNAME:auth _SYSTEMD_UNIT:kanidm.service error                  # Kanidm errors
+SYSLOG_IDENTIFIER:nginx_access "/time/mcp"                         # MCP requests through the edge, with the client
+_HOSTNAME:* | stats by (_HOSTNAME) count()                         # who's sending
+hostname:MikroTik app_name:c2-hit                                  # the router: a client quarantined
+```
+
+```
+node_systemd_unit_state{state="failed"} == 1                      # failed units, every host
+1 - node_filesystem_avail_bytes / node_filesystem_size_bytes      # how full each filesystem is
+lag(up{job="node"}[1d])                                            # seconds since each host last reported
+```
+
+## Alerts
+
+`config/alerts.yml`, checked by vmalert at build. Grafana shows the rules and what fires (Alerting, Alert rules,
+the VictoriaMetrics source) and the Hosts dashboard counts them.
+
+| Alert | When |
+|---|---|
+| `HostNotReporting` | a host sent no metrics for 5 minutes (it fires for a day, then the host is out of the window) |
+| `ExporterDown` | vmagent can't scrape an exporter on its host for 5 minutes |
+| `SystemdUnitFailed` | a unit failed: a service, a backup, an ACME renewal, the journal upload |
+| `HostRebooted` | a host started in the last 10 minutes |
+| `ClockSkew` | a clock is more than 0.5 s off, or not synchronised, for 15 minutes |
+| `MemoryLow` | less than 5% of memory available for 15 minutes |
+| `DiskFull` | a filesystem has less than 5% free |
+| `DiskFillingUp` | a filesystem has less than 15% free and will be full in 3 days |
+| `ZpoolNotOnline` | a zpool is degraded, faulted or offline |
+| `SmartFailing`, `NvmeCriticalWarning` | a disk fails its SMART check or an NVMe disk reports a critical warning |
+
+Nothing sends alerts out: the shared zone opens nothing. To get them on a phone, run an Alertmanager the VM can
+reach, set `homelab.monitoring.alerts.notifier` to its URL and add a router rule from `10.100.0.11` to its address
+and port only.
+
+## Router (MikroTik)
+
+On the router (Altirix/Mikrotik), by address: `labs: logs in` (the edge, mgmt, home and labs to `9428`),
+`labs: rea ships logs` (ahead of `labs: rea opens nothing`), `labs: home reads logs` and `labs: edge reads logs`
+(`9427`). Metrics use the same ports, so the rules stay as they are. Anyone on home can read every log (MCP calls'
+arguments included) at `/select/`: narrow `labs: home reads logs` to the machines that need it if that's too wide.
+
+## Set up
+
+1. Deploy the hypervisors so they pin `10.100.0.11` (the VM has no network until then), then install the VM
+   ([hosts/README.md](../../../hosts/README.md#add-a-vm)). Add the router rules (Altirix/Mikrotik) and the name
+   `monitoring.labs.internal`.
+2. Give it two data volumes. Neither database starts without its volume:
+
+   ```sh
+   incus storage volume create ceph logs-data --type=block size=200GiB
+   incus storage volume create ceph metrics-data --type=block size=50GiB
+   incus config device add monitoring data disk pool=ceph source=logs-data
+   incus config device add monitoring metrics disk pool=ceph source=metrics-data
+   ssh admin@monitoring.labs.internal lsblk                      # the new, empty disks, e.g. sdb and sdc
+   ssh admin@monitoring.labs.internal 'sudo mkfs.ext4 -L logs-data /dev/sdb && sudo mkfs.ext4 -L metrics-data /dev/sdc'
+   ssh admin@monitoring.labs.internal 'sudo systemctl restart victorialogs victoriametrics'
+   ```
+
+3. Add the site's client secret (sso [Set up](../sso/README.md#set-up), step 3), point an A record for
+   `monitoring.peacocks.me` at the VPS, deploy `auth` (it learns the site's callback) and `ionos-de`, then the other
+   hosts. They start to send. A host deployed before the VM exists keeps its journal and up to 1 GB of metrics, and
+   sends them once it can.

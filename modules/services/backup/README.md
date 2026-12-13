@@ -38,7 +38,8 @@ there until the next night: the newest copy is on the host too.
 
 Not backed up, on purpose:
 
-- **logs** (VictoriaLogs): up to 200 GiB of journal, kept 90 days, nothing restored from it would bring a
+- **monitoring** (VictoriaLogs, VictoriaMetrics, Grafana): up to 200 GiB of journal kept 90 days and a year of
+  metrics, nothing restored from it would bring a
   service back. And it's in the shared zone, which opens nothing: a way out for its backups is a way out for
   whoever takes the VM, the one host every other host writes to. Lose it and the lab starts logging afresh.
 - **rea**: it runs untrusted samples and the router drops every connection it opens. Its projects are on their own
@@ -92,7 +93,7 @@ manager).
 
 Each host's own: its `hosts/<group>/<name>/secrets.yaml` (the flake makes it the host's `sops.defaultSopsFile`), so no
 host can decrypt another's password. `auth`, `mcp` and `ionos-de` have one. For the others, add a rule to
-`.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `logs`, `dls` and `mcp-web` are in its
+`.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `monitoring`, `dls` and `mcp-web` are in its
 keys already, `partdb` and `balance` aren't:
 
 ```sh
@@ -153,7 +154,7 @@ The VMs only get out as their zone allows (`modules/networking/README.md`, Altir
   and `10.100.0.12` to the destination's address and port, TCP, nothing else, ahead of the zone's drop. That's the
   one way out a taken auth VM would have, so give it an append-only repository (above), and an address that only
   serves backups. With a destination by name, the rule names its address: keep it in step.
-- **logs** stays closed, it backs up nothing.
+- **monitoring** stays closed, it backs up nothing.
 - **ionos-de** is on the internet already.
 
 ### 5. Deploy and check
@@ -164,7 +165,7 @@ ssh admin@<host> sudo restic-offsite snapshots
 ssh admin@<host> sudo systemctl start restic-backups-offsite-maintenance
 ```
 
-A failed night is a failed unit in the journal, which reaches the logs VM:
+A failed night is a failed unit in the journal, which reaches the monitoring VM:
 `_SYSTEMD_UNIT:restic-backups-offsite.service error`.
 
 ## Restoring

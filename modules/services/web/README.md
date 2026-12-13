@@ -227,10 +227,10 @@ Run it now: `systemctl start mcp-probe`.
 
 ## Logs
 
-The access log goes to the journal as `nginx_access`, then to the logs VM ([logs/README.md](../logs/README.md)).
+The access log goes to the journal as `nginx_access`, then to the monitoring VM ([monitoring/README.md](../monitoring/README.md)).
 On `tokens`, `oauth` and `sso` sites, each line names the client or the user.
 
-agentgateway logs each MCP tool call. The full call, with arguments and result, goes to the logs VM over OTLP. A
+agentgateway logs each MCP tool call. The full call, with arguments and result, goes to the monitoring VM over OTLP. A
 shorter line goes to the journal.
 
 ## Notes

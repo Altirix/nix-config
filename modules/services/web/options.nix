@@ -105,7 +105,7 @@ let
         default = false;
         description = ''
           Send the MCP endpoints (`mcp`) through agentgateway on loopback, which logs every call. The log has the tool,
-          its arguments and result, and the client or user. It goes to the logs VM over OTLP (homelab.logs.shipTo).
+          its arguments and result, and the client or user. It goes to the monitoring VM over OTLP (homelab.monitoring.shipTo).
           The journal gets a shorter line without arguments and results. The rest of the site is proxied as before.
         '';
       };

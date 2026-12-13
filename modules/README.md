@@ -33,7 +33,8 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
                          and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
-                         logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
+                         monitoring/ (journal and metrics from every host, collector.nix: VictoriaLogs,
+                         VictoriaMetrics, Grafana, vmalert), partdb/ (Part-DB),
                          inventree/ (InvenTree), paperless/ (Paperless-ngx),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
@@ -49,5 +50,5 @@ Details: [networking/README.md](networking/README.md), [system/agents/README.md]
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
 [backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md),
 [incus](services/incus/README.md),
-[inventree](services/inventree/README.md), [logs](services/logs/README.md), [mcp](services/mcp/README.md),
+[inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
 [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).

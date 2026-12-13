@@ -1,0 +1,93 @@
+# tests/monitoring.nix: a collector and one sender.
+
+def grafana(path, user=None, node=None):
+    """Status and body of a request to Grafana through nginx on the collector."""
+    node = node or sender
+    host = "127.0.0.1" if node is collector else "collector"
+    header = f"-H 'X-Forwarded-User: {user}'" if user else ""
+    out = node.succeed(f"curl -sS -o /tmp/body -w '%{{http_code}}' {header} 'http://{host}:9427{path}'")
+    return int(out), node.succeed("cat /tmp/body")
+
+
+start_all()
+for unit in ("victorialogs", "victoriametrics", "vmalert", "grafana", "nginx"):
+    collector.wait_for_unit(f"{unit}.service")
+collector.wait_for_open_port(9427)
+collector.wait_for_open_port(9428)
+sender.wait_for_unit("vmagent.service")
+sender.wait_for_unit("prometheus-node-exporter.service")
+
+with subtest("the sender's journal reaches VictoriaLogs"):
+    sender.succeed("logger -t monitoring-test hello-from-sender")
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:9427/select/logsql/query -d 'query=_HOSTNAME:sender monitoring-test'"
+        " | grep -q hello-from-sender",
+        timeout=180,
+    )
+
+with subtest("the sender's metrics reach VictoriaMetrics, named after the host"):
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode 'query=up{job=\"node\",instance=\"sender\"}'"
+        " | jq -e '.data.result[0].value[1] == \"1\"'",
+        timeout=300,
+    )
+    # Only active and failed of a unit's states are kept (metrics.nix).
+    states = collector.succeed(
+        "curl -sf http://127.0.0.1:8428/api/v1/query"
+        " --data-urlencode 'query=count by (state) (node_systemd_unit_state{instance=\"sender\"})'"
+        " | jq -r '.data.result[].metric.state' | sort"
+    ).split()
+    assert states == ["active", "failed"], states
+
+with subtest("a failed unit shows as failed"):
+    sender.fail("systemd-run --wait --unit=monitoring-test-fail false")
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode"
+        " 'query=node_systemd_unit_state{instance=\"sender\",name=\"monitoring-test-fail.service\",state=\"failed\"}'"
+        " | jq -e '.data.result[0].value[1] == \"1\"'",
+        timeout=300,
+    )
+
+with subtest("a sender can write, never read"):
+    for path in ("/select/logsql/query?query=*", "/api/v1/query?query=up", "/api/v1/export", "/internal/force_merge"):
+        status = sender.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' 'http://collector:9428{path}'")
+        assert status == "404", (path, status)
+
+with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
+    rules = collector.succeed(
+        "curl -sf http://127.0.0.1:8428/api/v1/rules | jq -r '.data.groups[].rules[].name' | sort"
+    ).split()
+    for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew"):
+        assert name in rules, rules
+
+with subtest("Grafana: a front door's user gets in, with the role"):
+    status, body = grafana("/api/user", user="alice")
+    assert status == 200 and '"login":"alice"' in body, (status, body)
+    status, body = grafana("/api/user/orgs", user="alice")
+    assert status == 200 and '"role":"Editor"' in body, (status, body)
+
+with subtest("Grafana: no user without a front door, whatever the header says"):
+    status, _ = grafana("/api/user")
+    assert status == 401, status
+    status, _ = grafana("/api/user", user="alice", node=collector)
+    assert status == 401, status
+
+with subtest("Grafana: the provisioned datasources and dashboards"):
+    status, body = grafana("/api/datasources", user="alice")
+    assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
+    status, body = grafana("/api/search?tag=homelab", user="alice")
+    assert '"uid":"homelab-hosts"' in body and '"uid":"homelab-logs"' in body, (status, body)
+    # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
+    status, body = grafana(
+        "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"
+    )
+    assert status == 200 and '"sender"' in body, (status, body)
+    status, body = grafana("/api/datasources/uid/victorialogs/health", user="alice")
+    assert status == 200 and '"OK"' in body, (status, body)
+
+with subtest("Grafana's secret key is made once and kept"):
+    key = collector.succeed("cat /var/lib/grafana/secret-key")
+    assert len(key.strip()) == 64, key
+    collector.succeed("systemctl restart grafana")
+    collector.wait_for_unit("grafana.service")
+    assert collector.succeed("cat /var/lib/grafana/secret-key") == key

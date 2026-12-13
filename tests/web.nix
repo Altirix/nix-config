@@ -45,7 +45,7 @@ in
     edge = { nodes, ... }: {
       imports = [
         self.inputs.sops-nix.nixosModules.sops
-        ../modules/services/logs
+        ../modules/services/monitoring
         ../modules/services/web
       ];
       # As on the real host: modules/packages.nix.

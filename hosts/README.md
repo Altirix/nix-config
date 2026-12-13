@@ -21,7 +21,7 @@ compute/<name>/            the three incus + ceph hypervisors
 edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
-                           (auth.peacocks.me), mcp.peacocks.me (bearer tokens), logs, parts, inventree, docs, ha, chat
+                           (auth.peacocks.me), mcp.peacocks.me (bearer tokens), monitoring, parts, inventree, docs, ha, chat
                            and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
                            cache.peacocks.me (attic, modules/services/cache/README.md)
   secrets.yaml             its own secrets (auth and mcp have one too, the hypervisors and SBCs share secrets/)
@@ -32,7 +32,7 @@ virtual/balance/           Balance, bill splitting without accounts (balance.pea
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
 virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
-virtual/logs/              VictoriaLogs, every host's journal (see modules/services/logs/README.md)
+virtual/monitoring/        logs, metrics, Grafana and alerts of every host (monitoring.peacocks.me, see modules/services/monitoring/README.md)
 virtual/mcp/               MCP servers for agents holding tokens or data, KiCad projects too (labs, via the edge, see modules/services/mcp/README.md)
 virtual/mcp-web/           MCP servers that read the open web: fetch, searxng, playwright-chromium and -firefox (see modules/services/mcp/README.md)
 virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.peacocks.me, behind Kanidm sign-in)
@@ -70,7 +70,7 @@ cp -r hosts/_template hosts/virtual/<name>
 ```
 
 `modules/virtual.nix` describes an Incus VM's hardware and root disk, so a VM needs no `hardware-configuration.nix`
-or `storage.nix`. Add a `storage.nix` only for data volumes (see `virtual/logs/`).
+or `storage.nix`. Add a `storage.nix` only for data volumes (see `virtual/monitoring/`).
 
 Pick its address in a zone ([modules/networking/README.md](../modules/networking/README.md)) and set it in
 `networking.nix`, then deploy the hypervisors (`homelab-deploy switch <hypervisor>`, one per run). They make its pin profile; an instance without a pin can't send

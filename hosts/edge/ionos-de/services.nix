@@ -84,12 +84,12 @@ in
       from = [ "balance" ];
     };
 
-    # modules/services/logs
-    logs = {
-      domains = [ "logs.peacocks.me" ];
+    # modules/services/monitoring: Grafana, and VictoriaLogs' own UI at /select/vmui.
+    monitoring = {
+      domains = [ "monitoring.peacocks.me" ];
       https = true;
-      from = [ "logs" ];
-      sso.title = "Logs";
+      from = [ "monitoring" ];
+      sso.title = "Monitoring";
     };
 
     # modules/services/inventree, next to Part-DB to compare.

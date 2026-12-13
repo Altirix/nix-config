@@ -155,7 +155,7 @@ in
           s.locations)
         sites);
 
-      # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the logs VM, not a file. On tokens,
+      # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the monitoring VM, not a file. On tokens,
       # oauth and sso sites they name the client or user (the token's client, its sub, the session's username).
       commonHttpConfig = ''
         access_log ${accessLog};
