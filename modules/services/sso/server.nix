@@ -20,39 +20,63 @@ in
   options.homelab.sso.server = {
     enable = lib.mkEnableOption "Kanidm";
 
-    # Never change it once installed: passkeys and names (user@<domain>) are bound to it.
-    domain = mkOption { type = types.str; };
+    domain = mkOption {
+      type = types.str;
+      description = ''
+        Domain that Kanidm serves at https://<domain>. Never change it once installed. Passkeys and names
+        (user@<domain>) are bound to it.
+      '';
+    };
 
-    # The hosts fronting it (gateway.nix), whose `sso` sites get the web client's callbacks.
-    gateways = mkOption { type = types.listOf types.str; };
+    gateways = mkOption {
+      type = types.listOf types.str;
+      description = "The hosts in front of it (gateway.nix). Their `sso` sites get the callbacks of the web client.";
+    };
 
-    # Front doors' addresses, whose X-Forwarded-For is trusted so logs and rate limits see the client.
     proxies = mkOption {
       type = types.listOf types.str;
       default = config.homelab.publish.proxies;
+      description = ''
+        Addresses of the front doors. Their X-Forwarded-For is trusted, so logs and rate limits see the client.
+      '';
     };
 
-    # Its certificate, the only one the gateways accept: a self-signed leaf for `domain` (README.md), its key
-    # kanidm-tls-key in the host's secrets.yaml. Change both and deploy this host and its gateways.
-    certificate = mkOption { type = types.path; };
+    certificate = mkOption {
+      type = types.path;
+      description = ''
+        The certificate of the server, the only one the gateways accept. It is a self-signed leaf for `domain`
+        (README.md). Its key is kanidm-tls-key in the secrets.yaml of the host. To change them, change both and
+        deploy this host and its gateways.
+      '';
+    };
 
-    # The site clients' secrets, keyed by client (<gateway>-<site>), set in Kanidm from here and read by the
-    # gateways: one sops file for this server and its gateways (README.md).
-    secretsFile = mkOption { type = types.path; };
+    secretsFile = mkOption {
+      type = types.path;
+      description = ''
+        sops file with the secrets of the site clients, keyed by client (<gateway>-<site>). This host sets them in
+        Kanidm and the gateways read them. The server and its gateways share the file (README.md).
+      '';
+    };
 
-    # Who may sign in: the groups the gateway's sso sites name (web_users unless they say), mcp_users for MCP (with
-    # `mcp`).
     people = mkOption {
       type = types.attrsOf (types.submodule {
         options = {
-          displayName = mkOption { type = types.str; };
+          displayName = mkOption {
+            type = types.str;
+            description = "The name of the person as Kanidm shows it.";
+          };
           groups = mkOption {
             type = types.listOf types.str;
             default = [ "web_users" ];
+            description = ''
+              Groups of the person: the groups that the `sso` sites of the gateways name, and mcp_users for MCP
+              (with `mcp`).
+            '';
           };
         };
       });
       default = { };
+      description = "The people who may sign in, by name.";
     };
 
     # The clients MCP's OAuth sign-in needs (modules/services/mcp/README.md), ready before mcp.peacocks.me switches
@@ -92,15 +116,17 @@ in
 
         # Each sso site's oauth2-proxy on the gateway, the site's tile in Kanidm's app list, with its secret from
         # `secretsFile`.
-        systems.oauth2 = lib.mapAttrs (client: c: {
-          basicSecretFile = config.sops.secrets."kanidm-client-${client}".path;
-          displayName = c.title;
-          originUrl = "https://${c.domain}/oauth2/callback";
-          originLanding = "https://${c.domain}/";
-          scopeMaps = lib.genAttrs c.groups (_: [ "openid" "profile" ]);
-          # preferred_username "<name>" instead of "<name>@<domain>", it names the user in the gateway's logs.
-          preferShortUsername = true;
-        }) siteClients // lib.optionalAttrs cfg.mcp {
+        systems.oauth2 = lib.mapAttrs
+          (client: c: {
+            basicSecretFile = config.sops.secrets."kanidm-client-${client}".path;
+            displayName = c.title;
+            originUrl = "https://${c.domain}/oauth2/callback";
+            originLanding = "https://${c.domain}/";
+            scopeMaps = lib.genAttrs c.groups (_: [ "openid" "profile" ]);
+            # preferred_username "<name>" instead of "<name>@<domain>", it names the user in the gateway's logs.
+            preferShortUsername = true;
+          })
+          siteClients // lib.optionalAttrs cfg.mcp {
           # Claude's connectors (claude.ai, the apps). Its secret is Kanidm's own, README.md.
           mcp = {
             displayName = "MCP";
@@ -139,12 +165,14 @@ in
         owner = "kanidm";
         restartUnits = [ "kanidm.service" ];
       };
-    } // lib.mapAttrs' (client: _: lib.nameValuePair "kanidm-client-${client}" {
-      sopsFile = cfg.secretsFile;
-      key = client;
-      owner = "kanidm";
-      restartUnits = [ "kanidm.service" ];
-    }) siteClients;
+    } // lib.mapAttrs'
+      (client: _: lib.nameValuePair "kanidm-client-${client}" {
+        sopsFile = cfg.secretsFile;
+        key = client;
+        owner = "kanidm";
+        restartUnits = [ "kanidm.service" ];
+      })
+      siteClients;
 
     # Kanidm's own nightly online backups (online_backup above), consistent by design, never its live database.
     # Restored with `kanidmd database restore` (../backup/README.md).

@@ -51,12 +51,17 @@ claude/        working notes for AI assistant sessions, not for humans
 
 ## Checks
 
-CI (`.github/workflows/checks.yml`) evaluates every host and builds every check in `tests/default.nix`:
+CI (`.github/workflows/checks.yml`) evaluates every host and builds every check in `tests/default.nix`. It also
+builds each host's system and pushes it to the cache. An aarch64 host builds on an arm runner. A host with
+`homelab.ci.build = false` is not built (andromeda: its vGPU zip is added by hand). On a pull request, each host's job
+summary shows what changes in its system against the base commit.
+
+Branch protection requires one job, `checks-passed`. It fails when any other job fails.
 
 | Check | Covers |
 |---|---|
 | `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
-| `lint` | deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), ruff (`ruff.toml`), actionlint, links between the docs, every sops file covered by `.sops.yaml` and encrypted, no private keys |
+| `lint` | nixpkgs-fmt (`nix fmt`), deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), shfmt (`.editorconfig`), ruff (`ruff.toml`), actionlint, zizmor, links between the docs, a README in each service module, every sops file covered by `.sops.yaml` and encrypted, no private keys, keys and tokens of a valid length (`tests/secret-formats.toml`), `.mcp.json` as `nix build .#mcp-json` makes it |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
 | `mcp`, `rea` | the MCP servers and REA in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
@@ -65,7 +70,7 @@ CI (`.github/workflows/checks.yml`) evaluates every host and builds every check 
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 
-Every Monday Dependabot bumps the pinned actions and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
+Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.
 
 Locally, the fast ones first:
@@ -105,7 +110,8 @@ homelab-deploy status --rev HEAD --no-fetch
 
 Where a host is reached and built comes from its config (`homelab.deploy`, modules/system/deploy): VMs at
 `<name>.labs.internal`, built here and copied over; the hypervisors at `<name>.mgmt.internal`, each building its own
-closure. Hosts the flake has no address for (wsl, ionos-de, the SBCs, the chromebook installers) aren't deployed or
+closure. ionos-de is at `ionos.wg` (the router's DNS, through the
+tunnel). Hosts the flake has no address for (wsl, the SBCs, the chromebook installers) aren't deployed or
 reported by it until their `homelab.deploy.host` is set; use `nixos-rebuild` for them.
 
 A switch:
@@ -144,3 +150,4 @@ nixos-rebuild switch --flake .#<h> --target-host admin@<h>.mgmt.internal --build
 
 VMs and the printers install differently, see [hosts/README.md](hosts/README.md) and
 [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md).
+

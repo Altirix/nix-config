@@ -8,6 +8,7 @@ in
     enable = lib.mkOption {
       type = lib.types.bool;
       default = config.disko.devices.zpool != { };
+      description = "Enable ZFS support and monthly scrubs. Defaults to true when disko declares a zpool.";
     };
 
     arcMax = lib.mkOption {
@@ -19,6 +20,7 @@ in
     scrubInterval = lib.mkOption {
       type = lib.types.str;
       default = "monthly";
+      description = "How often ZFS scrubs the pools, as a systemd calendar expression.";
     };
   };
 

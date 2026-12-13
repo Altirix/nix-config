@@ -42,6 +42,11 @@ in
   config = {
     assertions = [
       {
+        # osdIdBase below leaves 10 ids per host, an 11th disk would take the next host's first id.
+        assertion = lib.length config.homelab.ceph.osdDevices <= 10;
+        message = "compute: at most 10 ceph disks per host, OSD ids are nodeId * 10 + index";
+      }
+      {
         assertion = lib.allUnique (lib.attrValues labsAddresses);
         message = "compute: every homelab.labs.address must be unique across hosts";
       }
@@ -230,18 +235,21 @@ in
               vtpm.type = "tpm";
             };
           }
-        ] ++ lib.mapAttrsToList (name: address: let vm = nodes.${name}.config.homelab.vm or { }; in {
-          inherit name;
-          # Its size from its own config (homelab.vm), instances that aren't hosts here keep theirs.
-          config = lib.optionalAttrs ((vm.cpus or null) != null) { "limits.cpu" = toString vm.cpus; }
-            // lib.optionalAttrs ((vm.memory or null) != null) { "limits.memory" = vm.memory; };
-          devices = {
-            eth0 = labsNic // { "ipv4.address" = address; };
-          } // lib.optionalAttrs ((vm.disk or null) != null) {
-            # The default profile's root, at this size.
-            root = { path = "/"; pool = "nvme"; type = "disk"; size = vm.disk; };
-          };
-        }) labsAddresses;
+        ] ++ lib.mapAttrsToList
+          (name: address:
+            let vm = nodes.${name}.config.homelab.vm or { }; in {
+              inherit name;
+              # Its size from its own config (homelab.vm), instances that aren't hosts here keep theirs.
+              config = lib.optionalAttrs ((vm.cpus or null) != null) { "limits.cpu" = toString vm.cpus; }
+                // lib.optionalAttrs ((vm.memory or null) != null) { "limits.memory" = vm.memory; };
+              devices = {
+                eth0 = labsNic // { "ipv4.address" = address; };
+              } // lib.optionalAttrs ((vm.disk or null) != null) {
+                # The default profile's root, at this size.
+                root = { path = "/"; pool = "nvme"; type = "disk"; size = vm.disk; };
+              };
+            })
+          labsAddresses;
 
         # Remote, so every member installs Windows VMs from the same unattend ISO.
         windows.pool = "ceph";

@@ -15,34 +15,41 @@ in
 
   options.homelab.paperless = {
     enable = lib.mkEnableOption "Paperless-ngx";
-    # Where people reach it, e.g. https://docs.example.com (no trailing slash).
-    url = lib.mkOption { type = lib.types.str; };
-    # The front door's addresses, the only ones whose X-Forwarded-User counts.
+    url = lib.mkOption {
+      type = lib.types.str;
+      description = "Address where people reach Paperless, e.g. https://docs.example.com, with no trailing slash.";
+    };
     trustedProxies = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = config.homelab.publish.proxies;
+      description = ''
+        Addresses of the front door. Only their X-Forwarded-User header counts. Nginx refuses all other addresses.
+      '';
     };
-    # Token-only API access.
     apiPort = lib.mkOption {
       type = lib.types.port;
       default = 8000;
+      description = "Port for API clients with a token of their own. It serves only the API.";
     };
-    # Web server processes. Django runs its sync views one at a time per process, so with one a slow request
-    # (an upload, a big list) holds up every other, the API's MCP clients included.
+    # Django runs its sync views one at a time per process, so with one a slow request (an upload, a big list)
+    # holds up every other, the API's MCP clients included.
     webWorkers = lib.mkOption {
       type = lib.types.ints.positive;
       default = 2;
+      description = "Number of web server processes.";
     };
-    # The largest upload.
     maxBodySize = lib.mkOption {
       type = lib.types.str;
       default = "200m";
+      description = "The largest upload, as an nginx size.";
     };
-    # A sops file with paperless-mcp-token (40 hex), shared with the MCP server's host: a view-only mcp user with
-    # that token, made and kept here (scripts/mcp-user.py). null makes none.
     mcpTokenFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
+      description = ''
+        sops file with paperless-mcp-token (40 hex characters), shared with the host of the MCP server. This host makes
+        and keeps a view-only `mcp` user with that token (scripts/mcp-user.py). null: no mcp user.
+      '';
     };
   };
 

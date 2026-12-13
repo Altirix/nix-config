@@ -15,19 +15,21 @@ in
 {
   options.homelab.cache = {
     enable = lib.mkEnableOption "an attic binary cache";
-    # Where clients reach it, the site in front of it answers on this name.
     domain = lib.mkOption {
       type = lib.types.str;
       example = "cache.example.com";
+      description = "Name where clients reach the cache. The site in front of it answers on this name.";
     };
     port = lib.mkOption {
       type = lib.types.port;
       default = 8080;
+      description = "Port atticd listens on, on loopback (127.0.0.1) only.";
     };
-    # How long a path stays after it was last pushed or fetched (humantime), what bounds the disk it takes.
+    # This bounds the disk the cache takes.
     retention = lib.mkOption {
       type = lib.types.str;
       default = "2 weeks";
+      description = "How long a path stays after its last push or fetch, as a humantime duration.";
     };
   };
 

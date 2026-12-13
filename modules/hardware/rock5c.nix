@@ -3,9 +3,9 @@
 # Radxa ROCK 5C / 5C Lite. The Lite is an RK3582: an RK3588S with blocks marked bad in OTP
 # (ip-state). U-Boot fails those nodes in the device tree it hands the kernel.
 #
+# U-Boot 2026.10 has Armbian's RK3582 ip-state fixup upstream, plus the vendor policy of always
+# failing two big cores, the GPU and one rkvdec/rkvenc core.
 # rock5c/patches/ are from Armbian (armbian/build patch/u-boot/v2026.01/board_radxa-e52c, 17853b9):
-# - uboot-rk3582-support.patch: RK3582 ip-state fixup, plus the vendor policy of always
-#   failing two big cores, the GPU and one rkvdec/rkvenc core.
 # - uboot-rk3582-unlock.patch: drops that policy, only blocks this chip's OTP marks bad are
 #   failed. Usually that is a big core, a GPU core or an encoder, not nothing: most of the
 #   chip comes back, rarely all of it. One bad GPU core still fails the whole GPU.
@@ -21,8 +21,7 @@ let
   # U-Boot needs the DDR init blob from rkbin, it is the only unfree package let through.
   uboot = pkgs.buildUBoot {
     defconfig = "rock-5c-rk3588s_defconfig";
-    extraPatches = [ ./rock5c/patches/uboot-rk3582-support.patch ]
-      ++ lib.optional cfg.unlocked ./rock5c/patches/uboot-rk3582-unlock.patch
+    extraPatches = lib.optional cfg.unlocked ./rock5c/patches/uboot-rk3582-unlock.patch
       ++ lib.optional (cfg.gpuShaderMask != null) ./rock5c/patches/uboot-rk3582-keep-gpu.patch;
     # Runs the ip-state fixup on the FDT extlinux boots.
     extraConfig = ''
@@ -52,19 +51,25 @@ in
 
     # A block the OTP calls good can still be marginal, check under load with
     # `stress-ng --cpu 0 --taskset 4-7 --timeout 30m` before trusting a print to it.
-    # Takes effect once rock5c-install-uboot has written the new U-Boot.
     unlocked = lib.mkOption {
       type = lib.types.bool;
       default = false;
+      description = ''
+        Drop the vendor policy that fails good blocks on an RK3582. Only blocks the OTP marks bad are failed.
+        Takes effect once rock5c-install-uboot has written the new U-Boot.
+      '';
     };
 
-    # shader_present with the bad core's bit cleared. A full G610 MP4 reports 0x50005
-    # (cores at bits 0, 2, 16, 18), find the bad one with
+    # Find the bad core with
     # `modprobe -r panthor; modprobe panthor shader_mask=<one core>; glmark2-es2-drm --off-screen`.
     gpuShaderMask = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
       example = "0x40005";
+      description = ''
+        GPU shader_present mask with the bad core's bit cleared. It keeps a GPU with one bad core. Needs `unlocked`.
+        A full G610 MP4 reports 0x50005 (cores at bits 0, 2, 16, 18). Null means one bad core fails the whole GPU.
+      '';
     };
 
     # Wi-Fi 6 / BT 5.4 module, check with `ip link` and `bluetoothctl list`.
@@ -74,10 +79,11 @@ in
       type = lib.types.package;
       readOnly = true;
       default = uboot;
+      description = "U-Boot package built for this board, with the selected patches. Read only.";
     };
   };
 
-  config = lib.mkIf cfg.enable (lib.mkMerge [ {
+  config = lib.mkIf cfg.enable (lib.mkMerge [{
     nixpkgs.hostPlatform = lib.mkDefault "aarch64-linux";
     # rkbin for U-Boot's DDR init, linux-firmware for the Mali CSF firmware, the AIC8800 blobs.
     nixpkgs.config.allowUnfreePredicate = pkg: lib.elem (lib.getName pkg)
@@ -106,26 +112,26 @@ in
     environment.systemPackages = [ installUboot pkgs.stress-ng ];
   }
 
-  # Unlocked, the GPU is up unless the OTP marks a core bad and there is no mask.
-  (lib.mkIf cfg.unlocked {
-    hardware.firmware = [ maliFirmware ];
-    hardware.graphics.enable = true;
-  })
+    # Unlocked, the GPU is up unless the OTP marks a core bad and there is no mask.
+    (lib.mkIf cfg.unlocked {
+      hardware.firmware = [ maliFirmware ];
+      hardware.graphics.enable = true;
+    })
 
-  (lib.mkIf (cfg.gpuShaderMask != null) {
-    assertions = [ {
-      assertion = cfg.unlocked;
-      message = "rock5c: gpuShaderMask needs unlocked, the vendor policy always fails the GPU";
-    } ];
+    (lib.mkIf (cfg.gpuShaderMask != null) {
+      assertions = [{
+        assertion = cfg.unlocked;
+        message = "rock5c: gpuShaderMask needs unlocked, the vendor policy always fails the GPU";
+      }];
 
-    boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/panthor-shader-mask.nix { }) ];
-    boot.kernelParams = [ "panthor.shader_mask=${cfg.gpuShaderMask}" ];
+      boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/panthor-shader-mask.nix { }) ];
+      boot.kernelParams = [ "panthor.shader_mask=${cfg.gpuShaderMask}" ];
 
-    environment.systemPackages = [ pkgs.glmark2 ];
-  })
+      environment.systemPackages = [ pkgs.glmark2 ];
+    })
 
-  (lib.mkIf cfg.wifi {
-    boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/aic8800.nix { }) ];
-    hardware.bluetooth.enable = true;
-  }) ]);
+    (lib.mkIf cfg.wifi {
+      boot.extraModulePackages = [ (config.boot.kernelPackages.callPackage ./rock5c/aic8800.nix { }) ];
+      hardware.bluetooth.enable = true;
+    })]);
 }

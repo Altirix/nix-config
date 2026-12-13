@@ -13,6 +13,10 @@ in
   options.homelab.boot.grubMirror.enable = lib.mkOption {
     type = lib.types.bool;
     default = lib.length esps > 1 || bios;
+    description = ''
+      Boot with grub and install it to every ESP, and to the BIOS boot partitions if present.
+      Defaults to true with more than one ESP or with BIOS boot.
+    '';
   };
 
   config = lib.mkIf cfg.enable {
@@ -29,11 +33,13 @@ in
       device = installTo 0;
 
       # Really "additionalBoots", the first ESP is covered by `device` above.
-      mirroredBoots = lib.imap1 (i: esp: {
-        devices = [ (installTo i) ];
-        path = esp;
-        efiSysMountPoint = esp;
-      }) (lib.tail esps);
+      mirroredBoots = lib.imap1
+        (i: esp: {
+          devices = [ (installTo i) ];
+          path = esp;
+          efiSysMountPoint = esp;
+        })
+        (lib.tail esps);
     };
   };
 }

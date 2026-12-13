@@ -39,10 +39,13 @@ in
   options.homelab.vgpu = {
     enable = lib.mkEnableOption "NVIDIA vGPU ${if guest then "guest" else "host"} driver";
 
-    # A key of releases.nix, or a release vgpu4nixos packages (16.2 .. 18.4).
     release = mkOption {
       type = types.str;
       default = "19.6";
+      description = ''
+        vGPU release: a key of releases.nix, or a release that vgpu4nixos packages (16.2 to 18.4). The host and its
+        guests must run the same release.
+      '';
     };
   };
 

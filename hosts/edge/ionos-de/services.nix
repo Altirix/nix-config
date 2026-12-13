@@ -52,7 +52,7 @@ in
       domains = [ "browser.peacocks.me" ];
       https = true;
       sso.title = "Browsers";
-      # A page linking to both views (browser/index.html), the views themselves only open signed in.
+      # A page linking to both views (browser/index.html), behind the sign-in like the views.
       root = "${./browser}";
       locations = {
         "/chromium/" = view "chromium";

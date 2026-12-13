@@ -44,11 +44,14 @@
         let entry = ./hosts/${group}/${name}/default.nix;
         in builtins.pathExists entry && builtins.readFile entry != "";
 
-      hosts = lib.concatMap (group:
-        map (name: { inherit group name; }) (lib.filter (isHost group) (dirs ./hosts/${group})))
+      hosts = lib.concatMap
+        (group:
+          map (name: { inherit group name; }) (lib.filter (isHost group) (dirs ./hosts/${group})))
         (dirs ./hosts);
 
-      # Every host gets modules/default.nix, the host directory imports its type (compute.nix, virtual.nix ...).
+      # Every host gets modules/default.nix and its group's type (modules/compute.nix, virtual.nix ...), then its
+      # directory's default.nix and the standard files it has.
+      hostFiles = [ "hardware-configuration.nix" "storage.nix" "networking.nix" ];
       mkHost = { group, name }:
         let
           dir = ./hosts/${group}/${name};
@@ -58,7 +61,9 @@
           specialArgs = { inherit inputs; nodes = self.nixosConfigurations; };
           modules = [
             ./modules
+            ./modules/${group}.nix
             dir
+          ] ++ lib.filter builtins.pathExists (map (file: dir + "/${file}") hostFiles) ++ [
             {
               networking.hostName = name;
               # ZFS won't import pools written under another hostId, pin it in the host before renaming one.
@@ -78,10 +83,17 @@
     {
       nixosConfigurations = hostConfigs // chromebooks.nixosConfigurations;
 
-      # The deploy tool, for `nix run .#homelab-deploy` where it isn't installed (modules/wsl.nix ships it).
+      # The deploy tool, for `nix run .#homelab-deploy` where it isn't installed (modules/wsl.nix ships it), and the
+      # repo's .mcp.json.
       packages = lib.recursiveUpdate chromebooks.packages {
         x86_64-linux.homelab-deploy = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/system/deploy/package.nix { };
+        x86_64-linux.mcp-json = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/services/mcp/mcp-json.nix {
+          nodes = hostConfigs;
+        };
       };
+
+      # `nix fmt`, the lint check fails on anything it would change.
+      formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixpkgs-fmt;
 
       checks.x86_64-linux = import ./tests { inherit self chromebooks; pkgs = nixpkgs.legacyPackages.x86_64-linux; };
     };

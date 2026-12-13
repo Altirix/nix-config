@@ -6,12 +6,6 @@
 # REA: one per agent session, projects under /var/lib/rea, which lives on its own volume (storage.nix), so
 # resets keep it.
 {
-  imports = [
-    ../../../modules/virtual.nix
-    ./storage.nix
-    ./networking.nix
-  ];
-
   homelab.mcp.rea = {
     dynamic = true;
     firmware = true;

@@ -1,0 +1,14 @@
+# Editors, and shfmt in the lint check (tests/lint.nix), which reads its options from the [*.sh] section.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.sh]
+indent_style = space
+indent_size = 2
+switch_case_indent = true
+space_redirects = true
+binary_next_line = true

@@ -12,12 +12,18 @@ in
 
   options.homelab.inventree = {
     enable = lib.mkEnableOption "InvenTree";
-    # Where people reach it, e.g. https://inventree.example.com (no trailing slash).
-    url = lib.mkOption { type = lib.types.str; };
-    # The front door's addresses, the only ones whose X-Forwarded-User counts.
+    url = lib.mkOption {
+      type = lib.types.str;
+      description = ''
+        Address where people reach InvenTree, e.g. https://inventree.example.com, with no trailing slash.
+      '';
+    };
     trustedProxies = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = config.homelab.publish.proxies;
+      description = ''
+        Addresses of the front door. Only their X-Forwarded-User header counts. Nginx refuses all other addresses.
+      '';
     };
   };
 

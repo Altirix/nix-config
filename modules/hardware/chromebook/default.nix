@@ -29,12 +29,14 @@ in
     boot.kernelPackages = lib.mkDefault pkgs.linuxPackages;
     # Vboot selects crossystem's platform backend using ARCH, not HOST_ARCH.
     # Without this, cross-building on x86 produces an ARM binary using ACPI.
-    nixpkgs.overlays = [ (final: prev: {
-      vboot-utils = prev.vboot-utils.overrideAttrs (old: {
-        makeFlags = old.makeFlags
-          ++ lib.optional final.stdenv.hostPlatform.isAarch64 "ARCH=arm64";
-      });
-    }) ];
+    nixpkgs.overlays = [
+      (final: prev: {
+        vboot-utils = prev.vboot-utils.overrideAttrs (old: {
+          makeFlags = old.makeFlags
+            ++ lib.optional final.stdenv.hostPlatform.isAarch64 "ARCH=arm64";
+        });
+      })
+    ];
     # Headless installs use USB Ethernet; some RTL8152/8153/8156 adapters need
     # firmware. Keep only their blobs, not the complete firmware collection.
     nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "linux-firmware";
@@ -80,9 +82,10 @@ in
     system.build.chromebookTools = tools;
 
     # Built separately from the install hook, avoiding a cycle through the system closure.
-    system.build.chromebookKernel = pkgs.runCommand "chromebook-kernel.bin" {
-      nativeBuildInputs = [ buildTools.pack ];
-    } ''
+    system.build.chromebookKernel = pkgs.runCommand "chromebook-kernel.bin"
+      {
+        nativeBuildInputs = [ buildTools.pack ];
+      } ''
       chromebook-pack-kernel ${config.system.build.toplevel} $out
     '';
   };

@@ -13,20 +13,27 @@ in
 
   options.homelab.balance = {
     enable = lib.mkEnableOption "Balance";
-    # Where people reach it, e.g. https://balance.example.com (no trailing slash): the name Caddy answers for and
-    # the start of the join links `balance-admin groups create` prints.
-    url = lib.mkOption { type = lib.types.str; };
-    # The front door's addresses, the only ones whose X-Forwarded-For counts: the API limits each client by the
-    # address in it.
+    url = lib.mkOption {
+      type = lib.types.str;
+      description = ''
+        Address where people reach Balance, e.g. https://balance.example.com, with no trailing slash. Caddy answers
+        for this name. The join links that `balance-admin groups create` prints start with it.
+      '';
+    };
+    # The API limits each client by the address in X-Forwarded-For.
     trustedProxies = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = config.homelab.publish.proxies;
+      description = "Addresses of the front door. Only their X-Forwarded-For header counts.";
     };
-    # Who makes groups. `operator`: only `balance-admin groups create` on the host, the site has no sign-in to keep
-    # strangers from filling it. `open`: anyone who reaches the site.
+    # `operator` as default: the site has no sign-in to keep strangers from filling it.
     groupCreation = lib.mkOption {
       type = lib.types.enum [ "operator" "open" ];
       default = "operator";
+      description = ''
+        Who can make groups. `operator`: only `balance-admin groups create` on the host. `open`: each person who
+        reaches the site.
+      '';
     };
   };
 

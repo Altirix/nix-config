@@ -8,7 +8,10 @@ let
 
   netId = lib.fixedWidthString 4 "0" (toString mesh.nodeId);
 
-  timer = mkOption { type = types.ints.positive; };
+  timer = description: mkOption {
+    type = types.ints.positive;
+    inherit description;
+  };
 
   interfaceConfig = interface: builtins.replaceStrings
     [ "@interface@" "@tag@" "@helloInterval@" "@helloMultiplier@" ]
@@ -25,17 +28,20 @@ in
       description = "OpenFabric instance name.";
     };
 
-    # The system id comes from homelab.mesh.nodeId.
     area = mkOption {
       type = types.str;
       example = "49.0000";
+      description = "OpenFabric area part of the NET. The system id comes from homelab.mesh.nodeId.";
     };
 
-    helloInterval = timer;
-    helloMultiplier = timer;
-    lspGenInterval = timer;
-    maxLspLifetime = timer;
-    lspRefreshInterval = timer;
+    helloInterval = timer "Seconds between hellos on each mesh interface (openfabric hello-interval).";
+    helloMultiplier = timer ''
+      Missed hellos before a neighbour is declared down (openfabric hello-multiplier). Hold time is this times
+      helloInterval.
+    '';
+    lspGenInterval = timer "Minimum seconds between LSP generations (lsp-gen-interval).";
+    maxLspLifetime = timer "Seconds an LSP stays valid without a refresh (max-lsp-lifetime).";
+    lspRefreshInterval = timer "Seconds between LSP refreshes (lsp-refresh-interval). Keep it below maxLspLifetime.";
   };
 
   config = lib.mkIf cfg.enable {
