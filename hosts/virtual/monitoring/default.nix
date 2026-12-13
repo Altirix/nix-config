@@ -1,4 +1,10 @@
 # The lab's logs, metrics and alerts (modules/services/monitoring), at monitoring.peacocks.me through the edge.
+{ lib, nodes, ... }:
+
+let
+  edge = nodes.ionos-de.config;
+  tunnelAddress = lib.head (lib.splitString "/" (lib.head edge.homelab.wireguard.address));
+in
 {
   system.stateVersion = "26.05";
 
@@ -15,5 +21,11 @@
       ceph = true;
     };
     grafana.url = "https://monitoring.peacocks.me/";
+    # To the phone through ntfy on the edge (modules/services/ntfy), password in secrets.yaml.
+    alerts.ntfy = "https://${edge.homelab.ntfy.domain}/alerts";
   };
+
+  # The VM has no DNS and no way out: it reaches ntfy at the edge's tunnel address, the one router rule
+  # `labs: monitoring to ntfy` allows. The name stays, so the certificate checks.
+  networking.hosts.${tunnelAddress} = [ edge.homelab.ntfy.domain ];
 }

@@ -74,6 +74,12 @@ creation_rules:
         - *admin
         - *host_llm
 
+  - path_regex: ^hosts[\\/]virtual[\\/]monitoring[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_monitoring
+
   # Shared Secrets
 
   - path_regex: ^secrets[\\/]compute\.yaml$

@@ -2,8 +2,8 @@
 
 # vmalert on the collector: it checks the rules in config/alerts.yml against VictoriaMetrics every minute and writes
 # their state back (the ALERTS series). Grafana shows the rules and what fires (Alerting, through VictoriaMetrics'
-# -vmalert.proxyURL). The collector has no way out, so by default nothing is sent anywhere: set `notifier` to an
-# Alertmanager it can reach.
+# -vmalert.proxyURL). With `ntfy` set, Alertmanager on loopback sends what fires to that ntfy topic
+# (config/alertmanager.yml). Without it nothing is sent anywhere.
 let
   cfg = config.homelab.monitoring.alerts;
   collector = config.homelab.monitoring.collector;
@@ -17,6 +17,9 @@ let
       ${pkgs.ceph.src}/monitoring/ceph-mixin/prometheus_alerts.yml > $out
   '';
   ruleFiles = [ ./config/alerts.yml ] ++ lib.optional collector.ceph cephRules;
+
+  alertmanagerPort = 9093;
+  passwordFile = "/run/credentials/alertmanager.service/ntfy-password";
 
   # Checked at build, a rule vmalert would refuse never deploys.
   rules = pkgs.runCommand "alerts" { } ''
@@ -32,7 +35,18 @@ in
       default = null;
       example = "http://alertmanager.example.com:9093";
       description = ''
-        Alertmanager that vmalert sends firing alerts to. null sends them nowhere, they only show in Grafana.
+        Alertmanager that vmalert sends firing alerts to. null sends them nowhere, they only show in Grafana. With
+        `ntfy` set, the one on loopback.
+      '';
+    };
+
+    ntfy = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "https://ntfy.example.com/alerts";
+      description = ''
+        ntfy topic that Alertmanager sends alerts to, as the account `alertmanager`. Its password is ntfy-password in
+        the host's secrets.yaml. null runs no Alertmanager.
       '';
     };
 
@@ -44,7 +58,7 @@ in
     };
   };
 
-  config = lib.mkIf collector.enable {
+  config = lib.mkIf collector.enable (lib.mkMerge [{
     services.vmalert.instances."" = {
       enable = true;
       settings = {
@@ -57,5 +71,27 @@ in
         "rule" = map (i: "${rules}/${toString i}.yml") (lib.range 1 (lib.length ruleFiles));
       } // (if cfg.notifier == null then { "notifier.blackhole" = true; } else { "notifier.url" = [ cfg.notifier ]; });
     };
-  };
+  }
+
+    (lib.mkIf (cfg.ntfy != null) {
+      homelab.monitoring.alerts.notifier = lib.mkDefault "http://127.0.0.1:${toString alertmanagerPort}";
+
+      services.prometheus.alertmanager = {
+        enable = true;
+        listenAddress = "127.0.0.1";
+        port = alertmanagerPort;
+        configText = builtins.replaceStrings [ "@url@" "@passwordFile@" ] [ cfg.ntfy passwordFile ]
+          (builtins.readFile ./config/alertmanager.yml);
+        # Alone, it gossips with peers on every address.
+        extraFlags = [ "--cluster.listen-address=" ];
+      };
+
+      # amtool, for silences (README.md).
+      environment.systemPackages = [ config.services.prometheus.alertmanager.package ];
+
+      # Alertmanager runs as a user of its own made at start, systemd hands it the password.
+      sops.secrets.ntfy-password.restartUnits = [ "alertmanager.service" ];
+      systemd.services.alertmanager.serviceConfig.LoadCredential =
+        [ "ntfy-password:${config.sops.secrets.ntfy-password.path}" ];
+    })]);
 }

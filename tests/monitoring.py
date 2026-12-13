@@ -10,12 +10,24 @@ def grafana(path, user=None, node=None):
 
 
 start_all()
-for unit in ("victorialogs", "victoriametrics", "vmalert", "grafana", "nginx"):
+for unit in ("victorialogs", "victoriametrics", "vmalert", "grafana", "nginx", "alertmanager"):
     collector.wait_for_unit(f"{unit}.service")
 collector.wait_for_open_port(9427)
 collector.wait_for_open_port(9428)
 sender.wait_for_unit("vmagent.service")
 sender.wait_for_unit("prometheus-node-exporter.service")
+sender.wait_for_unit("ntfy-sh.service")
+sender.wait_for_open_port(2586)
+
+
+def ntfy(account=None):
+    """Status and body of reading the alerts topic as an account, PHONE or ALERTMANAGER (user:password)."""
+    auth = f"-u '{account}'" if account else ""
+    out = sender.succeed(
+        f"curl -sS -o /tmp/ntfy -w '%{{http_code}}' {auth} 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+    )
+    return int(out), sender.succeed("cat /tmp/ntfy")
+
 
 with subtest("the sender's journal reaches VictoriaLogs"):
     sender.succeed("logger -t monitoring-test hello-from-sender")
@@ -62,6 +74,27 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "CephHealthError", "CephOSDDown"):
         assert name in rules, rules
 
+with subtest("ntfy: only the phone reads, only Alertmanager publishes"):
+    for account in (None, ALERTMANAGER):
+        status, _ = ntfy(account)
+        assert status in (401, 403), (account, status)
+    status, _ = ntfy(PHONE)
+    assert status == 200, status
+    sender.fail(f"curl -sf -u '{PHONE}' -d spoofed http://127.0.0.1:2586/alerts")
+    sender.fail("curl -sf -d spoofed http://127.0.0.1:2586/alerts")
+
+with subtest("ntfy: an alert sent to Alertmanager reaches the phone's topic"):
+    collector.succeed(
+        "curl -sf -H 'Content-Type: application/json' http://127.0.0.1:9093/api/v2/alerts"
+        " -d '[{\"labels\": {\"alertname\": \"MonitoringTest\", \"instance\": \"sender\"},"
+        " \"annotations\": {\"summary\": \"from the test\"}}]'"
+    )
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title | test(\"Alert: MonitoringTest\")) | .message | test(\"from the test\")'",
+        timeout=300,
+    )
+
 # A fresh database runs its migrations first, minutes without KVM.
 collector.wait_for_open_port(3000, timeout=1200)
 
@@ -99,3 +132,11 @@ with subtest("Grafana's secret key is made once and kept"):
     collector.succeed("systemctl restart grafana")
     collector.wait_for_unit("grafana.service")
     assert collector.succeed("cat /var/lib/grafana/secret-key") == key
+
+with subtest("ntfy: vmalert's own alert, the failed unit, reaches the phone"):
+    # SystemdUnitFailed fires 5 minutes after the unit failed, Alertmanager waits 30 s to group it.
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title | test(\"Alert: SystemdUnitFailed\"))'",
+        timeout=900,
+    )

@@ -1,10 +1,35 @@
+self:
 { lib, pkgs, ... }:
 
 # modules/services/monitoring as hosts/virtual/monitoring runs it, with one host sending to it: its journal and its
-# metrics arrive, a sender can only write, vmalert has its rules and Ceph's, and Grafana takes its user from a front
-# door alone and has every dashboard.
-# `sender` stands in for the edge too: it is the one address grafana.proxies trusts.
+# metrics arrive, a sender can only write, vmalert has its rules and Ceph's, Grafana takes its user from a front
+# door alone and has every dashboard, and what fires reaches the phone's ntfy topic.
+# `sender` stands in for the edge too: it is the one address grafana.proxies trusts, and it runs ntfy
+# (modules/services/ntfy) without the site in front.
 let
+  # The accounts' passwords, and the secrets the hosts' secrets.yaml would hold: the collector's password and
+  # ntfy's bcrypt hashes. Encrypted at build time to a key made then (web-secrets.sh).
+  passwords = { alertmanager = "monitoring-test-alertmanager"; phone = "monitoring-test-phone"; };
+  secrets = pkgs.runCommand "monitoring-test-secrets" { nativeBuildInputs = [ pkgs.age pkgs.sops pkgs.apacheHttpd pkgs.jq ]; } ''
+    hash() { htpasswd -bnBC 10 "" "$1" | tr -d ':\n'; }
+    plain=$(jq -n --arg am "$(hash ${passwords.alertmanager})" --arg phone "$(hash ${passwords.phone})" \
+      '{"ntfy-password": "${passwords.alertmanager}", "ntfy-hash-alertmanager": $am, "ntfy-hash-phone": $phone}')
+    ${builtins.readFile ./web-secrets.sh}
+  '';
+  testSops = {
+    imports = [ self.inputs.sops-nix.nixosModules.sops ];
+    sops = {
+      defaultSopsFile = "${secrets}/secrets.yaml";
+      # sops-nix refuses a key in the store, it's copied out before the secrets are set up.
+      age.keyFile = "/run/monitoring-test-age-key";
+      validateSopsFiles = false;
+    };
+    system.activationScripts = {
+      monitoringTestAgeKey = lib.stringAfter [ "specialfs" ] "install -m 600 ${secrets}/key.txt /run/monitoring-test-age-key";
+      setupSecrets.deps = [ "monitoringTestAgeKey" ];
+    };
+  };
+
   # Only the options of modules/networking/labs.nix, whose routes are for incus, not the test network.
   # Without KVM the VMs are emulated, and node_exporter can take longer than vmagent's 10 s default.
   slowScrapes = { services.vmagent.prometheusConfig.global.scrape_timeout = "50s"; };
@@ -25,7 +50,7 @@ in
 
   nodes = {
     collector = { nodes, ... }: {
-      imports = [ labs slowScrapes ../modules/services/monitoring/collector.nix ];
+      imports = [ labs slowScrapes testSops ../modules/services/monitoring/collector.nix ];
       homelab.monitoring = {
         shipTo = "collector";
         collector = {
@@ -36,6 +61,8 @@ in
           url = "http://collector:9427/";
           proxies = [ nodes.sender.networking.primaryIPAddress ];
         };
+        # Plain HTTP to ntfy on the sender, the edge's site isn't here.
+        alerts.ntfy = "http://sender:2586/alerts";
       };
       # VictoriaLogs, VictoriaMetrics, Grafana and vmalert, as the host's homelab.vm.
       virtualisation.memorySize = 2048;
@@ -43,11 +70,25 @@ in
     };
 
     sender = {
-      imports = [ labs slowScrapes ../modules/services/monitoring ];
+      imports = [ labs slowScrapes testSops ../modules/services/monitoring ../modules/services/ntfy ];
       homelab.monitoring.shipTo = "collector";
+      homelab.ntfy = {
+        enable = true;
+        domain = "sender";
+        users = {
+          phone.alerts = "ro";
+          alertmanager.alerts = "wo";
+        };
+      };
+      # On the edge the site in front answers, here ntfy itself.
+      services.ntfy-sh.settings.listen-http = lib.mkForce ":2586";
+      networking.firewall.allowedTCPPorts = [ 2586 ];
       environment.systemPackages = [ pkgs.curl pkgs.jq ];
     };
   };
 
-  testScript = builtins.readFile ./monitoring.py;
+  testScript = ''
+    PHONE = "phone:${passwords.phone}"
+    ALERTMANAGER = "alertmanager:${passwords.alertmanager}"
+  '' + builtins.readFile ./monitoring.py;
 }

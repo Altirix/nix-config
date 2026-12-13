@@ -25,8 +25,8 @@ VM, root or not, only cuts it off. The router's DHCP server for VLAN 100 is off,
 
 Each zone's policy is on the router (Router, below): every VM takes its time from the router
 (`networking.timeServers` in `modules/virtual.nix`) and may license against dls; home reaches the work zone on every
-port and the rest on ssh, RDP and http; the shared zone opens nothing but its logs and its time, so a taken auth or
-monitoring VM can't reach the internet, the router, home or another VM (their deploys push the whole closure, no
+port and the rest on ssh, RDP and http; the shared zone opens nothing but its logs and its time (and monitoring's alerts to ntfy on the edge,
+`10.0.0.1:443`), so a taken auth or monitoring VM can't reach the internet, the router, home or another VM (their deploys push the whole closure, no
 `--use-substitutes`); no zone reaches anything private except through those holes; the agents zone is the MCP
 README's (modules/services/mcp/README.md).
 

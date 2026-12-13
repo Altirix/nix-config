@@ -7,6 +7,7 @@
     ./services/web
     ./services/sso/gateway.nix
     ./services/cache
+    ./services/ntfy
     ./services/backup
   ];
 

@@ -111,15 +111,33 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `ZpoolNotOnline` | a zpool is degraded, faulted or offline |
 | `SmartFailing`, `NvmeCriticalWarning` | a disk fails its SMART check or an NVMe disk reports a critical warning |
 
-Nothing sends alerts out: the shared zone opens nothing. To get them on a phone, run an Alertmanager the VM can
-reach, set `homelab.monitoring.alerts.notifier` to its URL and add a router rule from `10.100.0.11` to its address
-and port only.
+### To the phone
+
+Alertmanager on the VM (`127.0.0.1:9093`, `config/alertmanager.yml`) sends what fires to the ntfy topic
+`homelab.monitoring.alerts.ntfy`, ntfy on the edge ([ntfy README](../ntfy/README.md)).
+
+| Item | Value |
+|---|---|
+| Grouping | one message per alert and host, 30 s after it fires |
+| Repeat | every 12 hours while it fires |
+| Resolved | a message when it stops |
+| Account | `alertmanager`, password `ntfy-password` in `hosts/virtual/monitoring/secrets.yaml` |
+| Way out | `10.0.0.1:443` only, router rule `labs: monitoring to ntfy` |
+
+To silence an alert for a time, on the VM:
+
+```sh
+amtool --alertmanager.url=http://127.0.0.1:9093 silence add alertname=HostRebooted --duration=2h --comment=maintenance
+```
+
+Without `alerts.ntfy`, there is no Alertmanager and nothing goes out.
 
 ## Router (MikroTik)
 
 On the router (Altirix/Mikrotik), by address: `labs: logs in` (the edge, mgmt, home and labs to `9428`),
 `labs: rea ships logs` (ahead of `labs: rea opens nothing`), `labs: home reads logs` and `labs: edge reads logs`
-(`9427`). Metrics use the same ports, so the rules stay as they are. Anyone on home can read every log (MCP calls'
+(`9427`). Metrics use the same ports, so the rules stay as they are. `labs: monitoring to ntfy` (`10.100.0.11` to
+`10.0.0.1`, TCP `443`) is the VM's one way out, for alerts. Anyone on home can read every log (MCP calls'
 arguments included) at `/select/`: narrow `labs: home reads logs` to the machines that need it if that's too wide.
 
 ## Set up
@@ -143,3 +161,5 @@ arguments included) at `/select/`: narrow `labs: home reads logs` to the machine
    `monitoring.peacocks.me` at the VPS, deploy `auth` (it learns the site's callback) and `ionos-de`, then the other
    hosts. They start to send. A host deployed before the VM exists keeps its journal and up to 1 GB of metrics, and
    sends them once it can.
+4. For alerts on the phone, set up ntfy ([ntfy README](../ntfy/README.md#set-up)). The VM's own secret,
+   `ntfy-password`, is already in `hosts/virtual/monitoring/secrets.yaml`.

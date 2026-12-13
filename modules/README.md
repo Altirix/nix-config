@@ -7,7 +7,7 @@ compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, in
 compute/                 incus certificates
 storage.nix              HDD storage nodes (no host uses it yet)
 virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
-edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache module
+edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache and ntfy modules
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
@@ -38,7 +38,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          inventree/ (InvenTree), paperless/ (Paperless-ngx),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
-                         cache/ (attic binary cache, CI's, on the edge),
+                         cache/ (attic binary cache, CI's, on the edge), ntfy/ (push to the phone, on the edge),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the
@@ -51,4 +51,4 @@ Details: [networking/README.md](networking/README.md), [system/agents/README.md]
 [backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md),
 [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
-[paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).
+[ntfy](services/ntfy/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).

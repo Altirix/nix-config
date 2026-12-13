@@ -1,0 +1,21 @@
+# Alertmanager on the collector (alerts.nix): every alert vmalert sends goes to one ntfy topic, as the account
+# `alertmanager`. @url@ and @passwordFile@ are filled in by alerts.nix.
+route:
+  receiver: ntfy
+  # One message per alert and host. A new alert in a group waits group_wait, more of it group_interval. Still firing,
+  # it comes again after repeat_interval.
+  group_by: [alertname, instance]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+
+receivers:
+  - name: ntfy
+    webhook_configs:
+      # ntfy's own Alertmanager template makes the title and text, resolved alerts get a message too.
+      - url: "@url@?template=alertmanager"
+        send_resolved: true
+        http_config:
+          basic_auth:
+            username: alertmanager
+            password_file: "@passwordFile@"

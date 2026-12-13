@@ -24,6 +24,16 @@ in
   # Every 5 minutes, each audited MCP endpoint lists its tools (modules/services/web/README.md, Probe).
   homelab.web.probe.enable = true;
 
+  # modules/services/ntfy, the site below: the monitoring VM's alerts, read on the phone.
+  homelab.ntfy = {
+    enable = true;
+    domain = "ntfy.peacocks.me";
+    users = {
+      phone.alerts = "ro";
+      alertmanager.alerts = "wo";
+    };
+  };
+
   homelab.web.sites = {
     blog = {
       root = "/var/www/blog/public";
@@ -133,5 +143,14 @@ in
       upstream = "http://127.0.0.1:${toString config.homelab.cache.port}";
       maxBodySize = "0";
     };
+
+    # modules/services/ntfy. ntfy checks its own accounts. `/` as a location: unbuffered with long timeouts, so the
+    # phone's open subscription passes straight through.
+    ntfy = {
+      domains = [ config.homelab.ntfy.domain ];
+      https = true;
+      locations."/" = "http://127.0.0.1:${toString config.homelab.ntfy.port}/";
+    };
+
   };
 }
