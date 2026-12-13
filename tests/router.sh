@@ -45,7 +45,8 @@ homelab-router apply --yes --no-snapshot
 jq -e --argjson wanted "$wanted" '
   ."ip/dns/static" as $have
   | $wanted.dns | to_entries
-  | all(. as $w | [$have[] | select(.name == $w.key)] | length == 1 and .[0].address == $w.value and .[0].comment == $wanted.owner)
+  | all(. as $w | [$have[] | select(.name == $w.key and (.type // "A") == "A")]
+        | length == 1 and .[0].address == $w.value and .[0].comment == $wanted.owner)
 ' "$router" > /dev/null || fail "the DNS names are not as wanted"
 jq -e --argjson wanted "$wanted" '
   ."ip/firewall/filter" as $have
@@ -78,11 +79,27 @@ jq -e '[."ip/dns/static"[] | select(.name == "gone.labs.internal")] + [."ip/fire
   "$router" > /dev/null || fail "gone.labs.internal or the rule to gone is still there"
 
 # What does not have the mark is as it was: rules by hand, also one that looks like nix-config's, rules without a
-# comment, their order, other records.
+# comment, their order, other records, also records of another type that have a wanted name.
 untouched '[."ip/firewall/filter"[] | select(.".id" | IN("*1", "*2", "*4", "*5", "*6", "*9"))]' "a rule without the mark"
-untouched '[."ip/dns/static"[] | select(.".id" | IN("*1", "*4"))]' "a DNS record without the mark"
+untouched '[."ip/dns/static"[] | select(.".id" | IN("*1", "*4", "*5", "*6"))]' "a DNS record without the mark"
 
 homelab-router plan > /dev/null 2>&1 || fail "the second plan has changes"
+
+# A second item for something nix-config has. A record by hand with a wanted name stays, and so does nix-config's:
+# nothing changes. A second marked rule is a copy: one of the two goes, and the next plan has no changes.
+put() {
+  curl --fail --silent --show-error --request PUT --header "Content-Type: application/json" --data "$2" "$ROUTER_URL/rest/$1" > /dev/null
+}
+put ip/dns/static '{ "name": "mcp.labs.internal", "address": "10.9.9.9", "place-before": "*2" }'
+cp "$router" "$before"
+homelab-router plan > /dev/null 2>&1 || fail "a record by hand with the name of nix-config's record made changes"
+homelab-router apply --yes --no-snapshot
+untouched . "an apply beside a record by hand"
+put ip/firewall/filter "$(jq -c '."ip/firewall/filter"[] | select(.".id" == "*3") | del(.".id") + { "place-before": "*3" }' "$router")"
+homelab-router apply --yes --no-snapshot
+[[ $(jq '[."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to mcp")] | length' "$router") == 1 ]] \
+  || fail "the copy of a marked rule is still there"
+homelab-router plan > /dev/null 2>&1 || fail "the plan after a copy of a marked rule has changes"
 
 # A host that leaves nix-config: its name is in the state, and is removed. Nothing else changes.
 cp "$router" "$before"
@@ -146,7 +163,15 @@ rc=0
 homelab-router backup 2> /dev/null || rc=$?
 [[ $rc == 64 ]] || fail "backup without a directory should be a usage error (exit $rc)"
 
-# The password is in no file the tool leaves.
-if grep -rq "$ROUTER_PASSWORD" "$XDG_STATE_HOME"; then fail "the password is in $XDG_STATE_HOME"; fi
+# The copy for agents: the same export, where the MCP server reads it on its VM.
+export snapshotRoot=$TMPDIR/vm
+mkdir -p "$snapshotRoot/var/lib/router-export"
+homelab-router snapshot
+cmp -s "$snapshotRoot/var/lib/router-export/router.rsc" "$TMPDIR/export.rsc" || fail "the snapshot is not the export without secrets"
+
+# The password is in no file the tool leaves, also not in OpenTofu's plan, which is a zip file.
+[[ -f $XDG_STATE_HOME/homelab-router/plan.bin ]] || fail "there is no plan file to look into"
+python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$XDG_STATE_HOME/homelab-router/plan.bin" "$TMPDIR/plan"
+if grep -rq "$ROUTER_PASSWORD" "$XDG_STATE_HOME" "$TMPDIR/plan"; then fail "the password is in a file of the tool"; fi
 
 touch "$out"

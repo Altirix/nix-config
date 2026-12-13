@@ -3,7 +3,9 @@
     { ".id": "*1", "name": "router.lan", "address": "192.168.88.1", "type": "A", "comment": "defconf" },
     { ".id": "*2", "name": "mcp.labs.internal", "address": "10.100.1.11", "type": "A", "comment": "nix-config" },
     { ".id": "*3", "name": "gone.labs.internal", "address": "10.100.1.99", "type": "A", "comment": "nix-config" },
-    { ".id": "*4", "regexp": ".*\\.blocked$", "address": "0.0.0.0", "type": "A" }
+    { ".id": "*4", "regexp": ".*\\.blocked$", "address": "0.0.0.0", "type": "A" },
+    { ".id": "*5", "name": "auth.labs.internal", "address": "fd00:100::10", "type": "AAAA" },
+    { ".id": "*6", "name": "hass.labs.internal", "cname": "ha.example.net", "type": "CNAME" }
   ],
   "ip/firewall/filter": [
     { ".id": "*1", "chain": "forward", "action": "accept", "connection-state": "established,related", "comment": "labs: replies" },

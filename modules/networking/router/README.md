@@ -1,10 +1,11 @@
 # Router
 
 The router is a MikroTik RB4011. Its config and its policy are in
-[Altirix/Mikrotik](https://github.com/Altirix/Mikrotik). This module does two things:
+[Altirix/Mikrotik](https://github.com/Altirix/Mikrotik). This module does three things:
 
 1. It puts the part of the router's config that the hosts decide on the router (`homelab-router apply`).
 2. It copies the router's export to the `mcp` VM, where agents read it (`homelab-router snapshot`).
+3. It writes the export into Altirix/Mikrotik, with and without its secrets (`homelab-router backup`).
 
 ## Who decides what
 
@@ -14,7 +15,7 @@ The router is a MikroTik RB4011. Its config and its policy are in
 | `nix-config: labs: edge to <host>`: the ports that the edge proxies to on a host | the edge's `homelab.web.sites` and each host's `homelab.publish` | `homelab-router apply` |
 | All other config: zone policy, drops and their order, VLANs, WireGuard, users, keys, passwords, the C2 lists | Altirix/Mikrotik | a patch from that repo, by hand |
 
-`homelab-router` changes only the names and rules of the first two rows. It does not read or write the other config.
+`homelab-router apply` changes only the names and rules of the first two rows. It never writes the other config.
 
 `settings.nix` has the router's side: its address, the interface to the edge, the comment of each rule.
 Run `homelab-router show` to see the names and rules that the hosts ask for.
@@ -32,8 +33,11 @@ nix-config marks what it owns on the router. `owner` in `settings.nix` is the ma
 |---|---|
 | Has the mark, and a host asks for it | Makes it as the host asks: address, ports, place |
 | Has the mark, and no host asks for it | Removes it |
-| Has no mark, and a host asks for its name or its comment (`labs: edge to <host>`) | Adopts it: the item gets the mark, and is then as the first row |
-| Has no mark, and no host asks for it | Nothing, always |
+| Has no mark, a host asks for its name (an A record) or its comment (`labs: edge to <host>`), and no marked item is there for that | Adopts it: the item gets the mark, and is then as the first row |
+| Has no mark, all other cases | Nothing, always |
+
+A record of another type (AAAA, CNAME) with a host's name has no mark and stays. A second marked copy of a name or
+rule is removed.
 
 So do not give the mark to a record or rule that you make by hand: the next `apply` removes it. And do not change a
 marked item by hand: the next `apply` changes it back.
@@ -45,14 +49,14 @@ marked item by hand: the next `apply` changes it back.
 | `settings.nix` | Values of the router: address, interface, comments, names of instances that are not hosts |
 | `desired.nix` | Makes the names and rules from every host's config |
 | `config/main.tf` | The OpenTofu config: one DNS record for each name, one filter rule for each rule |
-| `config/pending.jq` | What the tool removes and moves itself, from the router's lists and the mark |
+| `config/pending.jq` | The one place that says what nix-config owns: which item on the router is which name or rule, and what the tool removes and moves itself |
 | `config/router-ca.crt` | The router's certificate authority (Set up) |
 | `scripts/homelab-router.sh` | The tool. `package.nix` wraps it with OpenTofu and the RouterOS provider |
 
 A run does this:
 
 1. It reads the router's DNS records and filter rules over REST.
-2. It adopts a record with the same name, and a rule with the same comment. It does not add them again.
+2. It adopts the record or rule that is already there for a name or rule (The mark). It does not add them again.
 3. It shows the plan: what OpenTofu adds and changes, then what the tool removes and moves itself.
    `apply` asks before it changes the router.
 4. OpenTofu adds new rules above `labs: edge only to its sites`, and changes the items that are not as wanted.
@@ -64,10 +68,12 @@ A run does this:
 A second run changes nothing: `plan` then exits with 0. Exit code 2 means that the router is not as nix-config wants.
 
 The state is in `~/.local/state/homelab-router`. It is a cache: delete it and the next run adopts all items again,
-and still removes what is no longer wanted. It holds no password.
+and still removes what is no longer wanted. No file there holds the password: OpenTofu's provider reads the user and
+the password from the environment, so they are not in the state and not in the plan file.
 
 `config/pending.jq` makes the list of step 5. OpenTofu does not remove items: it cannot remove what was never in
-its state, and the mark gives one rule that works with and without the state.
+its state, and the mark gives one rule that works with and without the state. The tool stops when OpenTofu's plan
+removes or replaces an item.
 
 ## Use
 
@@ -95,7 +101,7 @@ Run `snapshot` after a patch from Altirix/Mikrotik, so agents see the new config
 
 ## Set up
 
-Do this once. The router needs these items. Altirix/Mikrotik has the patch that makes them.
+Do this once. The router needs these items:
 
 | Item | Value |
 |---|---|
@@ -106,29 +112,64 @@ Do this once. The router needs these items. Altirix/Mikrotik has the patch that 
 
 The group has no `sensitive` and no `policy`. So the user cannot read keys or passwords, and cannot change users.
 
-1. Export the certificate authority on the router, as PEM. Commit it as `config/router-ca.crt`.
-2. Put the user and the password in the secrets:
+These commands were not run on the router yet. Run them one at a time, and look at the answer of each.
+
+1. Make a password on the deploy box:
 
    ```sh
-   sops secrets/router.yaml   # router-username: <user>, router-password: <hex>
+   openssl rand -hex 32
    ```
 
-3. Look at the first plan. It must adopt the rules and names that are on the router, and add only what is missing:
+2. On the router, make the certificates, the service, the group and the user. Put the password in the last command:
+
+   ```routeros
+   /certificate add name=router-ca common-name=router-ca key-usage=key-cert-sign,crl-sign days-valid=3650
+   /certificate sign router-ca
+   /certificate add name=router-rest common-name=10.10.0.1 subject-alt-name=IP:10.10.0.1 key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
+   /certificate sign router-rest ca=router-ca
+   /ip service set www-ssl certificate=router-rest address=10.10.0.0/24 disabled=no
+   /user group add name=nix-config policy=read,write,rest-api
+   /user add name=nix-config group=nix-config address=10.10.0.0/24 password=<the password>
+   /certificate export-certificate router-ca file-name=router-ca type=pem
+   ```
+
+3. On the deploy box, copy the certificate authority into the checkout, and commit it:
+
+   ```sh
+   scp admin@10.10.0.1:router-ca.crt modules/networking/router/config/router-ca.crt
+   ```
+
+4. Put the user and the password in the secrets:
+
+   ```sh
+   sops secrets/router.yaml   # router-username: nix-config, router-password: <the password>
+   ```
+
+5. Look at the first plan:
 
    ```sh
    homelab-router plan
    ```
 
-4. Apply it:
+   | The plan must | Why |
+   |---|---|
+   | Adopt the rules that were made by hand as `labs: edge to <host>`, and give them the mark | They are nix-config's from now on |
+   | Add only the names and rules that are missing | All other items are already there |
+   | Remove only names with the comment `nix-config` that you no longer use | No host asks for them. Put a name that you want to keep in `dns.extra` (`settings.nix`) |
+
+6. Apply it:
 
    ```sh
    homelab-router apply
    ```
 
-5. Remove `labs: edge reads logs` on the router. The rule `nix-config: labs: edge to logs` replaces it.
+7. Remove `labs: edge reads logs` on the router. The rule `nix-config: labs: edge to logs` replaces it:
 
-The first plan also adopts the rules that were made by hand as `labs: edge to <host>`, and gives them the mark. It
-removes the names that have the comment `nix-config` and that no host asks for. Read that list before you say yes.
+   ```routeros
+   /ip firewall filter remove [find comment="labs: edge reads logs"]
+   ```
+
+8. Make the first backup ([The backup in Altirix/Mikrotik](#the-backup-in-altirixmikrotik)).
 
 ## The export for agents
 
@@ -190,7 +231,7 @@ Altirix/Mikrotik's README says how to put the config back, and which items no ex
 | Limit | Why |
 |---|---|
 | Only TCP rules from the edge's sites | A forward (`homelab.wireguard.forwards`) and rules between VMs need a rule in Altirix/Mikrotik |
-| One change at a time | With parallel changes the RouterOS provider (1.99.1) puts some new rules at the end of the list |
+| One change at a time | With parallel changes the RouterOS provider (1.99.1) puts some new rules at the end of the list. The tool would move them, one change at a time keeps them in place |
 | The export is a copy | It is as new as the last `apply` or `snapshot` |
 
 `nix build .#checks.x86_64-linux.router` runs the tool against a stand-in for the router's REST API

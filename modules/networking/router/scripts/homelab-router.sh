@@ -4,9 +4,12 @@
 # ROUTER_REDACT (a sed script), SNAPSHOT_HOST, SNAPSHOT_FILE, BACKUP_PLAIN and BACKUP_SECRET.
 #
 # OpenTofu adds and changes the names and rules in ROUTER_TFVARS. Before each plan the tool reads what the router has
-# now, so a name or rule that is already there is adopted (main.tf), never added twice. What nix-config owns and no
-# longer wants, and a wanted rule in the wrong place, is the tool's own work (pending.jq): OpenTofu cannot remove what
-# was never in its state, and it does not move a rule.
+# now, and pending.jq says which item there is which wanted name or rule: that one is adopted, never added twice.
+# What nix-config owns and no longer wants, and a wanted rule in the wrong place, is the tool's own work: OpenTofu
+# cannot remove what was never in its state, and it does not move a rule.
+#
+# `apply` calls plan with `||`, and bash then does not stop at a failed command inside it. So each command that
+# plan runs has its own `|| die`.
 
 usage() {
   cat << 'EOF'
@@ -42,6 +45,8 @@ die() {
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/homelab-router
 tofu=(tofu "-chdir=$state")
+# What the router has now, as pending.jq reads it. fetch writes it, main.tf and this tool read it.
+now=$state/current/pending.json
 # Set by prepare: the REST API's address, and curl's option for its certificate authority.
 url=
 ca=()
@@ -50,61 +55,64 @@ export TF_IN_AUTOMATION=1
 credentials() {
   if [[ -z ${ROUTER_USERNAME:-} || -z ${ROUTER_PASSWORD:-} ]]; then
     [[ -f secrets/router.yaml ]] || die "set ROUTER_USERNAME and ROUTER_PASSWORD, or run it where secrets/router.yaml is"
-    ROUTER_USERNAME=$(sops --decrypt --extract '["router-username"]' secrets/router.yaml)
-    ROUTER_PASSWORD=$(sops --decrypt --extract '["router-password"]' secrets/router.yaml)
+    ROUTER_USERNAME=$(sops --decrypt --extract '["router-username"]' secrets/router.yaml) \
+      || die "could not read router-username from secrets/router.yaml"
+    ROUTER_PASSWORD=$(sops --decrypt --extract '["router-password"]' secrets/router.yaml) \
+      || die "could not read router-password from secrets/router.yaml"
   fi
-  export TF_VAR_username=$ROUTER_USERNAME TF_VAR_password=$ROUTER_PASSWORD
+  # The provider reads these itself. As OpenTofu variables they would be in the plan file.
+  export ROS_USERNAME=$ROUTER_USERNAME ROS_PASSWORD=$ROUTER_PASSWORD
 }
 
 # One request to the REST API: rest METHOD PATH [JSON]. The answer is on stdout.
 rest() {
   local quoted body=()
-  # curl reads the password from its config on stdin, so it is not in the process list.
+  # curl reads the password from its config on stdin, so it is not in the process list. printf is a part of bash.
   quoted=${ROUTER_USERNAME}:${ROUTER_PASSWORD}
   quoted=${quoted//\\/\\\\}
   quoted=${quoted//\"/\\\"}
   if [[ -n ${3:-} ]]; then body=(--header "Content-Type: application/json" --data "$3"); fi
-  curl --fail --silent --show-error --max-time 30 "${ca[@]}" --config - --request "$1" "${body[@]}" \
-    "$url/rest/$2" <<< "user = \"$quoted\""
+  printf 'user = "%s"\n' "$quoted" | curl --fail --silent --show-error --max-time 30 "${ca[@]}" --config - \
+    --request "$1" "${body[@]}" "$url/rest/$2"
 }
 
-# What the router has now, into the work directory: main.tf reads both lists to adopt what is already there.
+# What the router has now, into the work directory, and what pending.jq makes of it.
 fetch() {
   local list
   for list in dns=ip/dns/static filter=ip/firewall/filter; do
     rest GET "${list#*=}" > "$state/current/${list%%=*}.json" || die "could not read ${list#*=} from $url"
   done
+  jq -n --slurpfile wanted "$ROUTER_TFVARS" --slurpfile dns "$state/current/dns.json" \
+    --slurpfile filter "$state/current/filter.json" -f "$ROUTER_ROOT/pending.jq" > "$now" \
+    || die "could not work out which items on the router are nix-config's"
 }
 
-# Names and rules that nix-config no longer wants leave the state, so OpenTofu plans no removal. The tool removes
-# them on the router itself (pending), the same way with and without a state.
+# The state follows the router, not the other way. An item leaves the state when nix-config no longer wants it, so
+# OpenTofu plans no removal: the tool removes it on the router itself (settle), the same way with and without a
+# state. It also leaves when pending.jq adopts another item on the router for it, so both agree which one it is.
 forget() {
   local address addresses
-  addresses=$("${tofu[@]}" show -json | jq -r --slurpfile wanted "$ROUTER_TFVARS" '
+  addresses=$("${tofu[@]}" show -json | jq -r --slurpfile now "$now" --slurpfile wanted "$ROUTER_TFVARS" '
     .values.root_module.resources[]?
-    | select((.type == "routeros_ip_dns_record" and (.index | in($wanted[0].dns) | not))
-        or (.type == "routeros_ip_firewall_filter" and (.index | in($wanted[0].rules) | not)))
+    | ({ routeros_ip_dns_record: "dns", routeros_ip_firewall_filter: "rules" }[.type] // empty) as $kind
+    | .index as $key
+    | select(($wanted[0][$kind] | has($key) | not) or ($now[0].adopt[$kind][$key] // .values.id) != .values.id)
     | .address') || die "could not read the state"
   while IFS= read -r address; do
     [[ -z $address ]] || "${tofu[@]}" state rm "$address" > /dev/null || die "could not take $address out of the state"
   done <<< "$addresses"
 }
 
-# What the tool changes on the router itself, as JSON (pending.jq), from the lists that fetch read.
-pending() {
-  jq -n --slurpfile wanted "$ROUTER_TFVARS" --slurpfile dns "$state/current/dns.json" \
-    --slurpfile filter "$state/current/filter.json" -f "$ROUTER_ROOT/pending.jq"
-}
-
 # The work directory: main.tf, the variables, what the router has now, and OpenTofu's state.
 prepare() {
   credentials
-  mkdir -p "$state/current"
-  chmod 700 "$state"
-  install -m 644 "$ROUTER_ROOT/main.tf" "$state/main.tf"
+  mkdir -p "$state/current" || die "could not make $state"
+  chmod 700 "$state" || die "could not close $state to other users"
+  install -m 644 "$ROUTER_ROOT/main.tf" "$state/main.tf" || die "could not write $state/main.tf"
 
   url=${ROUTER_URL:-$(jq -r .hosturl "$ROUTER_TFVARS")}
-  jq --arg url "$url" '.hosturl = $url' "$ROUTER_TFVARS" > "$state/homelab.auto.tfvars.json"
+  jq --arg url "$url" '.hosturl = $url' "$ROUTER_TFVARS" > "$state/homelab.auto.tfvars.json" \
+    || die "could not write $state/homelab.auto.tfvars.json"
 
   ca=()
   if [[ $url == https://* ]]; then
@@ -127,17 +135,22 @@ tofu_changes=0
 
 # OpenTofu's plan, then the tool's own changes. The exit code is 2 when either has something to do.
 plan() {
-  local rc=0 todo
+  local rc=0 removes
   prepare
   "${tofu[@]}" plan -input=false -detailed-exitcode -out=plan.bin || rc=$?
   tofu_changes=$rc
   ((rc == 0 || rc == 2)) || return "$rc"
-  todo=$(pending) || die "could not list what to remove and move"
-  if [[ $(jq '(.remove + .move) | length' <<< "$todo") != 0 ]]; then
+
+  # OpenTofu only adds and changes. A plan that removes would replace an item, and no change in nix-config asks
+  # for that.
+  removes=$("${tofu[@]}" show -json plan.bin | jq -r '[.resource_changes[]? | select(.change.actions | index("delete")) | .address] | join(", ")') \
+    || die "could not read the plan"
+  [[ -z $removes ]] || die "OpenTofu's plan removes $removes. The tool does not let it remove an item: nothing was changed"
+
+  if [[ $(jq '(.remove + .move) | length' "$now") != 0 ]]; then
     echo
     echo "homelab-router: apply also does this, it is not in OpenTofu's plan:"
-    jq -r '(.remove[] | "  - remove \(.text)"), (.move[] | "  ~ move \(.text) above \"\(.before)\"")' \
-      <(jq '.before as $before | .move |= map(. + { before: $before })' <<< "$todo")
+    jq -r '.before as $before | (.remove[] | "  - remove \(.text)"), (.move[] | "  ~ move \(.text) above \"\($before)\"")' "$now"
     rc=2
   fi
   return "$rc"
@@ -147,26 +160,24 @@ plan() {
 # that are below `rules_before`, where they match nothing. The provider places a rule only when it adds it, and with
 # several changes at once it puts some new rules at the end of the list.
 settle() {
-  local todo line lines
+  local line lines before
   fetch
-  todo=$(pending) || die "could not list what to remove and move"
-  mapfile -t lines < <(jq -r '.remove[] | "\(.path)/\(.id)\t\(.text)"' <<< "$todo")
+  before=$(jq -r .before "$now")
+  mapfile -t lines < <(jq -r '.remove[] | "\(.path)/\(.id)\t\(.text)"' "$now")
   for line in "${lines[@]}"; do
     rest DELETE "${line%%$'\t'*}" > /dev/null || die "could not remove ${line#*$'\t'}"
     echo "homelab-router: removed ${line#*$'\t'}"
   done
-  if [[ $(jq '.move | length' <<< "$todo") != 0 ]]; then
-    rest POST ip/firewall/filter/move "$(jq -c '{ numbers: ([.move[].id] | join(",")), destination: .anchor }' <<< "$todo")" > /dev/null \
-      || die "could not move the rules above \"$(jq -r .before <<< "$todo")\""
-    jq -r '.move[] | "homelab-router: moved \(.text) above \"\(.before)\""' \
-      <(jq '.before as $before | .move |= map(. + { before: $before })' <<< "$todo")
+  if [[ $(jq '.move | length' "$now") != 0 ]]; then
+    rest POST ip/firewall/filter/move "$(jq -c '{ numbers: ([.move[].id] | join(",")), destination: .anchor }' "$now")" > /dev/null \
+      || die "could not move the rules above \"$before\""
+    jq -r --arg before "$before" '.move[] | "homelab-router: moved \(.text) above \"\($before)\""' "$now"
   fi
 
   # The router must now be as wanted.
   fetch
-  todo=$(pending) || die "could not list what to remove and move"
-  [[ $(jq '(.remove + .move) | length' <<< "$todo") == 0 ]] \
-    || die "the router still has this to remove or move: $(jq -r '[(.remove + .move)[].text] | join(", ")' <<< "$todo")"
+  [[ $(jq '(.remove + .move) | length' "$now") == 0 ]] \
+    || die "the router still has this to remove or move: $(jq -r '[(.remove + .move)[].text] | join(", ")' "$now")"
 }
 
 # The router's export on stdout: `hide` without the fields that RouterOS knows as secret, `show` with them.
@@ -178,40 +189,43 @@ router_export() {
 }
 
 # The export without its secrets. `hide-sensitive` only hides the fields RouterOS knows as secret, ROUTER_REDACT
-# (settings.nix) removes the rest. export_raw is the export before that, export_text after it.
+# (settings.nix) removes the rest. export_raw is the export before that, export_text after it. export_raw still has
+# those secrets: it only goes through pipes, never through a here-string, which bash can keep in a file.
 export_raw=
 export_text=
 read_export() {
-  export_raw=$(router_export hide)
+  export_raw=$(router_export hide) || die "could not read the export from $ROUTER_SSH"
   [[ $'\n'$export_raw == *$'\n/interface'* ]] || die "$ROUTER_SSH did not answer with an export"
-  export_text=$(sed -E -f "$ROUTER_REDACT" <<< "$export_raw")
+  export_text=$(printf '%s\n' "$export_raw" | sed -E -f "$ROUTER_REDACT") || die "could not take the secrets out of the export"
 }
 
 snapshot() {
   [[ -n $SNAPSHOT_HOST ]] || die "no host runs the router MCP server, there is nowhere to copy the export to"
   read_export
   # shellcheck disable=SC2029 # the path is this side's
-  ssh "${HOMELAB_DEPLOY_USER:-admin}@$SNAPSHOT_HOST" "cat > '$SNAPSHOT_FILE.new' && mv '$SNAPSHOT_FILE.new' '$SNAPSHOT_FILE'" <<< "$export_text"
+  ssh "${HOMELAB_DEPLOY_USER:-admin}@$SNAPSHOT_HOST" "cat > '$SNAPSHOT_FILE.new' && mv '$SNAPSHOT_FILE.new' '$SNAPSHOT_FILE'" <<< "$export_text" \
+    || die "could not copy the export to $SNAPSHOT_HOST"
   echo "homelab-router: $(wc -l <<< "$export_text") lines of export are on $SNAPSHOT_HOST"
 }
 
 # Both exports into a clone of Altirix/Mikrotik. The export with its secrets is never in a file as plain text: it goes
 # from ssh to sops through pipes. Nothing in the clone changes when a step fails.
 backup() {
-  local dir=$1 secret
+  local dir=$1 secret new
   [[ -f $dir/.sops.yaml ]] || die "$dir has no .sops.yaml, so sops has no key for $BACKUP_SECRET"
   read_export
-  secret=$(router_export show)
+  secret=$(router_export show) || die "could not read the export with secrets from $ROUTER_SSH"
   [[ $'\n'$secret == *$'\n/interface'* ]] || die "$ROUTER_SSH did not answer with an export"
   # The first lines are the time of the export, the rest is the same when the router showed no secret.
-  if [[ $(printf '%s\n' "$secret" | grep -v '^#') == "$(grep -v '^#' <<< "$export_raw")" ]]; then
+  if [[ $(printf '%s\n' "$secret" | grep -v '^#') == "$(printf '%s\n' "$export_raw" | grep -v '^#')" ]]; then
     die "the export with secrets has no more than the export without: the ssh user needs the policy \"sensitive\""
   fi
-  printf '%s\n' "$secret" | (cd "$dir" && sops encrypt --filename-override "$BACKUP_SECRET" /dev/stdin) > "$dir/$BACKUP_SECRET.new" || {
-    rm -f "$dir/$BACKUP_SECRET.new"
+  new=${dir:?}/${BACKUP_SECRET:?}.new
+  printf '%s\n' "$secret" | (cd "$dir" && sops encrypt --filename-override "$BACKUP_SECRET" /dev/stdin) > "$new" || {
+    rm -f -- "$new"
     die "sops could not encrypt $BACKUP_SECRET, look at the rules in $dir/.sops.yaml"
   }
-  mv "$dir/$BACKUP_SECRET.new" "$dir/$BACKUP_SECRET"
+  mv -- "$new" "$dir/$BACKUP_SECRET"
   printf '%s\n' "$export_text" > "$dir/$BACKUP_PLAIN"
   echo "homelab-router: $BACKUP_PLAIN and $BACKUP_SECRET are in $dir, commit both"
 }

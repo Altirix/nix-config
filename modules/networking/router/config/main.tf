@@ -1,11 +1,13 @@
 # The part of the router that nix-config decides: DNS names and firewall rules, from homelab.auto.tfvars.json
 # (../desired.nix). Everything else on the router stays as it is: OpenTofu only changes what is declared here.
 #
-# A record or rule that is already on the router is adopted, not added again: records by name, rules by comment.
-# So the state file is a cache. Without it, the next plan adopts everything again. It holds no secret.
+# A record or rule that is already on the router is adopted, not added again. homelab-router says which item is
+# which before each plan (current/pending.json, made by pending.jq). So the state file is a cache: without it, the
+# next plan adopts everything again. It holds no secret: the user and the password come from the environment
+# (ROS_USERNAME, ROS_PASSWORD), not from variables, which OpenTofu would write into the plan file.
 #
 # Nothing is removed here: homelab-router takes what is no longer wanted out of the state before each plan, and
-# removes it on the router itself (pending.jq). That works the same with and without a state.
+# removes it on the router itself. That works the same with and without a state. It refuses a plan that removes.
 
 terraform {
   required_providers {
@@ -16,17 +18,6 @@ terraform {
 variable "hosturl" {
   type        = string
   description = "URL of the router's REST API."
-}
-
-variable "username" {
-  type        = string
-  description = "RouterOS user. Set TF_VAR_username."
-}
-
-variable "password" {
-  type        = string
-  sensitive   = true
-  description = "Password of the user. Set TF_VAR_password."
 }
 
 variable "ca_certificate" {
@@ -58,7 +49,7 @@ variable "rules" {
     dst_port         = optional(string)
     in_interface     = optional(string)
   }))
-  description = "Firewall filter rules. The comment is the rule's name on the router. A rule that has `adopt_comment`, the comment from before the owner's mark, is adopted and gets the new comment."
+  description = "Firewall filter rules. The comment is the rule's name on the router. `adopt_comment` is the comment from before the owner's mark: pending.jq adopts a rule that has it."
 }
 
 variable "rules_before" {
@@ -68,32 +59,16 @@ variable "rules_before" {
 
 provider "routeros" {
   hosturl        = var.hosturl
-  username       = var.username
-  password       = var.password
   ca_certificate = var.ca_certificate
 }
 
 locals {
-  # What is on the router now, as its REST API lists it. homelab-router fetches both before each plan: a data source
-  # would keep the password in the state.
-  current = {
-    dns    = jsondecode(file("${path.module}/current/dns.json"))
-    filter = jsondecode(file("${path.module}/current/filter.json"))
-  }
-
-  # Name or comment to ids. A name or comment can be on the router twice, the first one is adopted.
-  dns_ids    = { for record in local.current.dns : record.name => record[".id"]... if can(record.name) }
-  filter_ids = { for rule in local.current.filter : rule.comment => rule[".id"]... if can(rule.comment) }
-
-  # The rule on the router for each wanted rule: by its comment, else by the comment it had before the owner's mark.
-  rule_ids = {
-    for key, rule in var.rules : key => try(local.filter_ids[rule.comment][0], local.filter_ids[rule.adopt_comment][0])
-    if contains(keys(local.filter_ids), rule.comment) || contains(keys(local.filter_ids), rule.adopt_comment)
-  }
+  # Which item on the router is which wanted name or rule, and the rule that new rules go above.
+  current = jsondecode(file("${path.module}/current/pending.json"))
 }
 
 import {
-  for_each = { for name, _ in var.dns : name => local.dns_ids[name][0] if contains(keys(local.dns_ids), name) }
+  for_each = local.current.adopt.dns
   to       = routeros_ip_dns_record.record[each.key]
   id       = each.value
 }
@@ -108,7 +83,7 @@ resource "routeros_ip_dns_record" "record" {
 }
 
 import {
-  for_each = local.rule_ids
+  for_each = local.current.adopt.rules
   to       = routeros_ip_firewall_filter.rule[each.key]
   id       = each.value
 }
@@ -127,13 +102,13 @@ resource "routeros_ip_firewall_filter" "rule" {
   in_interface     = each.value.in_interface
 
   # Only read when the rule is made.
-  place_before = try(local.filter_ids[var.rules_before][0], null)
+  place_before = local.current.anchor
 
   lifecycle {
     ignore_changes = [place_before]
 
     precondition {
-      condition     = contains(keys(local.filter_ids), var.rules_before)
+      condition     = local.current.anchor != null
       error_message = "The router has no rule with the comment \"${var.rules_before}\" to put new rules above."
     }
   }
