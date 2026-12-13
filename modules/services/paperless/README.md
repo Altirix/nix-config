@@ -9,7 +9,7 @@ removed.
 
 ## Router (MikroTik)
 
-`labs: edge to paperless` (80) and `labs: mcp to paperless` (8000) on the router. `homelab-router apply` makes the
+`nix-config: labs: edge to paperless` (80) and `labs: mcp to paperless` (8000) on the router. `homelab-router apply` makes the
 first ([modules/networking/router/README.md](../../networking/router/README.md)), the second is in Altirix/Mikrotik.
 
 ## Set up

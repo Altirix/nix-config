@@ -29,7 +29,7 @@ hostname:MikroTik app_name:c2-hit                                  # the router:
 ## Router (MikroTik)
 
 On the router (Altirix/Mikrotik): `labs: logs in` (the edge, mgmt, home and labs), `labs: rea ships logs`
-(ahead of `labs: rea opens nothing`), `labs: home reads logs`. The edge reads through `labs: edge to logs`, which `homelab-router apply` makes
+(ahead of `labs: rea opens nothing`), `labs: home reads logs`. The edge reads through `nix-config: labs: edge to logs`, which `homelab-router apply` makes
 ([modules/networking/router/README.md](../../networking/router/README.md)). Anyone on home can read every log (MCP calls' arguments
 included), narrow `labs: home reads logs` to the machines that need it if that's too wide.
 

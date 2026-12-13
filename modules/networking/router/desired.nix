@@ -61,7 +61,8 @@ let
       (address: targets:
         let name = onLabs.${address}; in
         lib.nameValuePair "${edge}-to-${name}" {
-          comment = settings.edge.comment name;
+          comment = "${settings.owner}: ${settings.edge.comment name}";
+          adopt_comment = settings.edge.comment name;
           chain = "forward";
           action = "accept";
           connection_state = "new";
@@ -84,7 +85,7 @@ assert lib.assertMsg (lib.length readers <= 1) "router: more than one host runs 
   # config/main.tf's variables, but the user and password.
   tfvars = {
     hosturl = settings.url;
-    dns_comment = settings.dns.comment;
+    inherit (settings) owner;
     rules_before = settings.edge.before;
     inherit dns rules;
   };

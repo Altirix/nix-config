@@ -3,6 +3,9 @@
 #
 # A record or rule that is already on the router is adopted, not added again: records by name, rules by comment.
 # So the state file is a cache. Without it, the next plan adopts everything again. It holds no secret.
+#
+# Nothing is removed here: homelab-router takes what is no longer wanted out of the state before each plan, and
+# removes it on the router itself (pending.jq). That works the same with and without a state.
 
 terraform {
   required_providers {
@@ -37,14 +40,15 @@ variable "dns" {
   description = "Static DNS A records, name to address."
 }
 
-variable "dns_comment" {
+variable "owner" {
   type        = string
-  description = "Comment on every record made here. Records with it that are not in `dns` are reported."
+  description = "Comment on every record made here: the mark of what nix-config owns. Rule comments start with it."
 }
 
 variable "rules" {
   type = map(object({
     comment          = string
+    adopt_comment    = string
     chain            = string
     action           = string
     connection_state = optional(string)
@@ -54,7 +58,7 @@ variable "rules" {
     dst_port         = optional(string)
     in_interface     = optional(string)
   }))
-  description = "Firewall filter rules. The comment is the rule's name on the router."
+  description = "Firewall filter rules. The comment is the rule's name on the router. A rule that has `adopt_comment`, the comment from before the owner's mark, is adopted and gets the new comment."
 }
 
 variable "rules_before" {
@@ -81,10 +85,11 @@ locals {
   dns_ids    = { for record in local.current.dns : record.name => record[".id"]... if can(record.name) }
   filter_ids = { for rule in local.current.filter : rule.comment => rule[".id"]... if can(rule.comment) }
 
-  dns_not_wanted = sort([
-    for record in local.current.dns : record.name
-    if can(record.name) && try(record.comment, "") == var.dns_comment && !contains(keys(var.dns), try(record.name, ""))
-  ])
+  # The rule on the router for each wanted rule: by its comment, else by the comment it had before the owner's mark.
+  rule_ids = {
+    for key, rule in var.rules : key => try(local.filter_ids[rule.comment][0], local.filter_ids[rule.adopt_comment][0])
+    if contains(keys(local.filter_ids), rule.comment) || contains(keys(local.filter_ids), rule.adopt_comment)
+  }
 }
 
 import {
@@ -99,11 +104,11 @@ resource "routeros_ip_dns_record" "record" {
   name    = each.key
   type    = "A"
   address = each.value
-  comment = var.dns_comment
+  comment = var.owner
 }
 
 import {
-  for_each = { for key, rule in var.rules : key => local.filter_ids[rule.comment][0] if contains(keys(local.filter_ids), rule.comment) }
+  for_each = local.rule_ids
   to       = routeros_ip_firewall_filter.rule[each.key]
   id       = each.value
 }
@@ -131,14 +136,5 @@ resource "routeros_ip_firewall_filter" "rule" {
       condition     = contains(keys(local.filter_ids), var.rules_before)
       error_message = "The router has no rule with the comment \"${var.rules_before}\" to put new rules above."
     }
-  }
-}
-
-# Records that carry the comment but are not in `dns`, and were never in this state: every plan warns of them.
-# Remove them on the router by hand.
-check "dns_not_wanted" {
-  assert {
-    condition     = length(local.dns_not_wanted) == 0
-    error_message = "The router has DNS records with the comment \"${var.dns_comment}\" that nix-config does not name: ${join(", ", local.dns_not_wanted)}. Remove them by hand."
   }
 }

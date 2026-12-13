@@ -8,7 +8,7 @@ user.
 
 ## Router (MikroTik)
 
-`labs: edge to inventree` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
+`nix-config: labs: edge to inventree` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
 
 ## Set up
 

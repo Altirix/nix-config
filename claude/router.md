@@ -10,6 +10,7 @@ Last update: 2026-12-13.
 |---|---|
 | Agents read the router's config, read-only | An MCP server over a copy of the export. No credential of the router on a lab VM. |
 | Generate from the hosts | Only what the hosts already decide: DNS names and `labs: edge to <host>`. |
+| Mark what nix-config owns | The owner chose a `nix-config` prefix on the rules' comments. The tool removes marked items that no host asks for, with or without a state. |
 | Keep manual settings | The tool must keep what is set by hand on the router, secrets above all. |
 | Tool | The owner asked for an infrastructure-as-code tool. OpenTofu with `terraform-routeros/routeros` was my choice. |
 
@@ -53,7 +54,13 @@ Last update: 2026-12-13.
   end of the list, below the drop. So the tool applies with `-parallelism=1` and checks the order after.
 - A data source for the REST lists keeps the request headers in the state, the password with them. So the tool
   reads the lists with curl and `main.tf` reads the files.
-- A second plan prints no outputs. So the report of DNS records that are not wanted is a `check` block.
+- OpenTofu removes nothing. `forget` takes what is no longer wanted out of the state before each plan, and `settle`
+  removes it over REST from the router's own lists (`config/pending.jq`). So there is one way to remove, with and
+  without a state.
+- The move is `POST /rest/ip/firewall/filter/move` with `numbers` and `destination`. That is the request that the
+  provider's own `routeros_move_items` sends (seen with a server that records requests). Not run on a real router.
+- The real export (2026-11-15) has one marked record that no host asks for: `pcb.labs.internal`. The first apply
+  removes it.
 - `nodes` in `wsl.nix` has the chromebook installers too. `desired.nix` reads options with `or`, so they do no harm.
 - A Mikrotik patch needs a fresh export first (that repo's CLAUDE.md). Ask the owner for one before you write the
   patch for the REST user, the certificate and `www-ssl`.

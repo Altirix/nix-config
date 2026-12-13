@@ -57,8 +57,8 @@ hypervisors pin each VM to its address (`security.ipv4_filtering`, networking/RE
 VXLAN goes VM to VM past the router.
 
 Who gets in, and what they open, is on the router. `homelab-router apply` makes the three edge rules from what
-each VM publishes ([modules/networking/router/README.md](../../networking/router/README.md)): `labs: edge to mcp` (the public
-servers' ports, `public = true`, From outside), `labs: edge to mcp-web`, `labs: edge to rea`. The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
+each VM publishes ([modules/networking/router/README.md](../../networking/router/README.md)): `nix-config: labs: edge to mcp` (the public
+servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to rea`. The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
 (no other tunnel peer reaches either VM), `labs: rea opens nothing` (not the router, labs, home or out the
 tunnel) and `labs: nothing private` (mcp and mcp-web reach the internet, for context7, nixos, fetch, searxng and the playwrights,
 but never home, mgmt, labs or the edge's tunnel address). ssh from home still reaches them for deploys (`labs: home ssh, rdp`).
@@ -84,7 +84,7 @@ add chain=input action=drop connection-state=new src-address=<rea v6> comment="l
 ```
 
 Check with `/ip firewall filter print stats where comment~"mcp|rea"`: the edge's 502s with
-`labs: edge only to its sites` counting mean a port missing from `labs: edge to mcp`. If the router
+`labs: edge only to its sites` counting mean a port missing from `nix-config: labs: edge to mcp`. If the router
 ever masquerades into labs, the edge arrives as `10.100.0.1` instead of `10.0.0.1` and every edge rule misses.
 
 ## From outside
@@ -101,10 +101,10 @@ request needs `Authorization: Bearer <token>`, one token per client in `hosts/ed
 can be revoked, and the access log (the journal's `nginx_access`, on to the logs VM) names the client. OAuth
 sign-in through Kanidm (`modules/services/sso`) is ready to replace the tokens later (`oauth` in place of `tokens` on
 the site, its `mcp` and `mcp-cli` clients already exist), MCP doesn't use it yet. The router only lets the edge's tunnel
-address `10.0.0.1` in on the exposed servers' ports (`labs: edge to mcp`), so a compromised edge still
+address `10.0.0.1` in on the exposed servers' ports (`nix-config: labs: edge to mcp`), so a compromised edge still
 doesn't reach the others. Never add a wireguard forward to `10.100.1.11`, `.12` or `.13`: forwards arrive from
 `10.0.0.1` too and would skip the token. Exposing another server takes both: `public = true` on it, and
-`homelab-router apply`, which adds its port to its VM's `labs: edge to` rule.
+`homelab-router apply`, which adds its port to its VM's `nix-config: labs: edge to` rule.
 
 REA is also routed, `https://mcp.peacocks.me/rea/` → its own VM's nginx `10.100.1.12:8101`, on the same
 token. It runs code a caller hands it but reaches nothing (no secrets, the router drops what it opens,
@@ -293,7 +293,7 @@ same display: IceWM (`mcp-playwright-<browser>-wm`, `config/icewm`) gives each a
 its page title, click the agent's to bring it to the front. Solve it there and tell the agent to carry on, the
 clearance stays in its context. IceWM has nothing to start (no menus, programs or keys) and runs as the display's
 user, out of the browser's reach. The router
-lets agents on the LAN (`labs: agents to mcp-web`) and the edge (`labs: edge to mcp-web`) at the servers and views,
+lets agents on the LAN (`labs: agents to mcp-web`) and the edge (`nix-config: labs: edge to mcp-web`) at the servers and views,
 nothing else. The display and view run as their own user, not the browser's: code an agent runs in a browser reaches
 neither its view, VNC or X's abstract socket, nor the other browser's (`config/egress.nft`, Xvnc's `-nolisten local`).
 
@@ -329,7 +329,7 @@ Decompiles with Ghidra, reads APKs with JADX, runs samples and unpacks firmware.
 `hosts/virtual/rea` (`10.100.1.12`): each project in `homelab.mcp.rea.projects` has a supergateway of its
 own (`rea@<project>.service`, `config/rea-gateway.json`), which starts a REA for each MCP session, so agents never
 close or replace each other's target; a session idle for 30 minutes ends, and its REA with it. nginx on 8101
-(`homelab.mcp.rea.port`, `config/rea-nginx.conf`, reached through the router's `labs: edge to rea`) is
+(`homelab.mcp.rea.port`, `config/rea-nginx.conf`, reached through the router's `nix-config: labs: edge to rea`) is
 the only way in, the gateways (each project's port in `homelab.mcp.rea.projects`, 9100 up) only listen on loopback:
 
 ```
@@ -448,7 +448,7 @@ their own extractors, which is why they stay on this VM.
 
 The VM serves nothing else (asserted), holds no secrets (it isn't a sops recipient) and is contained:
 
-- **Who connects**: the router, `labs: edge to rea` (and `labs: agents to rea` per LAN agent).
+- **Who connects**: the router, `nix-config: labs: edge to rea` (and `labs: agents to rea` per LAN agent).
 
 - **Egress**: the router's `labs: rea opens nothing` drops every connection the VM opens but its journal's to the
   logs VM's insert port (`labs: rea ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
@@ -552,7 +552,7 @@ protected branches (`protect`, main), force pushes and deletions, and pushes the
 push (GitHub's own branch protection needs a paid plan for private repos). So agents push branches of their own and
 you merge them into main on GitHub. See the flow below. Add a project in
 `hosts/virtual/mcp/default.nix` with a free port of its own (9200-9299), deploy `mcp` and `ionos-de` (the route) and
-run `homelab-router apply`: `labs: edge to mcp` lists each project's port.
+run `homelab-router apply`: `nix-config: labs: edge to mcp` lists each project's port.
 
 ```mermaid
 flowchart LR
@@ -560,7 +560,7 @@ flowchart LR
   subgraph edge["ionos-de (edge)"]
     nginx["nginx<br/>token check, access log"] --> gw["agentgateway<br/>MCP calls audited, 1h timeouts"]
   end
-  gw -->|"WireGuard, router: labs: edge to mcp<br/>10.100.1.11:92xx"| proxy
+  gw -->|"WireGuard, router: nix-config: labs: edge to mcp<br/>10.100.1.11:92xx"| proxy
   subgraph mcp["mcp VM, one set per project"]
     proxy["mcp-proxy<br/>mcp-kicad-&lt;project&gt;"] --> pro["KiCad MCP Pro<br/>(patched)"]
     pro -->|"IPC socket<br/>open, edit, save the selected board"| api["headless KiCad<br/>kicad-api-&lt;project&gt;"]

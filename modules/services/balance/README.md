@@ -63,7 +63,7 @@ Caddy serves plain HTTP and gets no certificate. `tests/balance.nix` tests this 
 
 ## Router (MikroTik)
 
-The router needs `labs: edge to balance` (port 80). `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
+The router needs `nix-config: labs: edge to balance` (port 80). `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
 
 The worker gets exchange rates from `api.frankfurter.dev` one time each day. The apps zone can already reach it.
 

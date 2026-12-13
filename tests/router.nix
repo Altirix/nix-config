@@ -4,10 +4,13 @@
 { self, pkgs }:
 let
   ssh = pkgs.writeShellScriptBin "ssh" (builtins.readFile ./router-ssh.sh);
+  tool = self.packages.x86_64-linux.homelab-router.override { openssh = ssh; };
 in
 pkgs.runCommand "router"
 {
-  nativeBuildInputs = [ (self.packages.x86_64-linux.homelab-router.override { openssh = ssh; }) pkgs.python3 pkgs.curl pkgs.jq pkgs.age pkgs.sops ];
+  nativeBuildInputs = [ tool pkgs.python3 pkgs.curl pkgs.jq pkgs.age pkgs.sops ];
+  # The tool as it is after the host dls leaves nix-config.
+  withoutDls = pkgs.lib.getExe (tool.override (old: { nodes = removeAttrs old.nodes [ "dls" ]; }));
   routerExport = ./router-export.rsc;
   fake = ./router-fake.py;
   fixture = ./router-fixture.json;

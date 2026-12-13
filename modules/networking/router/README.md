@@ -11,14 +11,32 @@ The router is a MikroTik RB4011. Its config and its policy are in
 | On the router | Decided by | How it changes |
 |---|---|---|
 | DNS name of each host: `<name>.labs.internal`, `<name>.mgmt.internal`, `ionos.wg` | `homelab.deploy.host` and the host's address | `homelab-router apply` |
-| `labs: edge to <host>`: the ports that the edge proxies to on a host | the edge's `homelab.web.sites` and each host's `homelab.publish` | `homelab-router apply` |
+| `nix-config: labs: edge to <host>`: the ports that the edge proxies to on a host | the edge's `homelab.web.sites` and each host's `homelab.publish` | `homelab-router apply` |
 | All other config: zone policy, drops and their order, VLANs, WireGuard, users, keys, passwords, the C2 lists | Altirix/Mikrotik | a patch from that repo, by hand |
 
 `homelab-router` changes only the names and rules of the first two rows. It does not read or write the other config.
-It cannot remove a rule or a name that it did not make or adopt.
 
 `settings.nix` has the router's side: its address, the interface to the edge, the comment of each rule.
 Run `homelab-router show` to see the names and rules that the hosts ask for.
+
+## The mark
+
+nix-config marks what it owns on the router. `owner` in `settings.nix` is the mark: `nix-config`.
+
+| Item | Mark |
+|---|---|
+| DNS record | The comment is `nix-config` |
+| Filter rule | The comment starts with `nix-config: ` |
+
+| The item on the router | What `apply` does |
+|---|---|
+| Has the mark, and a host asks for it | Makes it as the host asks: address, ports, place |
+| Has the mark, and no host asks for it | Removes it |
+| Has no mark, and a host asks for its name or its comment (`labs: edge to <host>`) | Adopts it: the item gets the mark, and is then as the first row |
+| Has no mark, and no host asks for it | Nothing, always |
+
+So do not give the mark to a record or rule that you make by hand: the next `apply` removes it. And do not change a
+marked item by hand: the next `apply` changes it back.
 
 ## How it works
 
@@ -27,6 +45,7 @@ Run `homelab-router show` to see the names and rules that the hosts ask for.
 | `settings.nix` | Values of the router: address, interface, comments, names of instances that are not hosts |
 | `desired.nix` | Makes the names and rules from every host's config |
 | `config/main.tf` | The OpenTofu config: one DNS record for each name, one filter rule for each rule |
+| `config/pending.jq` | What the tool removes and moves itself, from the router's lists and the mark |
 | `config/router-ca.crt` | The router's certificate authority (Set up) |
 | `scripts/homelab-router.sh` | The tool. `package.nix` wraps it with OpenTofu and the RouterOS provider |
 
@@ -34,15 +53,21 @@ A run does this:
 
 1. It reads the router's DNS records and filter rules over REST.
 2. It adopts a record with the same name, and a rule with the same comment. It does not add them again.
-3. It shows the plan. `apply` asks before it changes the router.
-4. It adds new rules above `labs: edge only to its sites`. An adopted rule keeps its place.
-5. It reads the rules again. It fails if a rule from nix-config is below that drop.
-6. `apply` then copies the export to the `mcp` VM.
+3. It shows the plan: what OpenTofu adds and changes, then what the tool removes and moves itself.
+   `apply` asks before it changes the router.
+4. OpenTofu adds new rules above `labs: edge only to its sites`, and changes the items that are not as wanted.
+5. The tool reads the router again. It removes the marked items that no host asks for. It moves a wanted rule that
+   is below that drop to the place above it: below the drop a rule matches nothing.
+6. It reads the router once more, and fails if there is still an item to remove or move.
+7. `apply` then copies the export to the `mcp` VM.
 
-The state is in `~/.local/state/homelab-router`. It is a cache: delete it and the next run adopts all items again.
-It holds no password. But without the state, a rule that nix-config no longer names stays on the router.
+A second run changes nothing: `plan` then exits with 0. Exit code 2 means that the router is not as nix-config wants.
 
-Every plan warns of DNS records that have the comment `nix-config` and that no host asks for. Remove them by hand.
+The state is in `~/.local/state/homelab-router`. It is a cache: delete it and the next run adopts all items again,
+and still removes what is no longer wanted. It holds no password.
+
+`config/pending.jq` makes the list of step 5. OpenTofu does not remove items: it cannot remove what was never in
+its state, and the mark gives one rule that works with and without the state.
 
 ## Use
 
@@ -61,9 +86,10 @@ Run `apply` after each of these:
 | Change | What `apply` does |
 |---|---|
 | A new host | Adds its DNS name |
-| A site on the edge that takes `from` a new host | Adds `labs: edge to <host>` |
+| A site on the edge that takes `from` a new host | Adds `nix-config: labs: edge to <host>` |
 | A new published port: an MCP server with `public = true`, a KiCad or REA project | Changes the ports of the host's rule |
 | A host or a port removed | Removes the name, the rule or the port |
+| A marked name or rule that was changed or moved by hand | Changes it back |
 
 Run `snapshot` after a patch from Altirix/Mikrotik, so agents see the new config.
 
@@ -99,7 +125,10 @@ The group has no `sensitive` and no `policy`. So the user cannot read keys or pa
    homelab-router apply
    ```
 
-5. Remove `labs: edge reads logs` on the router. The rule `labs: edge to logs` replaces it.
+5. Remove `labs: edge reads logs` on the router. The rule `nix-config: labs: edge to logs` replaces it.
+
+The first plan also adopts the rules that were made by hand as `labs: edge to <host>`, and gives them the mark. It
+removes the names that have the comment `nix-config` and that no host asks for. Read that list before you say yes.
 
 ## The export for agents
 

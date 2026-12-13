@@ -27,7 +27,7 @@ How the MCP servers check them: [modules/services/mcp/README.md](../../../module
 
 ## Router (MikroTik)
 
-Only the edge gets in, `labs: edge to auth` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
+Only the edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
 
 ## Set up
 

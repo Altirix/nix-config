@@ -50,6 +50,15 @@ class Handler(BaseHTTPRequestHandler):
                 items.insert(at, item)
                 save()
                 return self.reply(201, item)
+            if path == menu + "/move" and self.command == "POST":
+                # The items in `numbers` go above `destination`, in the order given.
+                moved = [next(i for i in items if i[".id"] == number) for number in body["numbers"].split(",")]
+                for item in moved:
+                    items.remove(item)
+                at = next(n for n, i in enumerate(items) if i[".id"] == body["destination"])
+                items[at:at] = moved
+                save()
+                return self.reply(200, [])
             if path.startswith(menu + "/"):
                 item = next((i for i in items if i[".id"] == path[len(menu) + 1:]), None)
                 if item is None:
@@ -67,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, item)
         return self.reply(404, {"error": 404, "message": "Not Found"})
 
-    do_GET = do_PUT = do_PATCH = do_DELETE = handle_any
+    do_GET = do_PUT = do_PATCH = do_DELETE = do_POST = handle_any
 
 
 HTTPServer(("127.0.0.1", int(sys.argv[2])), Handler).serve_forever()

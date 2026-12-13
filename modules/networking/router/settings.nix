@@ -22,9 +22,13 @@
     };
   };
 
+  # The mark of what nix-config owns on the router: the comment of its DNS records, and with ": " the start of the
+  # comment of its rules ("nix-config: labs: edge to mcp"). `homelab-router apply` removes a record or rule that has
+  # the mark and that no host asks for. It never changes or removes anything without the mark, but for one case: a
+  # name or rule that nix-config wants and that is on the router without the mark is adopted, and gets the mark.
+  owner = "nix-config";
+
   dns = {
-    # On every record nix-config owns.
-    comment = "nix-config";
     # Instances that are not hosts of this flake (`otherAddresses` in modules/compute.nix).
     extra = {
       "win11.labs.internal" = "10.100.3.10";
@@ -34,7 +38,8 @@
   edge = {
     # The router's interface to the edge.
     interface = "wg-vpn";
-    # The rule that lets a front door reach host `name` on the ports it serves there.
+    # The rule that lets a front door reach host `name` on the ports it serves there. On the router the owner's mark
+    # is in front of it. A rule with only this comment, made by hand before the mark, is adopted.
     comment = name: "labs: edge to ${name}";
     # New rules go above this one: the drop for everything else from the edge.
     before = "labs: edge only to its sites";

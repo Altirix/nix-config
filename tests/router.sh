@@ -1,7 +1,8 @@
 # homelab-router against a stand-in for the router (router-fake.py, started with router-fixture.json), run by
 # router.nix. The fixture has what a real router has beside nix-config's part: rules without a comment, rules made by
-# hand, a rule nix-config wants with old ports, a name it no longer wants. router-export.rsc is the router's export,
-# with a made-up key where `hide-sensitive` leaves one.
+# hand, a rule nix-config wants from before its mark and with old ports, a wanted rule in the wrong place, a name and
+# a rule with the mark that it no longer wants. router-export.rsc is the router's export, with a made-up key where
+# `hide-sensitive` leaves one.
 set -euo pipefail
 
 export HOME=$TMPDIR XDG_STATE_HOME=$TMPDIR/state
@@ -29,9 +30,14 @@ untouched() {
 wanted=$(homelab-router show)
 
 rc=0
-homelab-router plan || rc=$?
+homelab-router plan > "$TMPDIR/plan.txt" 2>&1 || rc=$?
+cat "$TMPDIR/plan.txt"
 [[ $rc == 2 ]] || fail "the first plan should have changes (exit $rc)"
 untouched . "a plan changed the router"
+# The plan names what the tool removes and moves itself. None of it was ever in the state.
+grep -q 'remove the DNS record gone.labs.internal' "$TMPDIR/plan.txt" || fail "the plan does not remove gone.labs.internal"
+grep -q 'remove the rule "nix-config: labs: edge to gone"' "$TMPDIR/plan.txt" || fail "the plan does not remove the rule to gone"
+grep -q 'move the rule "nix-config: labs: edge to auth" above' "$TMPDIR/plan.txt" || fail "the plan does not move the rule to auth"
 
 homelab-router apply --yes --no-snapshot
 
@@ -39,7 +45,7 @@ homelab-router apply --yes --no-snapshot
 jq -e --argjson wanted "$wanted" '
   ."ip/dns/static" as $have
   | $wanted.dns | to_entries
-  | all(. as $w | [$have[] | select(.name == $w.key)] | length == 1 and .[0].address == $w.value and .[0].comment == $wanted.dns_comment)
+  | all(. as $w | [$have[] | select(.name == $w.key)] | length == 1 and .[0].address == $w.value and .[0].comment == $wanted.owner)
 ' "$router" > /dev/null || fail "the DNS names are not as wanted"
 jq -e --argjson wanted "$wanted" '
   ."ip/firewall/filter" as $have
@@ -48,9 +54,12 @@ jq -e --argjson wanted "$wanted" '
         | length == 1 and .[0]."dst-port" == $w.dst_port and .[0]."dst-address" == $w.dst_address and .[0].action == "accept")
 ' "$router" > /dev/null || fail "the rules are not as wanted"
 
-# The rule that was there kept its id and place, it was changed and not added again.
-[[ $(jq -r '."ip/firewall/filter"[] | select(.comment == "labs: edge to mcp") | .".id"' "$router") == "*3" ]] \
+# The rule from before the mark kept its id and place, it was changed and not added again. It has the mark now.
+[[ $(jq -r '."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to mcp") | .".id"' "$router") == "*3" ]] \
   || fail "labs: edge to mcp was added again, not adopted"
+# The rule in the wrong place kept its id, it was moved and not added again.
+[[ $(jq -r '."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to auth") | .".id"' "$router") == "*8" ]] \
+  || fail "nix-config: labs: edge to auth was added again, not moved"
 [[ $(jq -r '."ip/dns/static"[] | select(.name == "mcp.labs.internal") | .".id"' "$router") == "*2" ]] \
   || fail "mcp.labs.internal was added again, not adopted"
 
@@ -64,13 +73,32 @@ jq -e --argjson wanted "$wanted" '
   fail "a rule is below labs: edge only to its sites"
 }
 
-# What nix-config does not name is as it was: rules by hand, rules without a comment, their order, other records.
-untouched '[."ip/firewall/filter"[] | select(.".id" | IN("*1", "*2", "*4", "*5", "*6"))]' "a rule nix-config does not name"
-untouched '[."ip/dns/static"[] | select(.".id" | IN("*1", "*3", "*4"))]' "a DNS record nix-config does not name"
+# What has the mark and is not wanted is gone, with no state to say that it was ever there.
+jq -e '[."ip/dns/static"[] | select(.name == "gone.labs.internal")] + [."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to gone")] == []' \
+  "$router" > /dev/null || fail "gone.labs.internal or the rule to gone is still there"
 
-# A name that has the comment but is not wanted is reported, not removed.
-homelab-router plan > "$TMPDIR/plan.txt" 2>&1 || fail "the second plan has changes"
-grep -q 'gone.labs.internal' "$TMPDIR/plan.txt" || fail "gone.labs.internal is not reported"
+# What does not have the mark is as it was: rules by hand, also one that looks like nix-config's, rules without a
+# comment, their order, other records.
+untouched '[."ip/firewall/filter"[] | select(.".id" | IN("*1", "*2", "*4", "*5", "*6", "*9"))]' "a rule without the mark"
+untouched '[."ip/dns/static"[] | select(.".id" | IN("*1", "*4"))]' "a DNS record without the mark"
+
+homelab-router plan > /dev/null 2>&1 || fail "the second plan has changes"
+
+# A host that leaves nix-config: its name is in the state, and is removed. Nothing else changes.
+cp "$router" "$before"
+rc=0
+"$withoutDls" plan > "$TMPDIR/plan.txt" 2>&1 || rc=$?
+[[ $rc == 2 ]] || fail "the plan without dls should have changes (exit $rc)"
+grep -q 'remove the DNS record dls.labs.internal' "$TMPDIR/plan.txt" || fail "the plan does not remove dls.labs.internal"
+untouched . "a plan changed the router"
+"$withoutDls" apply --yes --no-snapshot
+jq -e '[."ip/dns/static"[] | select(.name == "dls.labs.internal")] == []' "$router" > /dev/null || fail "dls.labs.internal is still there"
+untouched '."ip/firewall/filter"' "the rules, when only a name left"
+untouched '[."ip/dns/static"[] | select(.name != "dls.labs.internal")]' "another DNS record, when only dls left"
+"$withoutDls" plan > /dev/null 2>&1 || fail "the plan after dls left has changes"
+# And back: the name is added again.
+homelab-router apply --yes --no-snapshot
+jq -e '[."ip/dns/static"[] | select(.name == "dls.labs.internal")] | length == 1' "$router" > /dev/null || fail "dls.labs.internal did not come back"
 
 # The state is a cache: without it, everything is adopted again and nothing is added.
 rm "$XDG_STATE_HOME"/homelab-router/terraform.tfstate*

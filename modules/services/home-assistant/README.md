@@ -7,7 +7,7 @@ through: no companion apps, long-lived access tokens or webhooks (`/api/...`), o
 
 ## Router (MikroTik)
 
-Only the edge gets in, to port 8123: `labs: edge to hass` on the router. `homelab-router apply` makes the rule
+Only the edge gets in, to port 8123: `nix-config: labs: edge to hass` on the router. `homelab-router apply` makes the rule
 ([modules/networking/router/README.md](../../networking/router/README.md)). From home use the site too.
 
 ## Set up
