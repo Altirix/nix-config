@@ -92,7 +92,12 @@ in
   config = lib.mkIf collector.enable {
     services.grafana = {
       enable = true;
-      declarativePlugins = [ pkgs.grafanaPlugins.victoriametrics-logs-datasource ];
+      # A plugin list replaces what Grafana installs itself. From Grafana 13
+      # the Prometheus datasource is a plugin, and VictoriaMetrics uses it.
+      declarativePlugins = with pkgs.grafanaPlugins; [
+        prometheus
+        victoriametrics-logs-datasource
+      ];
 
       settings = {
         server = {
