@@ -30,7 +30,10 @@ in
       imports = [
         self.inputs.sops-nix.nixosModules.sops
         ../modules/services/partdb
+        # For the record of each job's last success, nothing is sent (no shipTo).
+        ../modules/services/monitoring
       ];
+      systemd.tmpfiles.rules = [ "d /var/lib/node-exporter-textfile 0755 root root -" ];
 
       homelab.partdb = {
         enable = true;

@@ -30,8 +30,13 @@ in
     domain = "ntfy.peacocks.me";
     users = {
       phone.alerts = "ro";
-      alertmanager.alerts = "wo";
+      alertmanager = {
+        alerts = "wo";
+        heartbeat = "wo";
+      };
     };
+    # Tells the phone when the monitoring VM's heartbeats stop.
+    watchdog.enable = true;
   };
 
   homelab.web.sites = {

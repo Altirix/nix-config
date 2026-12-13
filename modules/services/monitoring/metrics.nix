@@ -32,6 +32,16 @@ in
       description = "Report the SMART health of the host's own disks (smartctl_exporter). Not for VMs or SD cards.";
     };
 
+    textfileDir = mkOption {
+      type = types.str;
+      default = "/var/lib/node-exporter-textfile";
+      readOnly = true;
+      description = ''
+        Directory of node_exporter's textfile collector. A job writes <name>.prom here (whole, then renamed) to report
+        a value, such as when a backup last finished.
+      '';
+    };
+
     scrape = mkOption {
       type = types.attrsOf (types.submodule {
         options = {
@@ -84,7 +94,9 @@ in
       listenAddress = "127.0.0.1";
       # Failed units are the lab's main signal (alerts.yml).
       enabledCollectors = [ "systemd" ];
+      extraFlags = [ "--collector.textfile.directory=${cfg.metrics.textfileDir}" ];
     };
+    systemd.tmpfiles.rules = [ "d ${cfg.metrics.textfileDir} 0755 root root -" ];
 
     services.prometheus.exporters.smartctl = lib.mkIf cfg.metrics.smart {
       enable = true;

@@ -166,7 +166,13 @@ ssh admin@<host> sudo systemctl start restic-backups-offsite-maintenance
 ```
 
 A failed night is a failed unit in the journal, which reaches the monitoring VM:
-`_SYSTEMD_UNIT:restic-backups-offsite.service error`.
+`_SYSTEMD_UNIT:restic-backups-offsite.service error`. vmalert's `SystemdUnitFailed` sends it to the phone.
+
+After each success, the host writes the time to `/var/lib/node-exporter-textfile/restic-<job>.prom`
+(`restic_last_success_timestamp_seconds`), and node_exporter sends it with the other metrics. A night that never
+runs (timer off, host off, a hung job) is `BackupStale` after 36 hours, a missed prune and check
+`BackupMaintenanceStale` after 8 days ([monitoring README](../monitoring/README.md#alerts)). The check starts
+at the first success: before it, a host has no record and nothing fires.
 
 ## Restoring
 

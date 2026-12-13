@@ -46,7 +46,8 @@ in
       example = "https://ntfy.example.com/alerts";
       description = ''
         ntfy topic that Alertmanager sends alerts to, as the account `alertmanager`. Its password is ntfy-password in
-        the host's secrets.yaml. null runs no Alertmanager.
+        the host's secrets.yaml. The Watchdog alert goes to the topic `heartbeat` on the same server every 5 minutes.
+        null runs no Alertmanager.
       '';
     };
 
@@ -80,7 +81,9 @@ in
         enable = true;
         listenAddress = "127.0.0.1";
         port = alertmanagerPort;
-        configText = builtins.replaceStrings [ "@url@" "@passwordFile@" ] [ cfg.ntfy passwordFile ]
+        # The heartbeat topic is next to the alerts topic, on the same server.
+        configText = builtins.replaceStrings [ "@url@" "@heartbeatUrl@" "@passwordFile@" ]
+          [ cfg.ntfy "${dirOf cfg.ntfy}/heartbeat" passwordFile ]
           (builtins.readFile ./config/alertmanager.yml);
         # Alone, it gossips with peers on every address.
         extraFlags = [ "--cluster.listen-address=" ];

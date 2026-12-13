@@ -7,7 +7,7 @@ An [ntfy](https://ntfy.sh) push server on `hosts/edge/ionos-de` at `https://ntfy
 | Item | Value |
 |---|---|
 | Server | ntfy on `127.0.0.1:2586`, the site in front adds TLS |
-| Accounts | `homelab.ntfy.users`: `phone` reads `alerts`, `alertmanager` publishes to it |
+| Accounts | `homelab.ntfy.users`: `phone` reads `alerts`, `alertmanager` publishes to `alerts` and `heartbeat` |
 | Anyone else | Nothing: no account, no access (`auth-default-access: deny-all`). No sign-up. |
 | Secrets | `ntfy-hash-<user>` in `hosts/edge/ionos-de/secrets.yaml`, the bcrypt hash of each password |
 | Metrics | `127.0.0.1:9095`, vmagent scrapes it (job `ntfy`) |
@@ -24,6 +24,8 @@ ntfy keeps messages for 12 hours, so a phone that was offline gets what it misse
 | `homelab.ntfy.metricsPort` | `9095` | The metrics port on loopback. |
 | `homelab.ntfy.users` | `{ }` | Account to topic to `ro`, `wo` or `rw`. |
 | `homelab.ntfy.upstream` | `null` | Set `"https://ntfy.sh"` for iPhones (below). |
+| `homelab.ntfy.watchdog.enable` | `false` | Tell `alerts` when the heartbeat stops ([Watchdog](#watchdog)). |
+| `homelab.ntfy.watchdog.silence` | `"15m"` | How long without a heartbeat before it tells. |
 
 An account that you remove from `users` is deleted at the next start of ntfy.
 
@@ -34,6 +36,21 @@ The monitoring VM has no DNS and no way to the internet. It has one way out: the
 `hosts/virtual/monitoring/default.nix` maps `ntfy.peacocks.me` to `10.0.0.1`, so the certificate check passes.
 Alertmanager signs in as `alertmanager` with `ntfy-password` from `hosts/virtual/monitoring/secrets.yaml`
 ([monitoring README](../monitoring/README.md#alerts)).
+
+## Watchdog
+
+If the monitoring VM, its network or Alertmanager stops, no alert can say so. So the check runs the other way:
+
+| Step | What |
+|---|---|
+| 1 | vmalert's `Watchdog` rule always fires. Alertmanager sends it to the topic `heartbeat` every 5 minutes. |
+| 2 | On the edge, `ntfy-watchdog.timer` runs every 5 minutes. It asks ntfy for `heartbeat` messages of the last `watchdog.silence`. |
+| 3 | None: it sends "Monitoring is silent" to `alerts`, high priority, again every 6 hours while it stays silent. |
+| 4 | When heartbeats come back: "Monitoring is back". |
+
+The check signs in as the account `watchdog` (reads `heartbeat`, publishes to `alerts`). Its token is made on the
+edge at first start (`ntfy-watchdog-token.service`, `/var/lib/ntfy-watchdog-token`), so it needs no secret. The
+phone doesn't subscribe to `heartbeat`.
 
 ## Set up
 

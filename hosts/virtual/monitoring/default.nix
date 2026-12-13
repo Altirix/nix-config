@@ -21,6 +21,8 @@ in
       ceph = true;
     };
     grafana.url = "https://monitoring.peacocks.me/";
+    # The router over SNMPv3 (router rule `labs: monitoring polls router`), passwords in secrets.yaml.
+    router.enable = true;
     # To the phone through ntfy on the edge (modules/services/ntfy), password in secrets.yaml.
     alerts.ntfy = "https://${edge.homelab.ntfy.domain}/alerts";
   };

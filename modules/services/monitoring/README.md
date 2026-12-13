@@ -10,6 +10,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Collector | `collector.nix` | VictoriaLogs (logs, 90 days) and VictoriaMetrics (metrics, 1 year), both on loopback, nginx in front. |
 | Grafana | `grafana.nix` | Dashboards, Explore and the alert list. Users come from the front door's sign-in. |
 | Site checks | `probes.nix`, `config/blackbox.yml` | The edge fetches each of its https sites each minute, as a visitor does. |
+| Router | `router.nix`, `config/snmp-auth.yml` | The VM polls the MikroTik router over SNMPv3 each minute. |
 | Alerts | `alerts.nix`, `config/alerts.yml` | vmalert checks the rules each minute. Grafana shows what fires. |
 
 `homelab.monitoring.shipTo` names the collector's host. `modules/default.nix` sets it to `monitoring` on every host,
@@ -26,6 +27,9 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Octopus Energy: rates, standing charges, daily use and cost, tariff comparisons (`homelab.home-assistant.metrics`) | Home Assistant's prometheus integration, vmagent on `hass` | VictoriaMetrics |
 | Incus instances on each hypervisor: CPU, memory, disk, network, processes (`homelab.incus.metrics`) | Incus's `/1.0/metrics` with a metrics-only certificate, vmagent ([incus README](../incus/README.md#metrics)) | VictoriaMetrics |
 | PostgreSQL on every host that runs it (partdb, paperless, inventree, balance): connections, transactions, rows, locks, deadlocks, database sizes, cache hits | postgres_exporter on loopback as the role `postgres-exporter` (`pg_monitor`: statistics, never a table), vmagent (`postgres.nix`) | VictoriaMetrics |
+| Backups: when each restic job last succeeded (`restic-backups-offsite`, `-maintenance`) | a line in node_exporter's textfile collector after each success (services/backup) | VictoriaMetrics |
+| The vGPU host's card: use, memory, temperature, power, clocks (`services/vgpu`) | nvidia_gpu_exporter on loopback, vmagent | VictoriaMetrics |
+| The router: interface traffic and errors, CPU, uptime, health gauges (temperatures, voltages, fans), DHCP leases, tracked connections | snmp_exporter on the VM, SNMPv3 to `10.100.0.1` ([Router](#router-mikrotik)) | VictoriaMetrics |
 | The edge's https sites: up or down, HTTP status, certificate end, response time | blackbox exporter on the edge, vmagent ([Site checks](#site-checks)) | VictoriaMetrics |
 | agentgateway on the edge: requests and tool calls per route | its stats port, vmagent | VictoriaMetrics |
 | MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
@@ -86,6 +90,8 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | Logs | lines and errors per host, the noisiest units, the edge's clients, the lines themselves. Filter by host and LogsQL | `config/dashboards/logs.json` |
 | Homelab | Incus | instances by project: top CPU, memory, disk and network users, then one instance in detail | Incus's source (`grafana/incus.json`), its Loki log panels left out (`grafana.nix`) |
 | Homelab | Postgres Overview | one host's PostgreSQL: QPS, rows fetched and changed, connections, conflicts and deadlocks, cache hits, buffers | postgres_exporter's source (`postgres_mixin`), so it matches the exporter in nixpkgs |
+| Homelab | NVIDIA GPU | the vGPU card: use, memory, temperature, power, clocks | nvidia_gpu_exporter's source (`docs/grafana`) |
+| Homelab | Router | up, uptime, DHCP leases, connections, traffic and errors per interface, CPU, health gauges | `config/dashboards/router.json` |
 | Homelab | Sites | each https site: up, status, certificate days left, response time, and up over time | `config/dashboards/sites.json` |
 | Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
 | Ceph | Cluster, Cluster - Advanced, OSD Overview, OSD device details, Pools Overview, Pool Details, RBD Overview, RBD Details, Host Overview, Host Details | the cluster | Ceph's source, `monitoring/ceph-mixin` (`collector.ceph`) |
@@ -125,6 +131,7 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 
 | Alert | When |
 |---|---|
+| `Watchdog` | always. It is not an alert: Alertmanager sends it to the `heartbeat` topic every 5 minutes, and ntfy tells the phone when it stops ([ntfy README](../ntfy/README.md#watchdog)). Grafana and the Hosts dashboard leave it out |
 | `HostNotReporting` | a host sent no metrics for 5 minutes (it fires for a day, then the host is out of the window) |
 | `ExporterDown` | vmagent can't scrape an exporter on its host for 5 minutes |
 | `SystemdUnitFailed` | a unit failed: a service, a backup, an ACME renewal, the journal upload |
@@ -140,6 +147,13 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `PostgresDeadlocks` | more than 5 deadlocks in a database in an hour |
 | `PostgresExporterErrors` | the exporter fails to read some statistics for 15 minutes |
 | `SiteDown` | a site fails its check for 5 minutes |
+| `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago (or never) |
+| `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |
+| `OOMKill` | the kernel killed a process for lack of memory in the last 10 minutes |
+| `GpuHot` | the GPU is above 85 °C for 10 minutes |
+| `RouterUnreachable` | the router gives no SNMP answer for 5 minutes |
+| `RouterCpuHigh` | the router's CPU is above 80% for 15 minutes |
+| `RouterInterfaceErrors` | a router interface has more than 1 error per second for 15 minutes |
 | `CertificateExpiring` | a site's certificate ends in less than 14 days (ACME renews at 30, so renewals have failed) |
 
 ### To the phone
@@ -171,6 +185,30 @@ On the router (Altirix/Mikrotik), by address: `labs: logs in` (the edge, mgmt, h
 `10.0.0.1`, TCP `443`) is the VM's one way out, for alerts. Anyone on home can read every log (MCP calls'
 arguments included) at `/select/`: narrow `labs: home reads logs` to the machines that need it if that's too wide.
 
+### SNMP
+
+`router.nix` runs snmp_exporter on the VM's loopback. It uses the modules `if_mib`, `system`, `hrDevice` and
+`mikrotik` from snmp_exporter's own `snmp.yml`, and the auth `router` from `config/snmp-auth.yml`.
+
+| Item | Value |
+|---|---|
+| Version | SNMPv3, `authPriv` |
+| User | `monitoring` |
+| Auth, privacy | SHA (SHA1), AES (AES-128) |
+| Passwords | `snmp-auth-password`, `snmp-priv-password` in `hosts/virtual/monitoring/secrets.yaml`, 8 characters or more |
+| Target | `homelab.monitoring.router.address`, default the labs gateway (`10.100.0.1`) |
+| Way in | UDP `161` from `10.100.0.11` only, router rule `labs: monitoring polls router` |
+
+On the router, with the same two passwords:
+
+```
+/snmp community add name=monitoring security=private authentication-protocol=SHA1 authentication-password=<auth> encryption-protocol=AES encryption-password=<priv> addresses=10.100.0.11/32 read-access=yes write-access=no
+/snmp set enabled=yes
+/ip firewall filter add chain=input action=accept protocol=udp dst-port=161 src-address=10.100.0.11 comment="labs: monitoring polls router" place-before=<the input drop rule>
+```
+
+Remove or disable the `public` community if it is there (`/snmp community print`).
+
 ## Set up
 
 1. Deploy the hypervisors so they pin `10.100.0.11` (the VM has no network until then), then install the VM
@@ -194,3 +232,9 @@ arguments included) at `/select/`: narrow `labs: home reads logs` to the machine
    sends them once it can.
 4. For alerts on the phone, set up ntfy ([ntfy README](../ntfy/README.md#set-up)). The VM's own secret,
    `ntfy-password`, is already in `hosts/virtual/monitoring/secrets.yaml`.
+5. For the router's metrics, add `snmp-auth-password` and `snmp-priv-password` to
+   `hosts/virtual/monitoring/secrets.yaml`, then the SNMP user and rule on the router ([SNMP](#snmp)).
+
+   ```sh
+   sops hosts/virtual/monitoring/secrets.yaml
+   ```

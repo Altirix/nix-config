@@ -17,6 +17,16 @@ let
     text = builtins.readFile ./scripts/sqlite-dump.sh;
   };
 
+  # After each job succeeds: when it finished, for the BackupStale alert (services/monitoring).
+  backupMetric = pkgs.writeShellApplication {
+    name = "backup-metric";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/backup-metric.sh;
+  };
+  # Hosts without the monitoring module (tests) record nothing.
+  textfileDir = config.homelab.monitoring.metrics.textfileDir or null;
+  recordSuccess = job: lib.optional (textfileDir != null) "${lib.getExe backupMetric} ${job} ${textfileDir}";
+
   # Both jobs share the repository and its credentials.
   repo = {
     inherit (cfg) repository passwordFile environmentFile;
@@ -226,6 +236,11 @@ in
           ++ map (db: "postgresqlBackup-${db}.service") cfg.postgresql
           ++ lib.optional (cfg.sqlite != [ ]) "backup-sqlite.service";
         after = requires;
+        serviceConfig.ExecStartPost = recordSuccess "offsite";
+      };
+
+      restic-backups-offsite-maintenance = lib.mkIf cfg.maintenance.enable {
+        serviceConfig.ExecStartPost = recordSuccess "offsite-maintenance";
       };
 
       backup-sqlite = lib.mkIf (cfg.sqlite != [ ]) {

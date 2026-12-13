@@ -17,5 +17,13 @@
     homelab.ci.build = false;
 
     boot.kernelParams = [ "iommu=pt" ];
+
+    # The card's load, memory, temperature, power and clocks through nvidia-smi, with the host's metrics
+    # (services/monitoring). The guests' slices count in the card's totals.
+    services.prometheus.exporters.nvidia-gpu = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+    };
+    homelab.monitoring.metrics.scrape.gpu.port = config.services.prometheus.exporters.nvidia-gpu.port;
   };
 }

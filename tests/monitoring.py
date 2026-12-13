@@ -71,8 +71,10 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
         "curl -sf http://127.0.0.1:8428/api/v1/rules | jq -r '.data.groups[].rules[].name' | sort"
     ).split()
     # Ours and Ceph's own (collector.ceph).
-    for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "SiteDown", "CertificateExpiring",
-                 "PostgresDown", "CephHealthError", "CephOSDDown"):
+    names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
+    names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
+    names += ("RouterUnreachable", "GpuHot")
+    for name in names:
         assert name in rules, rules
 
 with subtest("site checks: a site that answers passes, one that doesn't fails"):
@@ -115,6 +117,36 @@ with subtest("ntfy: an alert sent to Alertmanager reaches the phone's topic"):
         timeout=300,
     )
 
+with subtest("watchdog: heartbeats arrive, their silence and return reach the phone"):
+    bearer = "Authorization: Bearer $(cat /var/lib/ntfy-watchdog-token/token)"
+    sender.wait_until_succeeds(
+        f"curl -sf -H \"{bearer}\" 'http://127.0.0.1:2586/heartbeat/json?poll=1&since=all'"
+        " | jq -e 'select(.title | test(\"Watchdog\"))'",
+        timeout=300,
+    )
+    # The unit as the timer runs it: heartbeats came within 15m, nothing is sent.
+    sender.succeed("systemctl start ntfy-watchdog.service")
+    status, body = ntfy(PHONE)
+    assert "Monitoring is silent" not in body, body
+    # The same script with a window no heartbeat falls in, then one they do.
+    script = "$(systemctl show -P ExecStart ntfy-watchdog.service | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p')"
+    run = (
+        "systemd-run --wait -p DynamicUser=yes -p StateDirectory=ntfy-watchdog"
+        " -p LoadCredential=token:/var/lib/ntfy-watchdog-token/token -E NTFY=http://127.0.0.1:2586"
+    )
+    sender.succeed(f"{run} -E SILENCE=1s {script}")
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title == \"Monitoring is silent\")'",
+        timeout=60,
+    )
+    sender.succeed(f"{run} -E SILENCE=1h {script}")
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title == \"Monitoring is back\")'",
+        timeout=60,
+    )
+
 # A fresh database runs its migrations first, minutes without KVM.
 collector.wait_for_open_port(3000, timeout=1200)
 
@@ -134,12 +166,14 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     status, body = grafana("/api/datasources", user="alice")
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
     status, body = grafana("/api/search?type=dash-db", user="alice")
-    for uid in ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
+    uids = ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "homelab-router")
+    for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
     assert '"folderTitle":"Homelab"' in body and '"folderTitle":"Ceph"' in body, body
     assert '"uid":"edtb0oxdq"' in body, body  # Ceph - Cluster, from Ceph's source
     assert '"uid":"wGgaPlciz"' in body, body  # Postgres Overview, from postgres_exporter's source
     assert '"uid":"bGY-LSB7k"' in body, body  # Incus, from Incus's source
+    assert '"uid":"vlvPlrgnk"' in body, body  # NVIDIA GPU, from nvidia_gpu_exporter's source
     # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
     status, body = grafana(
         "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"

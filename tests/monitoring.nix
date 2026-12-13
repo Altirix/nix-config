@@ -79,8 +79,12 @@ in
         domain = "sender";
         users = {
           phone.alerts = "ro";
-          alertmanager.alerts = "wo";
+          alertmanager = {
+            alerts = "wo";
+            heartbeat = "wo";
+          };
         };
+        watchdog.enable = true;
       };
       # PostgreSQL as partdb, paperless, inventree and balance run it: the exporter comes with it (postgres.nix).
       services.postgresql.enable = true;

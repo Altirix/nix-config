@@ -36,6 +36,8 @@ let
     cp ${nodeExporterFull}/prometheus/node-exporter-full.json $out/Homelab/
     # postgres_exporter's own, from the source of the exporter the hosts run (postgres.nix).
     cp ${pkgs.prometheus-postgres-exporter.src}/postgres_mixin/dashboards/postgres-overview.json $out/Homelab/
+    # nvidia_gpu_exporter's own, from the source of the exporter the vGPU host runs (services/vgpu).
+    cp ${pkgs.prometheus-nvidia-gpu-exporter.src}/docs/grafana/dashboard.json $out/Homelab/nvidia-gpu.json
     # Incus's own, made for import: its Prometheus source becomes VictoriaMetrics, its Loki log panels go (the
     # hypervisors' journals are in VictoriaLogs).
     sed 's/''${DS_PROMETHEUS}/victoriametrics/g' ${pkgs.incus.src}/grafana/incus.json \
