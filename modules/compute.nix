@@ -118,6 +118,12 @@ in
 
         # andromeda (nodeId 1) gets osd.10, osd.11.
         osdIdBase = mesh.nodeId * 10;
+
+        # To the monitoring VM, with per-image metrics for incus' pool (storagePools below).
+        metrics = {
+          enable = true;
+          rbdPools = [ "incus" ];
+        };
       };
 
       incus = {

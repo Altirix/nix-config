@@ -28,6 +28,11 @@ in
       description = "How long VictoriaMetrics keeps samples, e.g. 1y (its -retentionPeriod). Older samples are deleted.";
     };
 
+    # Its alerts and dashboards come with Ceph's source (monitoring/ceph-mixin), as old as the Ceph the hosts run.
+    ceph = lib.mkEnableOption ''
+      Ceph's own alerts and dashboards, for hosts that report Ceph (homelab.ceph.metrics)
+    '';
+
     logsPort = mkOption {
       type = types.port;
       default = 9429;

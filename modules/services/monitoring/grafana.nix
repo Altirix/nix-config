@@ -9,6 +9,38 @@ let
   collector = config.homelab.monitoring.collector;
   inherit (lib) mkOption types;
 
+  # rfmoz/grafana-dashboards, the dashboard grafana.com has as 1860. A new revision: change rev and hash.
+  nodeExporterFull = pkgs.fetchFromGitHub {
+    owner = "rfmoz";
+    repo = "grafana-dashboards";
+    rev = "379822b9c49a10a3d42c3eec5ed8e6b24271c7bc";
+    hash = "sha256-FV7NiNXiPBMBGh/ptqxgOP6v1ADxArb2T6R2GaMOnZg=";
+  };
+  # The ones for what this lab runs: a cluster with RBD, no CephFS, RGW or NVMe-oF.
+  cephDashboards = [
+    "ceph-cluster"
+    "ceph-cluster-advanced"
+    "osds-overview"
+    "osd-device-details"
+    "pool-overview"
+    "pool-detail"
+    "rbd-overview"
+    "rbd-details"
+    "hosts-overview"
+    "host-details"
+  ];
+  # A directory per Grafana folder.
+  dashboards = pkgs.runCommand "grafana-dashboards" { } (''
+    mkdir -p $out/Homelab
+    cp ${./config/dashboards}/*.json $out/Homelab/
+    cp ${nodeExporterFull}/prometheus/node-exporter-full.json $out/Homelab/
+  '' + lib.optionalString collector.ceph ''
+    mkdir -p $out/Ceph
+    ${lib.concatMapStrings (d: ''
+      cp ${pkgs.ceph.src}/monitoring/ceph-mixin/dashboards_out/${d}.json $out/Ceph/
+    '') cephDashboards}
+  '');
+
   # Made once on the host (scripts/grafana-secret-key.sh), it never leaves it.
   secretKey = "${config.services.grafana.dataDir}/secret-key";
   secretKeyScript = pkgs.writeShellApplication {
@@ -132,7 +164,10 @@ in
           name = "homelab";
           # Changes made in Grafana are not saved over the files.
           allowUiUpdates = false;
-          options.path = ./config/dashboards;
+          options = {
+            path = dashboards;
+            foldersFromFilesStructure = true;
+          };
         }];
       };
     };

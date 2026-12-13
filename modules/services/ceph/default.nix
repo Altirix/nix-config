@@ -84,6 +84,19 @@ in
       '';
     };
 
+    metrics = {
+      enable = lib.mkEnableOption ''
+        the mgr's prometheus module on 127.0.0.1:9283, scraped by vmagent (homelab.monitoring.metrics.scrape.ceph).
+        Only the active mgr reports
+      '';
+      rbdPools = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "rbd" ];
+        description = "Pools whose RBD images get metrics of their own (I/O and latency per image).";
+      };
+    };
+
     keyringFile = lib.mkOption {
       type = lib.types.path;
       default = config.homelab.secrets.groupFile;
@@ -136,6 +149,14 @@ in
 
     environment.systemPackages = [ ceph ];
 
+    # The job name and cluster label Ceph's own alerts and dashboards expect (modules/services/monitoring). Ceph's
+    # metadata series carry their own `instance`, which is kept.
+    homelab.monitoring.metrics.scrape.ceph = lib.mkIf cfg.metrics.enable {
+      port = 9283;
+      honorLabels = true;
+      labels.cluster = "ceph";
+    };
+
     sops.secrets."ceph-mon-keyring" = {
       sopsFile = cfg.keyringFile;
       key = "ceph-mon-keyring";
@@ -175,6 +196,24 @@ in
         daemon = "ceph-mgr-${host}";
         script = bootstrapScript "ceph-mgr-bootstrap" [ ];
         environment.MGR_ID = host;
+      };
+    }
+    // lib.optionalAttrs cfg.metrics.enable {
+      # Cluster-wide settings, every host sets the same values. Retries until quorum like the bootstraps.
+      ceph-mgr-prometheus = {
+        description = "Ceph mgr prometheus module";
+        environment.RBD_POOLS = lib.concatStringsSep "," cfg.metrics.rbdPools;
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        wantedBy = [ "ceph.target" ];
+        restartTriggers = [ (lib.concatStringsSep "," cfg.metrics.rbdPools) ];
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          Type = "simple";
+          Restart = "on-failure";
+          RestartSec = 15;
+          ExecStart = lib.getExe (bootstrapScript "ceph-mgr-prometheus" [ pkgs.jq ]);
+        };
       };
     }
     // lib.optionalAttrs (osds != [ ]) {

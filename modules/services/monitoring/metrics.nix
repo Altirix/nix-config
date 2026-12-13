@@ -44,6 +44,16 @@ in
             default = "/metrics";
             description = "Path of the metrics.";
           };
+          labels = mkOption {
+            type = types.attrsOf types.str;
+            default = { };
+            description = "More labels for every series of the job.";
+          };
+          honorLabels = mkOption {
+            type = types.bool;
+            default = false;
+            description = "Keep the exporter's own `instance` and other labels where they clash with the job's.";
+          };
           metricRelabel = mkOption {
             type = types.listOf (types.attrsOf types.anything);
             default = [ ];
@@ -101,8 +111,9 @@ in
             metrics_path = t.path;
             static_configs = [{
               targets = [ "127.0.0.1:${toString t.port}" ];
-              labels.instance = host;
+              labels = { instance = host; } // t.labels;
             }];
+            honor_labels = t.honorLabels;
           } // lib.optionalAttrs (t.metricRelabel != [ ]) { metric_relabel_configs = t.metricRelabel; })
           cfg.metrics.scrape;
       };

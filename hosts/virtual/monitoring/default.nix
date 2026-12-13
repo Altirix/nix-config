@@ -9,7 +9,11 @@
   };
 
   homelab.monitoring = {
-    collector.enable = true;
+    collector = {
+      enable = true;
+      # The hypervisors report it (modules/compute.nix).
+      ceph = true;
+    };
     grafana.url = "https://monitoring.peacocks.me/";
   };
 }

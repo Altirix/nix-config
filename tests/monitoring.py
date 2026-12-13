@@ -20,7 +20,8 @@ sender.wait_for_unit("prometheus-node-exporter.service")
 with subtest("the sender's journal reaches VictoriaLogs"):
     sender.succeed("logger -t monitoring-test hello-from-sender")
     collector.wait_until_succeeds(
-        "curl -sf http://127.0.0.1:9427/select/logsql/query -d 'query=_HOSTNAME:sender monitoring-test'"
+        "curl -sf http://127.0.0.1:9427/select/logsql/query"
+        " --data-urlencode 'query=_HOSTNAME:sender SYSLOG_IDENTIFIER:\"monitoring-test\"'"
         " | grep -q hello-from-sender",
         timeout=180,
     )
@@ -57,8 +58,12 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     rules = collector.succeed(
         "curl -sf http://127.0.0.1:8428/api/v1/rules | jq -r '.data.groups[].rules[].name' | sort"
     ).split()
-    for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew"):
+    # Ours and Ceph's own (collector.ceph).
+    for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "CephHealthError", "CephOSDDown"):
         assert name in rules, rules
+
+# A fresh database runs its migrations first, minutes without KVM.
+collector.wait_for_open_port(3000, timeout=1200)
 
 with subtest("Grafana: a front door's user gets in, with the role"):
     status, body = grafana("/api/user", user="alice")
@@ -75,8 +80,11 @@ with subtest("Grafana: no user without a front door, whatever the header says"):
 with subtest("Grafana: the provisioned datasources and dashboards"):
     status, body = grafana("/api/datasources", user="alice")
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
-    status, body = grafana("/api/search?tag=homelab", user="alice")
-    assert '"uid":"homelab-hosts"' in body and '"uid":"homelab-logs"' in body, (status, body)
+    status, body = grafana("/api/search?type=dash-db", user="alice")
+    for uid in ("homelab-hosts", "homelab-logs", "homelab-energy", "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
+        assert f'"uid":"{uid}"' in body, (uid, status, body)
+    assert '"folderTitle":"Homelab"' in body and '"folderTitle":"Ceph"' in body, body
+    assert '"uid":"edtb0oxdq"' in body, body  # Ceph - Cluster, from Ceph's source
     # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
     status, body = grafana(
         "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"

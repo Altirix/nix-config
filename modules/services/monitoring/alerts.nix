@@ -10,10 +10,19 @@ let
   vmalert = config.services.vmalert.package;
   metrics = "http://127.0.0.1:${toString collector.metricsPort}";
 
+  # Ceph's own rules (monitoring/ceph-mixin), without the groups for what the lab doesn't run (cephadm, CephFS,
+  # NVMe-oF, RBD mirroring, the hardware module) and `nodes`, which config/alerts.yml covers for every host.
+  cephRules = pkgs.runCommand "ceph-alerts.yml" { nativeBuildInputs = [ pkgs.yq-go ]; } ''
+    yq '.groups |= map(select(.name | test("^(nodes|cephadm|hardware|mds|nvmeof|rbdmirror)$") | not))' \
+      ${pkgs.ceph.src}/monitoring/ceph-mixin/prometheus_alerts.yml > $out
+  '';
+  ruleFiles = [ ./config/alerts.yml ] ++ lib.optional collector.ceph cephRules;
+
   # Checked at build, a rule vmalert would refuse never deploys.
-  rules = pkgs.runCommand "alerts.yml" { } ''
-    ${vmalert}/bin/vmalert -dryRun -rule=${./config/alerts.yml}
-    cp ${./config/alerts.yml} $out
+  rules = pkgs.runCommand "alerts" { } ''
+    ${vmalert}/bin/vmalert -dryRun ${lib.concatMapStringsSep " " (f: "-rule=${f}") ruleFiles}
+    mkdir $out
+    ${lib.concatImapStrings (i: f: "cp ${f} $out/${toString i}.yml\n") ruleFiles}
   '';
 in
 {
@@ -45,7 +54,7 @@ in
         "remoteRead.url" = metrics;
         "httpListenAddr" = cfg.listenAddress;
         "external.url" = config.homelab.monitoring.grafana.url;
-        "rule" = [ rules ];
+        "rule" = map (i: "${rules}/${toString i}.yml") (lib.range 1 (lib.length ruleFiles));
       } // (if cfg.notifier == null then { "notifier.blackhole" = true; } else { "notifier.url" = [ cfg.notifier ]; });
     };
   };

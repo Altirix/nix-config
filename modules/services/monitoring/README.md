@@ -21,6 +21,8 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Every host's journal | `systemd-journal-upload` | VictoriaLogs |
 | Every host's metrics: CPU, memory, disks, network, systemd units, ZFS, the clock | node_exporter, vmagent | VictoriaMetrics |
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
+| Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
+| Octopus Energy: rates, standing charges, daily use and cost, tariff comparisons (`homelab.home-assistant.metrics`) | Home Assistant's prometheus integration, vmagent on `hass` | VictoriaMetrics |
 | agentgateway on the edge: requests and tool calls per route | its stats port, vmagent | VictoriaMetrics |
 | MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
 | The edge's nginx access log | the journal (`nginx_access`) | VictoriaLogs |
@@ -55,13 +57,21 @@ passes that name to Grafana only from the edge's address (`grafana.proxies`), an
 first visit with the role `grafana.role` (Editor). Grafana has no login form and no admin user of its own.
 From home, `http://10.100.0.11:9427/` gets no user: use the site.
 
-| Dashboard | Shows |
-|---|---|
-| Hosts | hosts that report or are silent, failed units, firing alerts, the fullest filesystems, then CPU, memory, load, filesystems, network, disk I/O, uptime and SMART per host |
-| Logs | lines and errors per host, the noisiest units, the edge's clients, the lines themselves. Filter by host and LogsQL |
+| Folder | Dashboard | Shows | From |
+|---|---|---|---|
+| Homelab | Hosts | hosts that report or are silent, failed units, firing alerts, the fullest filesystems, then CPU, memory, load, filesystems, network, disk I/O, uptime and SMART per host | `config/dashboards/hosts.json` |
+| Homelab | Node Exporter Full | every node_exporter metric of one host, in detail | rfmoz/grafana-dashboards (grafana.com 1860), pinned in `grafana.nix` |
+| Homelab | Logs | lines and errors per host, the noisiest units, the edge's clients, the lines themselves. Filter by host and LogsQL | `config/dashboards/logs.json` |
+| Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
+| Ceph | Cluster, Cluster - Advanced, OSD Overview, OSD device details, Pools Overview, Pool Details, RBD Overview, RBD Details, Host Overview, Host Details | the cluster | Ceph's source, `monitoring/ceph-mixin` (`collector.ceph`) |
 
-The dashboards are `config/dashboards/*.json`. Grafana doesn't save changes over them: to change one, edit it in
-Grafana, export it as JSON (Share, Export) and replace the file.
+Grafana doesn't save changes over them. To change one of ours, edit it in Grafana, export it as JSON (Share,
+Export) and replace the file. To move Node Exporter Full to a new revision, change `rev` and `hash` in
+`grafana.nix`. Ceph's follow the Ceph in nixpkgs.
+
+The Energy dashboard shows a day's use and cost once Octopus has the readings, usually a day later (Home Assistant's
+README). A tariff on two or three rates also has a sensor per band (`_off_peak`, `_standard`, `_peak`): the totals
+leave them out. Export meters are not sent at all (`metricsExclude` in `hosts/virtual/hass`).
 
 Explore queries VictoriaMetrics in PromQL/[MetricsQL](https://docs.victoriametrics.com/victoriametrics/metricsql/)
 and VictoriaLogs in [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/):
@@ -82,7 +92,10 @@ lag(up{job="node"}[1d])                                            # seconds sin
 
 ## Alerts
 
-`config/alerts.yml`, checked by vmalert at build. Grafana shows the rules and what fires (Alerting, Alert rules,
+`config/alerts.yml`, and with `collector.ceph` Ceph's own rules (`monitoring/ceph-mixin/prometheus_alerts.yml`:
+health, mons, OSDs, PGs, pools, the mgr). Its groups for what the lab doesn't run (cephadm, CephFS, NVMe-oF, RBD
+mirroring, the hardware module) and its `nodes` group (ours cover every host) are left out (`alerts.nix`). vmalert
+checks them all at build. Grafana shows the rules and what fires (Alerting, Alert rules,
 the VictoriaMetrics source) and the Hosts dashboard counts them.
 
 | Alert | When |

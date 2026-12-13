@@ -1,10 +1,14 @@
 { lib, pkgs, ... }:
 
 # modules/services/monitoring as hosts/virtual/monitoring runs it, with one host sending to it: its journal and its
-# metrics arrive, a sender can only write, vmalert has its rules, and Grafana takes its user from a front door alone.
+# metrics arrive, a sender can only write, vmalert has its rules and Ceph's, and Grafana takes its user from a front
+# door alone and has every dashboard.
 # `sender` stands in for the edge too: it is the one address grafana.proxies trusts.
 let
   # Only the options of modules/networking/labs.nix, whose routes are for incus, not the test network.
+  # Without KVM the VMs are emulated, and node_exporter can take longer than vmagent's 10 s default.
+  slowScrapes = { services.vmagent.prometheusConfig.global.scrape_timeout = "50s"; };
+
   labs = { config, ... }: {
     options.homelab.labs = {
       address = lib.mkOption { type = lib.types.str; };
@@ -21,10 +25,13 @@ in
 
   nodes = {
     collector = { nodes, ... }: {
-      imports = [ labs ../modules/services/monitoring/collector.nix ];
+      imports = [ labs slowScrapes ../modules/services/monitoring/collector.nix ];
       homelab.monitoring = {
         shipTo = "collector";
-        collector.enable = true;
+        collector = {
+          enable = true;
+          ceph = true;
+        };
         grafana = {
           url = "http://collector:9427/";
           proxies = [ nodes.sender.networking.primaryIPAddress ];
@@ -36,7 +43,7 @@ in
     };
 
     sender = {
-      imports = [ labs ../modules/services/monitoring ];
+      imports = [ labs slowScrapes ../modules/services/monitoring ];
       homelab.monitoring.shipTo = "collector";
       environment.systemPackages = [ pkgs.curl pkgs.jq ];
     };
