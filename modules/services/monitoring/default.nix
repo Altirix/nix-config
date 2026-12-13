@@ -7,7 +7,7 @@ let
   cfg = config.homelab.monitoring;
 in
 {
-  imports = [ ./metrics.nix ];
+  imports = [ ./metrics.nix ./probes.nix ];
 
   options.homelab.monitoring = {
     shipTo = lib.mkOption {

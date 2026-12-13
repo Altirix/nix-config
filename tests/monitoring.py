@@ -71,8 +71,18 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
         "curl -sf http://127.0.0.1:8428/api/v1/rules | jq -r '.data.groups[].rules[].name' | sort"
     ).split()
     # Ours and Ceph's own (collector.ceph).
-    for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "CephHealthError", "CephOSDDown"):
+    for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "SiteDown", "CertificateExpiring",
+                 "CephHealthError", "CephOSDDown"):
         assert name in rules, rules
+
+with subtest("site checks: a site that answers passes, one that doesn't fails"):
+    for target, success in (("http://127.0.0.1:2586/v1/health", "1"), ("http://127.0.0.1:1/", "0")):
+        collector.wait_until_succeeds(
+            "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode"
+            f" 'query=probe_success{{job=\"probe\",instance=\"sender\",target=\"{target}\"}}'"
+            f" | jq -e '.data.result[0].value[1] == \"{success}\"'",
+            timeout=300,
+        )
 
 with subtest("ntfy: only the phone reads, only Alertmanager publishes"):
     for account in (None, ALERTMANAGER):
@@ -114,7 +124,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     status, body = grafana("/api/datasources", user="alice")
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
     status, body = grafana("/api/search?type=dash-db", user="alice")
-    for uid in ("homelab-hosts", "homelab-logs", "homelab-energy", "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
+    for uid in ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
     assert '"folderTitle":"Homelab"' in body and '"folderTitle":"Ceph"' in body, body
     assert '"uid":"edtb0oxdq"' in body, body  # Ceph - Cluster, from Ceph's source

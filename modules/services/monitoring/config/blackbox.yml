@@ -1,0 +1,13 @@
+# The blackbox exporter's one module (probes.nix). A site passes if it answers in time with a status below 500.
+# Redirects are not followed: a sign-in site's 302 to the issuer is its normal answer, and the issuer has its own
+# check. 401, 403 and 404 pass too: token sites refuse a client without one, and sites with only `locations` have no
+# page at `/`. What fails: no answer, a TLS error or an expired certificate, and 5xx, such as nginx's 502 when the
+# lab service behind a site is down.
+modules:
+  site:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      valid_status_codes: [200, 201, 204, 301, 302, 303, 307, 308, 401, 403, 404]

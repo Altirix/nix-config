@@ -103,3 +103,24 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.instance }}: {{ $labels.device }} reports a critical warning"
+
+  # The edge's site checks (probes.nix), target=<URL>.
+  - name: sites
+    interval: 1m
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="probe"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.target }} fails its check from {{ $labels.instance }}"
+
+      # ACME renews 30 days before the end: 14 days left means renewals have failed for two weeks.
+      - alert: CertificateExpiring
+        expr: (probe_ssl_earliest_cert_expiry{job="probe"} - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.target }}'s certificate ends in {{ $value | humanize }} days"

@@ -9,6 +9,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Metrics | `metrics.nix` | Every host runs node_exporter on loopback. vmagent scrapes it each minute and pushes to the collector. It keeps up to 1 GB on disk while the collector is away. |
 | Collector | `collector.nix` | VictoriaLogs (logs, 90 days) and VictoriaMetrics (metrics, 1 year), both on loopback, nginx in front. |
 | Grafana | `grafana.nix` | Dashboards, Explore and the alert list. Users come from the front door's sign-in. |
+| Site checks | `probes.nix`, `config/blackbox.yml` | The edge fetches each of its https sites each minute, as a visitor does. |
 | Alerts | `alerts.nix`, `config/alerts.yml` | vmalert checks the rules each minute. Grafana shows what fires. |
 
 `homelab.monitoring.shipTo` names the collector's host. `modules/default.nix` sets it to `monitoring` on every host,
@@ -23,6 +24,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
 | Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
 | Octopus Energy: rates, standing charges, daily use and cost, tariff comparisons (`homelab.home-assistant.metrics`) | Home Assistant's prometheus integration, vmagent on `hass` | VictoriaMetrics |
+| The edge's https sites: up or down, HTTP status, certificate end, response time | blackbox exporter on the edge, vmagent ([Site checks](#site-checks)) | VictoriaMetrics |
 | agentgateway on the edge: requests and tool calls per route | its stats port, vmagent | VictoriaMetrics |
 | MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
 | The edge's nginx access log | the journal (`nginx_access`) | VictoriaLogs |
@@ -31,6 +33,24 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 
 A service module adds its own exporter with `homelab.monitoring.metrics.scrape.<job> = { port = <port>; };`. vmagent
 scrapes `127.0.0.1:<port>/metrics` and labels the series `instance=<hostname>`.
+
+## Site checks
+
+`homelab.monitoring.probes` (`probes.nix`), on in `modules/edge.nix`. The blackbox exporter on the edge's loopback
+fetches `https://<first domain>/` of each https site in `homelab.web.sites`. It goes through public DNS and TLS, as
+a visitor does. The series get `target=<URL>`.
+
+| Answer | Result |
+|---|---|
+| 2xx, a redirect, 401, 403 or 404 | passes. A sign-in site answers 302 (to Kanidm), a token site 401, a site with only `locations` 404 |
+| 5xx, such as nginx's 502 when the lab service is down | fails |
+| no answer in 10 s, a TLS error, an expired certificate | fails |
+
+Redirects are not followed. So a sign-in site shows only that the edge, its certificate and oauth2-proxy work, not
+the service behind it: its host's own alerts cover that. Set `homelab.monitoring.probes.targets` to check other
+URLs.
+
+The edge checks itself. If the whole edge is down, no check runs: then `HostNotReporting` fires for ionos-de.
 
 ## Ports
 
@@ -62,6 +82,7 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | Hosts | hosts that report or are silent, failed units, firing alerts, the fullest filesystems, then CPU, memory, load, filesystems, network, disk I/O, uptime and SMART per host | `config/dashboards/hosts.json` |
 | Homelab | Node Exporter Full | every node_exporter metric of one host, in detail | rfmoz/grafana-dashboards (grafana.com 1860), pinned in `grafana.nix` |
 | Homelab | Logs | lines and errors per host, the noisiest units, the edge's clients, the lines themselves. Filter by host and LogsQL | `config/dashboards/logs.json` |
+| Homelab | Sites | each https site: up, status, certificate days left, response time, and up over time | `config/dashboards/sites.json` |
 | Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
 | Ceph | Cluster, Cluster - Advanced, OSD Overview, OSD device details, Pools Overview, Pool Details, RBD Overview, RBD Details, Host Overview, Host Details | the cluster | Ceph's source, `monitoring/ceph-mixin` (`collector.ceph`) |
 
@@ -110,6 +131,8 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `DiskFillingUp` | a filesystem has less than 15% free and will be full in 3 days |
 | `ZpoolNotOnline` | a zpool is degraded, faulted or offline |
 | `SmartFailing`, `NvmeCriticalWarning` | a disk fails its SMART check or an NVMe disk reports a critical warning |
+| `SiteDown` | a site fails its check for 5 minutes |
+| `CertificateExpiring` | a site's certificate ends in less than 14 days (ACME renews at 30, so renewals have failed) |
 
 ### To the phone
 

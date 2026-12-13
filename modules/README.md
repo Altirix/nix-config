@@ -7,7 +7,7 @@ compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, in
 compute/                 incus certificates
 storage.nix              HDD storage nodes (no host uses it yet)
 virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
-edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache and ntfy modules
+edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache and ntfy modules, site checks
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
@@ -34,7 +34,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
                          and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
                          monitoring/ (journal and metrics from every host, collector.nix: VictoriaLogs,
-                         VictoriaMetrics, Grafana, vmalert), partdb/ (Part-DB),
+                         VictoriaMetrics, Grafana, vmalert; probes.nix: site checks), partdb/ (Part-DB),
                          inventree/ (InvenTree), paperless/ (Paperless-ngx),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),

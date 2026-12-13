@@ -202,7 +202,11 @@ in
       # Cluster-wide settings, every host sets the same values. Retries until quorum like the bootstraps.
       ceph-mgr-prometheus = {
         description = "Ceph mgr prometheus module";
-        environment.RBD_POOLS = lib.concatStringsSep "," cfg.metrics.rbdPools;
+        environment = {
+          RBD_POOLS = lib.concatStringsSep "," cfg.metrics.rbdPools;
+          # Not root: a user made at start, with only the admin key that systemd hands it.
+          CEPH_ARGS = "--keyring=%d/admin-keyring";
+        };
         after = [ "network-online.target" ];
         wants = [ "network-online.target" ];
         wantedBy = [ "ceph.target" ];
@@ -213,6 +217,8 @@ in
           Restart = "on-failure";
           RestartSec = 15;
           ExecStart = lib.getExe (bootstrapScript "ceph-mgr-prometheus" [ pkgs.jq ]);
+          DynamicUser = true;
+          LoadCredential = [ "admin-keyring:${config.sops.secrets."ceph-admin-keyring".path}" ];
         };
       };
     }

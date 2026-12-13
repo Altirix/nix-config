@@ -67,6 +67,15 @@ in
         instance=<hostname>. Service modules add their exporters here.
       '';
     };
+
+    extraScrapeConfigs = mkOption {
+      type = types.listOf (types.attrsOf types.anything);
+      default = [ ];
+      description = ''
+        Whole Prometheus scrape_configs, for jobs that `scrape` can't describe, such as the probes (probes.nix).
+        Give their series instance=<hostname> too.
+      '';
+    };
   };
 
   config = lib.mkIf (cfg.shipTo != null && cfg.metrics.enable) {
@@ -115,7 +124,7 @@ in
             }];
             honor_labels = t.honorLabels;
           } // lib.optionalAttrs (t.metricRelabel != [ ]) { metric_relabel_configs = t.metricRelabel; })
-          cfg.metrics.scrape;
+          cfg.metrics.scrape ++ cfg.metrics.extraScrapeConfigs;
       };
     };
   };

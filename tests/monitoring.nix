@@ -3,7 +3,8 @@ self:
 
 # modules/services/monitoring as hosts/virtual/monitoring runs it, with one host sending to it: its journal and its
 # metrics arrive, a sender can only write, vmalert has its rules and Ceph's, Grafana takes its user from a front
-# door alone and has every dashboard, and what fires reaches the phone's ntfy topic.
+# door alone and has every dashboard, the site checks tell up from down, and what fires reaches the phone's ntfy
+# topic.
 # `sender` stands in for the edge too: it is the one address grafana.proxies trusts, and it runs ntfy
 # (modules/services/ntfy) without the site in front.
 let
@@ -79,6 +80,11 @@ in
           phone.alerts = "ro";
           alertmanager.alerts = "wo";
         };
+      };
+      # Site checks as the edge runs them, against ntfy and a port nothing listens on.
+      homelab.monitoring.probes = {
+        enable = true;
+        targets = [ "http://127.0.0.1:2586/v1/health" "http://127.0.0.1:1/" ];
       };
       # On the edge the site in front answers, here ntfy itself.
       services.ntfy-sh.settings.listen-http = lib.mkForce ":2586";
