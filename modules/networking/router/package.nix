@@ -16,6 +16,8 @@ in
     ROUTER_TFVARS = tfvars;
     ROUTER_SSH = settings.ssh;
     ROUTER_REDACT = redact;
+    BACKUP_PLAIN = settings.export.files.plain;
+    BACKUP_SECRET = settings.export.files.secret;
     SNAPSHOT_HOST = desired.snapshot.host or "";
     SNAPSHOT_FILE = desired.snapshot.file or "";
   };

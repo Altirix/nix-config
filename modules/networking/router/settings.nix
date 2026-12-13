@@ -14,6 +14,12 @@
       # The ThreatFox adlist: the account's auth key is a part of the path.
       { before = "threatfox-api\\.abuse\\.ch/v2/files/exports/"; secret = "[^/\"]+"; }
     ];
+    # The files that `homelab-router backup` writes in a clone of Altirix/Mikrotik: the export without its secrets,
+    # and the export with them, which sops encrypts with the key that the clone's .sops.yaml names.
+    files = {
+      plain = "rb4011.rsc";
+      secret = "rb4011.secret.rsc";
+    };
   };
 
   dns = {

@@ -86,7 +86,37 @@ if grep -q -e 00112233 -e bbccddeeff "$TMPDIR/export.rsc"; then fail "a part of 
 if grep -q $'\r' "$TMPDIR/export.rsc"; then fail "the export has CR"; fi
 grep -q 'connection-state=new dst-address=10.100.1.11 dst-port=8102,9200-9299 protocol=tcp$' "$TMPDIR/export.rsc" \
   || fail "a wrapped line is not joined"
-[[ $(wc -l < "$TMPDIR/export.rsc") == 10 ]] || fail "the export lost or gained lines"
+[[ $(wc -l < "$TMPDIR/export.rsc") == 12 ]] || fail "the export lost or gained lines"
+
+# The backup, into a stand-in for a clone of Altirix/Mikrotik. Without .sops.yaml there is no key: nothing is written.
+repo=$TMPDIR/mikrotik
+mkdir "$repo"
+if homelab-router backup "$repo" 2> /dev/null; then fail "a backup without .sops.yaml is not refused"; fi
+[[ -z $(ls "$repo") ]] || fail "a refused backup left files"
+
+age-keygen -o "$TMPDIR/age.txt" 2> /dev/null
+printf 'creation_rules:\n  - path_regex: \\.secret\\.rsc$\n    age: %s\n' "$(age-keygen -y "$TMPDIR/age.txt")" > "$repo/.sops.yaml"
+homelab-router backup "$repo"
+
+# One file is the export without secrets. The other has the secrets, and only sops can read it.
+cmp -s "$repo/rb4011.rsc" "$TMPDIR/export.rsc" || fail "rb4011.rsc is not the export without secrets"
+# .attr-* is this script, which names both keys.
+if grep -rl --exclude='.attr-*' -e A-TEST-PRIVATE-KEY -e 00112233 "$TMPDIR"; then fail "a secret is in a file as plain text"; fi
+SOPS_AGE_KEY_FILE=$TMPDIR/age.txt sops decrypt "$repo/rb4011.secret.rsc" > "$TMPDIR/secret.rsc"
+grep -qx 'add listen-port=13231 mtu=1420 name=wg-vpn private-key="A-TEST-PRIVATE-KEY="' "$TMPDIR/secret.rsc" \
+  || fail "rb4011.secret.rsc does not have the WireGuard key"
+grep -q 'exports/00112233445566778899aabbccddeeff0011223344556677/hostfile.txt' "$TMPDIR/secret.rsc" \
+  || fail "rb4011.secret.rsc does not have the adlist's key"
+[[ $(wc -l < "$TMPDIR/secret.rsc") == 12 ]] || fail "rb4011.secret.rsc lost or gained lines"
+rm "$TMPDIR/secret.rsc"
+
+# A user that cannot read secrets gets no backup: the files of the last one stay.
+cp "$repo/rb4011.secret.rsc" "$TMPDIR/last.secret.rsc"
+if ROUTER_SSH_NO_SECRETS=1 homelab-router backup "$repo" 2> /dev/null; then fail "a backup without secrets is not refused"; fi
+cmp -s "$repo/rb4011.secret.rsc" "$TMPDIR/last.secret.rsc" || fail "a refused backup changed rb4011.secret.rsc"
+rc=0
+homelab-router backup 2> /dev/null || rc=$?
+[[ $rc == 64 ]] || fail "backup without a directory should be a usage error (exit $rc)"
 
 # The password is in no file the tool leaves.
 if grep -rq "$ROUTER_PASSWORD" "$XDG_STATE_HOME"; then fail "the password is in $XDG_STATE_HOME"; fi

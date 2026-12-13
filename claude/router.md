@@ -32,6 +32,7 @@ Last update: 2026-12-13.
 | `desired.nix` against the real export | 6 generated rules are the same as the rules by hand: auth, partdb, paperless, inventree, rea, logs |
 | The `router` server alone in a VM, behind mcp-proxy, with the real unit (emulated, no KVM) | Passed: no export gives a readable error, admin writes the file, the server reads it, `mcp-time` cannot read it, `mcp-router` cannot write it, a hidden menu is in no answer |
 | `homelab-router snapshot` with a stand-in for ssh | Passed: CR removed, the file replaced in one step, a bad answer leaves the old file |
+| `homelab-router backup` in `checks.x86_64-linux.router`, with a new age key and a stand-in for ssh | Passed: the secret file decrypts to the export with its keys, no secret is in a file as plain text, no `.sops.yaml` and a user without `sensitive` are refused |
 | `homelab-router export` in `checks.x86_64-linux.router`, and its filters on the real export | Passed: wrapped lines joined, the ThreatFox key redacted, no long hex string left |
 | `checks.x86_64-linux.mcp` with the `router` entry | Evaluated only. CI runs it. |
 | `checks.x86_64-linux.lint`, `policy` | Passed |
@@ -43,6 +44,8 @@ Last update: 2026-12-13.
 2. The provider's requests against RouterOS 7.24. The stand-in was written from the provider's own requests.
 3. `place-before` on a real `PUT`. The tool reads the order after each apply and fails on a wrong place.
 4. `ssh admin@10.10.0.1 '/export hide-sensitive'` without a terminal.
+5. `/export show-sensitive` over ssh, and an import of that file on an empty router (Altirix/Mikrotik's README,
+   Redeploy).
 
 ## Things to know
 

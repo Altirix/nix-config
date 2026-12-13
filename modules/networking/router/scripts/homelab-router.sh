@@ -1,7 +1,7 @@
-# homelab-router: put nix-config's part of the router's config on the router, and copy the router's export to the
-# MCP VM. ../README.md has the how-to. Wrapped by ../package.nix, which adds set -euo pipefail and sets ROUTER_ROOT
-# (main.tf and the router's certificate authority), ROUTER_TFVARS, ROUTER_SSH, ROUTER_REDACT (a sed script),
-# SNAPSHOT_HOST and SNAPSHOT_FILE.
+# homelab-router: put nix-config's part of the router's config on the router, copy the router's export to the MCP VM,
+# and keep the export in Altirix/Mikrotik. ../README.md has the how-to. Wrapped by ../package.nix, which adds
+# set -euo pipefail and sets ROUTER_ROOT (main.tf and the router's certificate authority), ROUTER_TFVARS, ROUTER_SSH,
+# ROUTER_REDACT (a sed script), SNAPSHOT_HOST, SNAPSHOT_FILE, BACKUP_PLAIN and BACKUP_SECRET.
 #
 # OpenTofu only changes the names and rules in ROUTER_TFVARS. Before each plan the tool reads what the router has
 # now, so a name or rule that is already there is adopted (main.tf), never added twice.
@@ -11,13 +11,16 @@ usage() {
 usage: homelab-router plan
        homelab-router apply [--yes] [--no-snapshot]
        homelab-router snapshot
+       homelab-router backup DIR
        homelab-router export
        homelab-router show
 
 plan      what would change on the router. It changes nothing.
 apply     plan, ask, apply, then snapshot. --yes does not ask, --no-snapshot leaves the export alone.
 snapshot  copy the router's export to the MCP VM, where the `router` MCP server reads it.
-export    print the router's export, without its secrets. This is the export to commit in Altirix/Mikrotik.
+backup    write the router's export into DIR, a clone of Altirix/Mikrotik: once without its secrets, and once with
+          them. sops encrypts the second file with the key that DIR/.sops.yaml names. Commit both.
+export    print the router's export, without its secrets.
 show      the names and rules that nix-config wants on the router, as JSON.
 
 The user and password of the router's REST API come from ROUTER_USERNAME and ROUTER_PASSWORD, else from
@@ -108,41 +111,73 @@ check_order() {
   [[ -z $below ]] || die "these rules are below \"$(jq -r .rules_before "$ROUTER_TFVARS")\" on the router and match nothing, move them above it: $below"
 }
 
-# The router's export without its secrets, into a new file whose path is in `export_file`.
-# `hide-sensitive` only hides the fields RouterOS knows as secret, ROUTER_REDACT (settings.nix) removes the rest.
+# The router's export on stdout: `hide` without the fields that RouterOS knows as secret, `show` with them.
 # RouterOS ends its lines with CR LF, and wraps a long line with a backslash and four spaces. A secret can be in two
-# halves then, so the lines are joined before the secrets are removed.
-export_file=
+# halves then, so the lines are joined.
+router_export() {
+  # shellcheck disable=SC2029 # the word is this side's
+  ssh "$ROUTER_SSH" "/export $1-sensitive" | tr -d '\r' | sed -z 's/\\\n    //g'
+}
+
+# The export without its secrets. `hide-sensitive` only hides the fields RouterOS knows as secret, ROUTER_REDACT
+# (settings.nix) removes the rest. export_raw is the export before that, export_text after it.
+export_raw=
+export_text=
 read_export() {
-  export_file=$(mktemp)
-  # shellcheck disable=SC2064 # the path is known now
-  trap "rm -f '$export_file'" EXIT
-  ssh "$ROUTER_SSH" '/export hide-sensitive' | tr -d '\r' | sed -z 's/\\\n    //g' | sed -E -f "$ROUTER_REDACT" > "$export_file"
-  grep -q '^/interface' "$export_file" || die "$ROUTER_SSH did not answer with an export"
+  export_raw=$(router_export hide)
+  [[ $'\n'$export_raw == *$'\n/interface'* ]] || die "$ROUTER_SSH did not answer with an export"
+  export_text=$(sed -E -f "$ROUTER_REDACT" <<< "$export_raw")
 }
 
 snapshot() {
   [[ -n $SNAPSHOT_HOST ]] || die "no host runs the router MCP server, there is nowhere to copy the export to"
   read_export
   # shellcheck disable=SC2029 # the path is this side's
-  ssh "${HOMELAB_DEPLOY_USER:-admin}@$SNAPSHOT_HOST" "cat > '$SNAPSHOT_FILE.new' && mv '$SNAPSHOT_FILE.new' '$SNAPSHOT_FILE'" < "$export_file"
-  echo "homelab-router: $(wc -l < "$export_file") lines of export are on $SNAPSHOT_HOST"
+  ssh "${HOMELAB_DEPLOY_USER:-admin}@$SNAPSHOT_HOST" "cat > '$SNAPSHOT_FILE.new' && mv '$SNAPSHOT_FILE.new' '$SNAPSHOT_FILE'" <<< "$export_text"
+  echo "homelab-router: $(wc -l <<< "$export_text") lines of export are on $SNAPSHOT_HOST"
+}
+
+# Both exports into a clone of Altirix/Mikrotik. The export with its secrets is never in a file as plain text: it goes
+# from ssh to sops through pipes. Nothing in the clone changes when a step fails.
+backup() {
+  local dir=$1 secret
+  [[ -f $dir/.sops.yaml ]] || die "$dir has no .sops.yaml, so sops has no key for $BACKUP_SECRET"
+  read_export
+  secret=$(router_export show)
+  [[ $'\n'$secret == *$'\n/interface'* ]] || die "$ROUTER_SSH did not answer with an export"
+  # The first lines are the time of the export, the rest is the same when the router showed no secret.
+  if [[ $(printf '%s\n' "$secret" | grep -v '^#') == "$(grep -v '^#' <<< "$export_raw")" ]]; then
+    die "the export with secrets has no more than the export without: the ssh user needs the policy \"sensitive\""
+  fi
+  printf '%s\n' "$secret" | (cd "$dir" && sops encrypt --filename-override "$BACKUP_SECRET" /dev/stdin) > "$dir/$BACKUP_SECRET.new" || {
+    rm -f "$dir/$BACKUP_SECRET.new"
+    die "sops could not encrypt $BACKUP_SECRET, look at the rules in $dir/.sops.yaml"
+  }
+  mv "$dir/$BACKUP_SECRET.new" "$dir/$BACKUP_SECRET"
+  printf '%s\n' "$export_text" > "$dir/$BACKUP_PLAIN"
+  echo "homelab-router: $BACKUP_PLAIN and $BACKUP_SECRET are in $dir, commit both"
 }
 
 command=${1:-}
 shift || true
 yes=0
 take_snapshot=1
+dir=
 for arg in "$@"; do
   case $command:$arg in
     apply:--yes) yes=1 ;;
     apply:--no-snapshot) take_snapshot=0 ;;
+    backup:[!-]*) dir=$arg ;;
     *)
       usage >&2
       exit 64
       ;;
   esac
 done
+if [[ $command == backup && ($# != 1 || -z $dir) ]]; then
+  usage >&2
+  exit 64
+fi
 
 case $command in
   plan)
@@ -170,9 +205,12 @@ case $command in
   snapshot)
     snapshot
     ;;
+  backup)
+    backup "$dir"
+    ;;
   export)
     read_export
-    cat "$export_file"
+    printf '%s\n' "$export_text"
     ;;
   show)
     jq . "$ROUTER_TFVARS"

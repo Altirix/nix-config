@@ -2,6 +2,8 @@
 # model = RB4011iGS+
 /interface bridge
 add name=bridge
+/interface wireguard
+add listen-port=13231 mtu=1420 name=wg-vpn
 /ip dns
 set allow-remote-requests=yes servers=1.1.1.1,8.8.8.8
 /ip dns adlist

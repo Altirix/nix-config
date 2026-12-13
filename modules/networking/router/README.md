@@ -52,6 +52,7 @@ Run it on the deploy box, in the checkout (elsewhere `nix run .#homelab-router -
 homelab-router plan        # what would change, changes nothing
 homelab-router apply       # plan, ask, apply, then snapshot
 homelab-router snapshot    # only copy the export to the mcp VM
+homelab-router backup DIR  # write the export into DIR, a clone of Altirix/Mikrotik
 homelab-router show        # the names and rules that the hosts ask for
 ```
 
@@ -126,16 +127,34 @@ that is a part of a URL, a comment or a script is an ordinary value, and stays i
 
 The list has one entry now: the auth key in the URL of the ThreatFox DNS adlist.
 
-`homelab-router export` prints the same export, without the copy to the VM. Use it for the export in
-Altirix/Mikrotik, so no secret gets into that repository:
-
-```sh
-homelab-router export > ../Mikrotik/rb4011.rsc
-```
+`homelab-router export` prints the same export, without the copy to the VM.
 
 When you add a secret to the router in a field that RouterOS does not hide, add an entry to `export.redact` first.
 
 `homelab.mcp.router.hide` lists menus that the server leaves out of its answers. No host uses it now.
+
+## The backup in Altirix/Mikrotik
+
+`homelab-router backup DIR` writes two files into `DIR`, a clone of Altirix/Mikrotik. `export.files` in
+`settings.nix` has their names.
+
+| File | Content | Use |
+|---|---|---|
+| `rb4011.rsc` | The export without secrets, the same as `homelab-router export` | Read it, compare it, give it to an agent |
+| `rb4011.secret.rsc` | `/export show-sensitive`, encrypted with sops | Put the config back on the router |
+
+```sh
+homelab-router backup ../Mikrotik
+```
+
+Then commit both files there. Run it after each change on the router.
+
+- The key for sops comes from `.sops.yaml` in the clone. Without that file the tool writes nothing.
+- The export with secrets goes from ssh to sops through pipes. It is never in a file as plain text.
+- The ssh user on the router needs the policy `sensitive`. Without it the router shows no secret, and the tool stops.
+- When a step fails, the files of the last backup stay as they are.
+
+Altirix/Mikrotik's README says how to put the config back, and which items no export holds.
 
 ## Limits
 
