@@ -34,7 +34,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
                          and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
                          monitoring/ (journal and metrics from every host, collector.nix: VictoriaLogs,
-                         VictoriaMetrics, Grafana, vmalert; probes.nix: site checks), partdb/ (Part-DB),
+                         VictoriaMetrics, Grafana, vmalert; probes.nix: site checks; postgres.nix: PostgreSQL metrics), partdb/ (Part-DB),
                          inventree/ (InvenTree), paperless/ (Paperless-ngx),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),

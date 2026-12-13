@@ -34,6 +34,8 @@ let
     mkdir -p $out/Homelab
     cp ${./config/dashboards}/*.json $out/Homelab/
     cp ${nodeExporterFull}/prometheus/node-exporter-full.json $out/Homelab/
+    # postgres_exporter's own, from the source of the exporter the hosts run (postgres.nix).
+    cp ${pkgs.prometheus-postgres-exporter.src}/postgres_mixin/dashboards/postgres-overview.json $out/Homelab/
   '' + lib.optionalString collector.ceph ''
     mkdir -p $out/Ceph
     ${lib.concatMapStrings (d: ''

@@ -24,6 +24,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
 | Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
 | Octopus Energy: rates, standing charges, daily use and cost, tariff comparisons (`homelab.home-assistant.metrics`) | Home Assistant's prometheus integration, vmagent on `hass` | VictoriaMetrics |
+| PostgreSQL on every host that runs it (partdb, paperless, inventree, balance): connections, transactions, rows, locks, deadlocks, database sizes, cache hits | postgres_exporter on loopback as the role `postgres-exporter` (`pg_monitor`: statistics, never a table), vmagent (`postgres.nix`) | VictoriaMetrics |
 | The edge's https sites: up or down, HTTP status, certificate end, response time | blackbox exporter on the edge, vmagent ([Site checks](#site-checks)) | VictoriaMetrics |
 | agentgateway on the edge: requests and tool calls per route | its stats port, vmagent | VictoriaMetrics |
 | MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
@@ -82,6 +83,7 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | Hosts | hosts that report or are silent, failed units, firing alerts, the fullest filesystems, then CPU, memory, load, filesystems, network, disk I/O, uptime and SMART per host | `config/dashboards/hosts.json` |
 | Homelab | Node Exporter Full | every node_exporter metric of one host, in detail | rfmoz/grafana-dashboards (grafana.com 1860), pinned in `grafana.nix` |
 | Homelab | Logs | lines and errors per host, the noisiest units, the edge's clients, the lines themselves. Filter by host and LogsQL | `config/dashboards/logs.json` |
+| Homelab | Postgres Overview | one host's PostgreSQL: QPS, rows fetched and changed, connections, conflicts and deadlocks, cache hits, buffers | postgres_exporter's source (`postgres_mixin`), so it matches the exporter in nixpkgs |
 | Homelab | Sites | each https site: up, status, certificate days left, response time, and up over time | `config/dashboards/sites.json` |
 | Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
 | Ceph | Cluster, Cluster - Advanced, OSD Overview, OSD device details, Pools Overview, Pool Details, RBD Overview, RBD Details, Host Overview, Host Details | the cluster | Ceph's source, `monitoring/ceph-mixin` (`collector.ceph`) |
@@ -131,6 +133,10 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `DiskFillingUp` | a filesystem has less than 15% free and will be full in 3 days |
 | `ZpoolNotOnline` | a zpool is degraded, faulted or offline |
 | `SmartFailing`, `NvmeCriticalWarning` | a disk fails its SMART check or an NVMe disk reports a critical warning |
+| `PostgresDown` | the exporter can't reach PostgreSQL for 5 minutes |
+| `PostgresConnectionsHigh` | PostgreSQL uses more than 80% of `max_connections` for 15 minutes |
+| `PostgresDeadlocks` | more than 5 deadlocks in a database in an hour |
+| `PostgresExporterErrors` | the exporter fails to read some statistics for 15 minutes |
 | `SiteDown` | a site fails its check for 5 minutes |
 | `CertificateExpiring` | a site's certificate ends in less than 14 days (ACME renews at 30, so renewals have failed) |
 

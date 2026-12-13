@@ -124,3 +124,40 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.target }}'s certificate ends in {{ $value | humanize }} days"
+
+  # postgres.nix, on every host that runs PostgreSQL.
+  - name: postgres
+    interval: 1m
+    rules:
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: the exporter can't reach PostgreSQL"
+
+      - alert: PostgresConnectionsHigh
+        expr: >
+          sum by (instance) (pg_stat_activity_count)
+          / on (instance) max by (instance) (pg_settings_max_connections) > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: PostgreSQL uses {{ $value | humanizePercentage }} of its connections"
+
+      - alert: PostgresDeadlocks
+        expr: increase(pg_stat_database_deadlocks[1h]) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanize }} deadlocks in {{ $labels.datname }} in the last hour"
+
+      - alert: PostgresExporterErrors
+        expr: pg_exporter_last_scrape_error > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: postgres_exporter fails to read some statistics"

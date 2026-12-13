@@ -72,7 +72,7 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     ).split()
     # Ours and Ceph's own (collector.ceph).
     for name in ("HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "SiteDown", "CertificateExpiring",
-                 "CephHealthError", "CephOSDDown"):
+                 "PostgresDown", "CephHealthError", "CephOSDDown"):
         assert name in rules, rules
 
 with subtest("site checks: a site that answers passes, one that doesn't fails"):
@@ -83,6 +83,16 @@ with subtest("site checks: a site that answers passes, one that doesn't fails"):
             f" | jq -e '.data.result[0].value[1] == \"{success}\"'",
             timeout=300,
         )
+
+with subtest("PostgreSQL reports, and its exporter reads statistics, never a table"):
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query"
+        " --data-urlencode 'query=pg_up{job=\"postgres\",instance=\"sender\"}'"
+        " | jq -e '.data.result[0].value[1] == \"1\"'",
+        timeout=300,
+    )
+    sender.succeed("sudo -u postgres psql -c 'CREATE TABLE secret (x int)'")
+    sender.fail("sudo -u postgres-exporter psql -d postgres -c 'SELECT * FROM secret'")
 
 with subtest("ntfy: only the phone reads, only Alertmanager publishes"):
     for account in (None, ALERTMANAGER):
@@ -128,6 +138,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
         assert f'"uid":"{uid}"' in body, (uid, status, body)
     assert '"folderTitle":"Homelab"' in body and '"folderTitle":"Ceph"' in body, body
     assert '"uid":"edtb0oxdq"' in body, body  # Ceph - Cluster, from Ceph's source
+    assert '"uid":"wGgaPlciz"' in body, body  # Postgres Overview, from postgres_exporter's source
     # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
     status, body = grafana(
         "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"

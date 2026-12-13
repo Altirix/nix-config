@@ -3,7 +3,8 @@ self:
 
 # modules/services/monitoring as hosts/virtual/monitoring runs it, with one host sending to it: its journal and its
 # metrics arrive, a sender can only write, vmalert has its rules and Ceph's, Grafana takes its user from a front
-# door alone and has every dashboard, the site checks tell up from down, and what fires reaches the phone's ntfy
+# door alone and has every dashboard, the site checks tell up from down, PostgreSQL reports and its exporter
+# reads no table, and what fires reaches the phone's ntfy
 # topic.
 # `sender` stands in for the edge too: it is the one address grafana.proxies trusts, and it runs ntfy
 # (modules/services/ntfy) without the site in front.
@@ -81,6 +82,8 @@ in
           alertmanager.alerts = "wo";
         };
       };
+      # PostgreSQL as partdb, paperless, inventree and balance run it: the exporter comes with it (postgres.nix).
+      services.postgresql.enable = true;
       # Site checks as the edge runs them, against ntfy and a port nothing listens on.
       homelab.monitoring.probes = {
         enable = true;
