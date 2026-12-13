@@ -29,9 +29,16 @@ let
     "hosts-overview"
     "host-details"
   ];
+  # A dashboard made for import from a project's source: its Prometheus input becomes VictoriaMetrics, and `filter`
+  # (jq) drops what doesn't apply here.
+  imported = src: dest: filter: ''
+    sed 's/''${DS_PROMETHEUS}/victoriametrics/g' ${src} | jq 'del(.__inputs, .__requires)${filter}' > ${dest}
+  '';
+  victoriametricsDashboards = "${pkgs.victoriametrics.src}/dashboards";
+
   # A directory per Grafana folder.
   dashboards = pkgs.runCommand "grafana-dashboards" { nativeBuildInputs = [ pkgs.jq ]; } (''
-    mkdir -p $out/Homelab
+    mkdir -p $out/Homelab $out/Monitoring
     cp ${./config/dashboards}/*.json $out/Homelab/
     cp ${nodeExporterFull}/prometheus/node-exporter-full.json $out/Homelab/
     # postgres_exporter's own, from the source of the exporter the hosts run (postgres.nix).
@@ -40,9 +47,13 @@ let
     cp ${pkgs.prometheus-nvidia-gpu-exporter.src}/docs/grafana/dashboard.json $out/Homelab/nvidia-gpu.json
     # Incus's own, made for import: its Prometheus source becomes VictoriaMetrics, its Loki log panels go (the
     # hypervisors' journals are in VictoriaLogs).
-    sed 's/''${DS_PROMETHEUS}/victoriametrics/g' ${pkgs.incus.src}/grafana/incus.json \
-      | jq 'del(.__inputs, .__requires) | .panels |= map(select(.type != "logs" and .title != "Loki logs"))' \
-      > $out/Homelab/incus.json
+    ${imported "${pkgs.incus.src}/grafana/incus.json" "$out/Homelab/incus.json"
+      '' | .panels |= map(select(.type != "logs" and .title != "Loki logs"))''}
+    # The monitoring stack's own, from the source of what runs: the collector, vmalert, every host's vmagent, ntfy.
+    cp ${victoriametricsDashboards}/victoriametrics.json ${victoriametricsDashboards}/vmagent.json \
+      ${victoriametricsDashboards}/vmalert.json $out/Monitoring/
+    ${imported "${pkgs.victorialogs.src}/dashboards/victorialogs.json" "$out/Monitoring/victorialogs.json" ""}
+    ${imported "${pkgs.ntfy-sh.src}/examples/grafana-dashboard/ntfy-grafana.json" "$out/Monitoring/ntfy.json" ""}
   '' + lib.optionalString collector.ceph ''
     mkdir -p $out/Ceph
     ${lib.concatMapStrings (d: ''

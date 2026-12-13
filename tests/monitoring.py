@@ -73,9 +73,18 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     # Ours and Ceph's own (collector.ceph).
     names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
     names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
-    names += ("RouterUnreachable", "GpuHot")
+    names += ("RouterUnreachable", "GpuHot", "AlertmanagerNotificationsFailing", "VmagentBacklog")
     for name in names:
         assert name in rules, rules
+
+with subtest("the monitoring stack reports on itself"):
+    for job, instance in (("vmagent", "sender"), ("victoriametrics", "collector"), ("victorialogs", "collector"),
+                          ("vmalert", "collector"), ("alertmanager", "collector")):
+        collector.wait_until_succeeds(
+            "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode"
+            f" 'query=up{{job=\"{job}\",instance=\"{instance}\"}}' | jq -e '.data.result[0].value[1] == \"1\"'",
+            timeout=180,
+        )
 
 with subtest("site checks: a site that answers passes, one that doesn't fails"):
     for target, success in (("http://127.0.0.1:2586/v1/health", "1"), ("http://127.0.0.1:1/", "0")):
@@ -169,11 +178,15 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     uids = ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "homelab-router")
     for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
-    assert '"folderTitle":"Homelab"' in body and '"folderTitle":"Ceph"' in body, body
+    for folder in ("Homelab", "Ceph", "Monitoring"):
+        assert f'"folderTitle":"{folder}"' in body, (folder, body)
     assert '"uid":"edtb0oxdq"' in body, body  # Ceph - Cluster, from Ceph's source
     assert '"uid":"wGgaPlciz"' in body, body  # Postgres Overview, from postgres_exporter's source
     assert '"uid":"bGY-LSB7k"' in body, body  # Incus, from Incus's source
     assert '"uid":"vlvPlrgnk"' in body, body  # NVIDIA GPU, from nvidia_gpu_exporter's source
+    # VictoriaMetrics, vmagent, vmalert, VictoriaLogs and ntfy, from their sources.
+    for uid in ("wNf0q_kZk", "G7Z9GzMGz", "LzldHAVnz", "OqPIZTX4z", "TO6HgexVz"):
+        assert f'"uid":"{uid}"' in body, (uid, body)
     # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
     status, body = grafana(
         "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"

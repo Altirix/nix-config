@@ -11,6 +11,7 @@ let
 
   nodePort = config.services.prometheus.exporters.node.port;
   smartPort = config.services.prometheus.exporters.smartctl.port;
+  vmagentPort = 8429;
 in
 {
   options.homelab.monitoring.metrics = {
@@ -114,13 +115,15 @@ in
         }];
       };
       smartctl = lib.mkIf cfg.metrics.smart { port = smartPort; };
+      # Its own: what it scrapes, what it holds back while the collector is away (the vmagent dashboard).
+      vmagent.port = vmagentPort;
     };
 
     services.vmagent = {
       enable = true;
       remoteWrite.url = "${cfg.insertUrl}/api/v1/write";
       extraArgs = [
-        "-httpListenAddr=127.0.0.1:8429"
+        "-httpListenAddr=127.0.0.1:${toString vmagentPort}"
         # What it keeps while the collector is away, so a long outage can't fill a small disk.
         "-remoteWrite.maxDiskUsagePerURL=1GB"
       ];

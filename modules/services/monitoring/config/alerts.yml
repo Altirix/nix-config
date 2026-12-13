@@ -22,8 +22,9 @@ groups:
         annotations:
           summary: "{{ $labels.instance }} has sent no metrics for {{ $value | humanizeDuration }}"
 
+      # The router has its own (RouterUnreachable).
       - alert: ExporterDown
-        expr: up == 0
+        expr: up{job!="router"} == 0
         for: 5m
         labels:
           severity: warning
@@ -208,7 +209,7 @@ groups:
     interval: 1m
     rules:
       - alert: GpuHot
-        expr: nvidia_smi_temperature_gpu > 85
+        expr: nvidia_smi_temperature_gpu * on (instance, uuid) group_left (name) nvidia_smi_gpu_info > 85
         for: 10m
         labels:
           severity: warning
@@ -242,3 +243,30 @@ groups:
           severity: warning
         annotations:
           summary: "Router interface {{ $labels.ifName }}: {{ $value | humanize }} errors per second"
+
+  # The monitoring stack itself. A stopped part is ExporterDown, a silent VM the ntfy watchdog.
+  - name: monitoring
+    interval: 1m
+    rules:
+      - alert: AlertmanagerNotificationsFailing
+        expr: increase(alertmanager_notifications_failed_total[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alertmanager can't send to {{ $labels.integration }}: alerts don't reach the phone"
+
+      - alert: VmalertRuleErrors
+        expr: increase(vmalert_alerting_rules_errors_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "vmalert can't evaluate {{ $labels.alertname }}: it can't fire"
+
+      # A host keeps up to 1 GB while the collector is away. Over half, it will start to lose metrics.
+      - alert: VmagentBacklog
+        expr: sum by (instance) (vmagent_remotewrite_pending_data_bytes) > 512 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: vmagent holds {{ $value | humanize1024 }}B it can't send"

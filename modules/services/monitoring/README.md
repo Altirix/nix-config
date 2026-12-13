@@ -21,6 +21,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Source | How | Where |
 |---|---|---|
 | Every host's journal | `systemd-journal-upload` | VictoriaLogs |
+| The monitoring stack's own metrics: every host's vmagent, and on the VM VictoriaMetrics, VictoriaLogs, vmalert, Alertmanager | their `/metrics`, vmagent | VictoriaMetrics |
 | Every host's metrics: CPU, memory, disks, network, systemd units, ZFS, the clock | node_exporter, vmagent | VictoriaMetrics |
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
 | Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
@@ -85,7 +86,7 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 
 | Folder | Dashboard | Shows | From |
 |---|---|---|---|
-| Homelab | Hosts | hosts that report or are silent, failed units, firing alerts, the fullest filesystems, then CPU, memory, load, filesystems, network, disk I/O, uptime and SMART per host | `config/dashboards/hosts.json` |
+| Homelab | Hosts | hosts that report or are silent, failed units, firing alerts, the fullest filesystems, hours since each backup, then CPU, memory, load, filesystems, network, disk I/O, uptime and SMART per host | `config/dashboards/hosts.json` |
 | Homelab | Node Exporter Full | every node_exporter metric of one host, in detail | rfmoz/grafana-dashboards (grafana.com 1860), pinned in `grafana.nix` |
 | Homelab | Logs | lines and errors per host, the noisiest units, the edge's clients, the lines themselves. Filter by host and LogsQL | `config/dashboards/logs.json` |
 | Homelab | Incus | instances by project: top CPU, memory, disk and network users, then one instance in detail | Incus's source (`grafana/incus.json`), its Loki log panels left out (`grafana.nix`) |
@@ -94,6 +95,7 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | Router | up, uptime, DHCP leases, connections, traffic and errors per interface, CPU, health gauges | `config/dashboards/router.json` |
 | Homelab | Sites | each https site: up, status, certificate days left, response time, and up over time | `config/dashboards/sites.json` |
 | Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
+| Monitoring | VictoriaMetrics - single-node, VictoriaMetrics - vmagent, VictoriaMetrics - vmalert, VictoriaLogs - single-node, ntfy App | the monitoring stack itself: ingestion, disk, slow queries, each host's scrapes and what it holds back, rule runs, ntfy's messages | the projects' own (`dashboards/`, ntfy's `examples/grafana-dashboard`), from the source of what runs |
 | Ceph | Cluster, Cluster - Advanced, OSD Overview, OSD device details, Pools Overview, Pool Details, RBD Overview, RBD Details, Host Overview, Host Details | the cluster | Ceph's source, `monitoring/ceph-mixin` (`collector.ceph`) |
 
 Grafana doesn't save changes over them. To change one of ours, edit it in Grafana, export it as JSON (Share,
@@ -133,7 +135,7 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 |---|---|
 | `Watchdog` | always. It is not an alert: Alertmanager sends it to the `heartbeat` topic every 5 minutes, and ntfy tells the phone when it stops ([ntfy README](../ntfy/README.md#watchdog)). Grafana and the Hosts dashboard leave it out |
 | `HostNotReporting` | a host sent no metrics for 5 minutes (it fires for a day, then the host is out of the window) |
-| `ExporterDown` | vmagent can't scrape an exporter on its host for 5 minutes |
+| `ExporterDown` | vmagent can't scrape an exporter on its host for 5 minutes (the router has `RouterUnreachable`) |
 | `SystemdUnitFailed` | a unit failed: a service, a backup, an ACME renewal, the journal upload |
 | `HostRebooted` | a host started in the last 10 minutes |
 | `ClockSkew` | a clock is more than 0.5 s off, or not synchronised, for 15 minutes |
@@ -154,6 +156,9 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `RouterUnreachable` | the router gives no SNMP answer for 5 minutes |
 | `RouterCpuHigh` | the router's CPU is above 80% for 15 minutes |
 | `RouterInterfaceErrors` | a router interface has more than 1 error per second for 15 minutes |
+| `AlertmanagerNotificationsFailing` | Alertmanager failed to send to ntfy in the last 15 minutes (it shows in Grafana, it can't reach the phone) |
+| `VmalertRuleErrors` | vmalert failed to evaluate a rule in the last 15 minutes |
+| `VmagentBacklog` | a host holds more than 512 MB of metrics it can't send, for 15 minutes (it drops them past 1 GB) |
 | `CertificateExpiring` | a site's certificate ends in less than 14 days (ACME renews at 30, so renewals have failed) |
 
 ### To the phone

@@ -19,6 +19,7 @@ let
   ruleFiles = [ ./config/alerts.yml ] ++ lib.optional collector.ceph cephRules;
 
   alertmanagerPort = 9093;
+  vmalertPort = 8880;
   passwordFile = "/run/credentials/alertmanager.service/ntfy-password";
 
   # Checked at build, a rule vmalert would refuse never deploys.
@@ -53,7 +54,7 @@ in
 
     listenAddress = lib.mkOption {
       type = lib.types.str;
-      default = "127.0.0.1:8880";
+      default = "127.0.0.1:${toString vmalertPort}";
       readOnly = true;
       description = "Address of vmalert's API on loopback, for VictoriaMetrics' -vmalert.proxyURL.";
     };
@@ -72,10 +73,12 @@ in
         "rule" = map (i: "${rules}/${toString i}.yml") (lib.range 1 (lib.length ruleFiles));
       } // (if cfg.notifier == null then { "notifier.blackhole" = true; } else { "notifier.url" = [ cfg.notifier ]; });
     };
+    homelab.monitoring.metrics.scrape.vmalert.port = vmalertPort;
   }
 
     (lib.mkIf (cfg.ntfy != null) {
       homelab.monitoring.alerts.notifier = lib.mkDefault "http://127.0.0.1:${toString alertmanagerPort}";
+      homelab.monitoring.metrics.scrape.alertmanager.port = alertmanagerPort;
 
       services.prometheus.alertmanager = {
         enable = true;

@@ -111,6 +111,12 @@ in
 
     homelab.publish.upstream.port = cfg.queryPort;
 
+    # Their own metrics, for the Monitoring dashboards: ingestion, disk, slow queries.
+    homelab.monitoring.metrics.scrape = {
+      victoriametrics.port = cfg.metricsPort;
+      victorialogs.port = cfg.logsPort;
+    };
+
     # Only on the labs bridge, the router decides who reaches it.
     networking.firewall.allowedTCPPorts = [ cfg.queryPort config.homelab.monitoring.insertPort ];
     # Tunnel peers reach labs' ports too, syslog has no nginx in front: the router only.
