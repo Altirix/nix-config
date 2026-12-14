@@ -9,6 +9,8 @@ let
   static = import ./config/settings.nix;
   # LiteLLM and nginx can't share a port on one host (0.0.0.0 covers 127.0.0.1).
   litellm = "http://127.0.0.1:${toString cfg.backendPort}";
+  hook = cfg.promptHook;
+  hookRoot = "${hook.package}/share/agent-config";
   # sops key of a provider key: ANTHROPIC_API_KEY is anthropic-api-key.
   sopsKey = env: lib.toLower (builtins.replaceStrings [ "_" ] [ "-" ] env);
 in
@@ -79,20 +81,45 @@ in
         key.
       '';
     };
+    promptHook = {
+      enable = lib.mkEnableOption "the agent-config prompt hook on the gateway (adds the shared additions to the last user message)";
+      package = lib.mkOption {
+        type = lib.types.package;
+        description = "agent-config's enhance-prompt package. It holds the hook under share/agent-config/adapters/litellm.";
+      };
+      rewriteModel = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "deepseek";
+        description = ''
+          A model_name of this gateway that rewrites each prompt. null: only the static additions. The rewrite call goes
+          to LiteLLM itself with the master key and a skip header, so the hook does not run on it.
+        '';
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [{
+      assertion = hook.rewriteModel == null || cfg.secretsFile != null;
+      message = "homelab.litellm.promptHook.rewriteModel needs secretsFile: the rewrite call uses the master key.";
+    }];
+
     services.litellm = {
       enable = true;
       host = "127.0.0.1";
       port = cfg.backendPort;
-      settings = lib.recursiveUpdate static {
+      settings = lib.recursiveUpdate static ({
         model_list = cfg.models;
         general_settings = lib.optionalAttrs cfg.database.enable {
           # Without it a database error would let every call through unchecked.
           allow_requests_on_db_unavailable = false;
         };
-      };
+      } // lib.optionalAttrs hook.enable {
+        # A dotted path: LiteLLM looks for agent_config_hook.py next to config.yaml (the store, never there), then
+        # imports it by name, which PYTHONPATH below answers.
+        litellm_settings.callbacks = [ "agent_config_hook.proxy_handler_instance" ];
+      });
       # Replaces the module's default, so its opt-outs are repeated.
       environment = {
         SCARF_NO_ANALYTICS = "True";
@@ -101,7 +128,14 @@ in
         LITELLM_TELEMETRY = "False";
         # Use the price list in the package, don't fetch it at start.
         LITELLM_LOCAL_MODEL_COST_MAP = "True";
-      } // lib.optionalAttrs cfg.database.enable {
+      } // lib.optionalAttrs hook.enable ({
+        PYTHONPATH = "${hookRoot}/adapters/litellm";
+        AGENT_CONFIG_DIR = hookRoot;
+      } // lib.optionalAttrs (hook.rewriteModel != null) {
+        # Straight to LiteLLM, not through nginx. The key is in the environment file.
+        AGENT_CONFIG_REWRITE_URL = "${litellm}/v1";
+        AGENT_CONFIG_REWRITE_MODEL = hook.rewriteModel;
+      }) // lib.optionalAttrs cfg.database.enable {
         # The socket and the service's own user (peer authentication), no password to keep.
         DATABASE_URL = "postgresql://litellm@localhost/litellm?host=/run/postgresql";
       };
@@ -116,6 +150,8 @@ in
     sops.templates."litellm-env" = lib.mkIf (cfg.secretsFile != null) {
       content = ''
         LITELLM_MASTER_KEY=${config.sops.placeholder.litellm-master-key}
+      '' + lib.optionalString (hook.enable && hook.rewriteModel != null) ''
+        AGENT_CONFIG_REWRITE_KEY=${config.sops.placeholder.litellm-master-key}
       '' + lib.concatMapStrings (env: "${env}=${config.sops.placeholder.${sopsKey env}}\n") cfg.providerKeys;
       restartUnits = [ "litellm.service" ];
     };

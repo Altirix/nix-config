@@ -82,6 +82,29 @@ export ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek
 
 Or pick one model for a session: `claude --model qwen3-coder`.
 
+## Prompt hook
+
+`homelab.litellm.promptHook` runs the hook of Altirix/agent-config on the gateway. It adds the shared additions to the
+last user message of each request, so API-key clients get them too. Tool results are skipped. On any error the
+request goes through unchanged.
+
+| Option | Meaning |
+| --- | --- |
+| `enable` | Off by default. |
+| `package` | The `enhance-prompt` package of agent-config. The host sets it. |
+| `rewriteModel` | A `model_name` that rewrites each prompt. `null`: no rewrite. |
+
+How it is loaded: the module adds `callbacks: agent_config_hook.proxy_handler_instance` to `litellm_settings` and puts
+the adapter directory on `PYTHONPATH`. LiteLLM looks for the file next to `config.yaml` first. That is the Nix store, so
+it falls back to a normal import, which `PYTHONPATH` answers.
+
+With `rewriteModel`, the hook calls LiteLLM on `127.0.0.1:4001` with the master key (`AGENT_CONFIG_REWRITE_KEY` in the
+sops template). The call carries `X-Agent-Config-Skip`, so the hook does not run on it. Use a cheap model, and note the
+rewrite adds one call before every prompt.
+
+Clients that run their own hook (Claude Code on the workstation, [modules/system/agents](../../system/agents/README.md))
+should not turn on both, or the additions appear twice.
+
 ## Notes
 
 | Topic | Fact |

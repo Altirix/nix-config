@@ -11,6 +11,7 @@ in
 {
   imports = [
     inputs.nixos-wsl.nixosModules.default
+    ./system/agents
   ];
 
   options.homelab.wsl = {

@@ -1,0 +1,118 @@
+{ config, inputs, lib, pkgs, nodes, homelabPackages, ... }:
+
+# Coding agents on a workstation (the WSL distro, modules/wsl.nix): the shared agent-config (instructions, skills,
+# prompt additions) and delegate-mcp, wired to the LiteLLM gateway with a key of this client. Setting it up: README.md.
+let
+  cfg = config.homelab.agents;
+  agentConfig = inputs.agent-config;
+  enhance = agentConfig.packages.${pkgs.stdenv.hostPlatform.system}.enhance-prompt;
+  gateway = nodes.${cfg.gatewayHost}.config;
+  json = pkgs.formats.json { };
+
+  # The wrapper holds the lab's values, the packages stay generic. A missing key file never stops a prompt: the
+  # script skips the rewrite without a key.
+  enhanceWrapper = pkgs.writeShellApplication {
+    name = "enhance-prompt";
+    text = lib.optionalString (cfg.rewrite.model != null) ''
+      export AGENT_CONFIG_REWRITE_URL=${lib.escapeShellArg cfg.gateway}
+      export AGENT_CONFIG_REWRITE_MODEL=${lib.escapeShellArg cfg.rewrite.model}
+      if [ -r ${lib.escapeShellArg cfg.keyFile} ]; then
+        AGENT_CONFIG_REWRITE_KEY=$(< ${lib.escapeShellArg cfg.keyFile})
+        export AGENT_CONFIG_REWRITE_KEY
+      fi
+    '' + ''
+      exec ${lib.getExe enhance} "$@"
+    '';
+  };
+
+  delegateWrapper = pkgs.writeShellApplication {
+    name = "delegate-mcp";
+    text = ''
+      export DELEGATE_BASE_URL=${lib.escapeShellArg cfg.gateway}
+      export DELEGATE_API_KEY_FILE=${lib.escapeShellArg cfg.keyFile}
+    '' + lib.optionalString (cfg.delegate.defaultModel != null) ''
+      export DELEGATE_DEFAULT_MODEL=${lib.escapeShellArg cfg.delegate.defaultModel}
+    '' + lib.optionalString (cfg.delegate.privateModels != [ ]) ''
+      export DELEGATE_PRIVATE_MODELS=${lib.escapeShellArg (lib.concatStringsSep "," cfg.delegate.privateModels)}
+    '' + ''
+      exec ${lib.getExe homelabPackages.delegate-mcp} "$@"
+    '';
+  };
+
+  # Read from the flake input's source, not the built package: no build at evaluation. A new skill folder in
+  # agent-config shows up with the next `nix flake update agent-config`.
+  skills = lib.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir "${agentConfig}/skills"));
+in
+{
+  options.homelab.agents = {
+    enable = lib.mkEnableOption "agent-config and delegate-mcp for the coding agents on this machine";
+    user = lib.mkOption {
+      type = lib.types.str;
+      default = config.wsl.defaultUser;
+      defaultText = lib.literalExpression "config.wsl.defaultUser";
+      description = "User whose ~/.claude gets the skills.";
+    };
+    gatewayHost = lib.mkOption {
+      type = lib.types.str;
+      default = "llm";
+      description = "Name of the host (modules/services/litellm) that serves the gateway.";
+    };
+    gateway = lib.mkOption {
+      type = lib.types.str;
+      default = "http://${gateway.homelab.labs.address}:${toString gateway.homelab.litellm.port}/v1";
+      defaultText = lib.literalExpression "the labs address and port of `gatewayHost`, with /v1";
+      description = "Base URL of the OpenAI-compatible gateway, with /v1.";
+    };
+    keyFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/home/${cfg.user}/.config/agents/litellm-key";
+      defaultText = lib.literalExpression ''"/home/''${user}/.config/agents/litellm-key"'';
+      description = ''
+        File with this client's LiteLLM virtual key, mode 600. The user writes it by hand: this machine has no sops
+        key. delegate-mcp and the prompt rewrite read it at run time, so it never lands in the Nix store.
+      '';
+    };
+    delegate = {
+      defaultModel = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Model delegate-mcp uses when the agent names none.";
+      };
+      privateModels = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Models that stay in the lab. A `private` delegate call may use only these.";
+      };
+    };
+    rewrite.model = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Gateway model that rewrites each prompt. null: no rewrite, only the static additions.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    environment.systemPackages = [ delegateWrapper enhanceWrapper ];
+
+    # Claude Code reads managed settings and instructions from /etc/claude-code on Linux (its documented system-wide
+    # paths: managed-settings.json and CLAUDE.md). Assumption, not checked against a running Claude Code. The user's
+    # own settings keep working, managed ones only add the hook.
+    environment.etc."claude-code/managed-settings.json".source = json.generate "managed-settings.json" {
+      hooks.UserPromptSubmit = [{
+        hooks = [{
+          type = "command";
+          command = "${lib.getExe enhanceWrapper} --format claude-hook";
+          timeout = 15;
+        }];
+      }];
+    };
+    environment.etc."claude-code/CLAUDE.md".source = "${agentConfig}/AGENTS.md";
+
+    # The directories first, so ~/.claude is the user's. `L+` replaces a link of an older revision, and a real
+    # directory of the same name.
+    systemd.tmpfiles.rules = [
+      "d /home/${cfg.user}/.claude 0700 ${cfg.user} users - -"
+      "d /home/${cfg.user}/.claude/skills 0755 ${cfg.user} users - -"
+    ] ++ map (name: "L+ /home/${cfg.user}/.claude/skills/${name} - - - - ${agentConfig}/skills/${name}") skills;
+  };
+}
