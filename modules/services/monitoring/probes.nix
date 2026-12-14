@@ -18,8 +18,8 @@ in
       default = lib.mapAttrsToList (_: s: "https://${lib.head s.domains}/") sites;
       defaultText = lib.literalMD "`https://<first domain>/` of each https site in `homelab.web.sites`";
       description = ''
-        URLs to fetch every scrape interval. Each series gets target=<URL>. A URL passes if it answers within 10 s
-        with a status below 500 and without redirect loops, over valid TLS for https.
+        URLs to fetch every scrape interval. Each series gets target=<URL>. A URL passes if it answers within 10 s,
+        over valid TLS for https, with 2xx, a redirect (not followed), 401, 403 or 404 (config/blackbox.yml).
       '';
     };
   };
