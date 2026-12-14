@@ -23,23 +23,24 @@ not test them against a running Claude Code. If the hook does not run, check thi
 | --- | --- | --- |
 | `enable` | off | Turns the module on. |
 | `user` | `wsl.defaultUser` | Owner of `~/.claude`. |
-| `gatewayHost` | `llm` | Host that runs LiteLLM. |
-| `gateway` | labs address and port of `gatewayHost`, with `/v1` | Base URL of the gateway. |
-| `keyFile` | `~/.config/agents/litellm-key` | This client's gateway token (`litellm-token-workstation`). A plain file, mode 600. |
+| `gatewayHost` | `llm` | Host that runs Bifrost. |
+| `gateway` | labs address and port of `gatewayHost`, with `/v1` | Base URL of the OpenAI compatible API of the gateway. Models are named `<provider>/<model>`. |
+| `anthropicBaseUrl` | the same, with `/anthropic` | Read only. Value of `ANTHROPIC_BASE_URL` for Claude Code. The module sets no environment: the key is a secret, you set `ANTHROPIC_AUTH_TOKEN` yourself |
+| `keyFile` | `~/.config/agents/bifrost-key` | This client's gateway key (`bifrost-key-workstation`). A plain file, mode 600. |
 | `delegate.defaultModel` | `null` | Model for `delegate-mcp` when the agent names none. |
 | `delegate.privateModels` | `[ ]` | Models that stay in the lab. `private` calls use only these. |
 | `rewrite.model` | `null` | Gateway model that rewrites prompts. `null`: no rewrite. |
 
 ## Set up
 
-1. Get the gateway token of this client, `litellm-token-workstation`. The owner of the llm host makes it
-   ([../../services/litellm/README.md](../../services/litellm/README.md#add-a-client), client name `workstation`) and
+1. Get the gateway key of this client, `bifrost-key-workstation`. The owner of the llm host makes it
+   ([../../services/bifrost/README.md](../../services/bifrost/README.md#add-a-client), client name `workstation`) and
    gives it to you. The source address of the workstation must be in `allowedClients` of the llm host too.
-2. Write the token to the key file. The WSL distro has no sops key, so you do this by hand:
+2. Write the key to the key file. The WSL distro has no sops key, so you do this by hand:
 
    ```sh
    mkdir -p ~/.config/agents
-   read -rs KEY && printf '%s' "$KEY" | install -m 600 /dev/stdin ~/.config/agents/litellm-key
+   read -rs KEY && printf '%s' "$KEY" | install -m 600 /dev/stdin ~/.config/agents/bifrost-key
    ```
 
 3. Deploy the host (`homelab-deploy`, see the top-level README).
@@ -51,11 +52,11 @@ not test them against a running Claude Code. If the hook does not run, check thi
 
 ## Turn on prompt rewriting
 
-1. Pick a cheap model from `models` of the llm host. The gateway has no per client model list: every token may use every model.
-2. Set it in the host: `homelab.agents.rewrite.model = "<model_name>";`
+1. Pick a cheap model of the llm host, named `<provider>/<model>`, for example `openrouter/deepseek/deepseek-chat`. The key of the client must allow it (`models` of the client).
+2. Set it in the host: `homelab.agents.rewrite.model = "<provider>/<model>";`
 3. Deploy.
 
-The wrapper reads the token file at run time. If the file is missing or the gateway fails, the prompt goes on with
+The wrapper reads the key file at run time. If the file is missing or the gateway fails, the prompt goes on with
 the static additions only. Start a prompt with `!raw` to skip the rewrite.
 
 ## Check it works

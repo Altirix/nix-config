@@ -32,7 +32,7 @@ virtual/balance/           Balance, bill splitting without accounts (balance.pea
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/hass/              Home Assistant, Octopus tariff comparison (ha.peacocks.me, behind Kanidm sign-in)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
-virtual/llm/               LiteLLM gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
+virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
 virtual/logs/              VictoriaLogs, every host's journal (see modules/services/logs/README.md)
 virtual/mcp/               MCP servers for agents holding tokens or data, KiCad projects too (labs, via the edge, see modules/services/mcp/README.md)
 virtual/mcp-web/           MCP servers that read the open web: fetch, searxng, playwright-chromium and -firefox (see modules/services/mcp/README.md)

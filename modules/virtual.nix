@@ -10,7 +10,7 @@
     ./services/mcp
     ./services/balance
     ./services/inventree
-    ./services/litellm
+    ./services/bifrost
     ./services/logs/collector.nix
     ./services/open-webui
     ./services/paperless

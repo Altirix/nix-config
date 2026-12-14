@@ -1,7 +1,7 @@
 { config, inputs, lib, pkgs, nodes, homelabPackages, ... }:
 
 # Coding agents on a workstation (the WSL distro, modules/wsl.nix): the shared agent-config (instructions, skills,
-# prompt additions) and delegate-mcp, wired to the LiteLLM gateway with a token of this client. Setting it up: README.md.
+# prompt additions) and delegate-mcp, wired to the Bifrost gateway with a key of this client. Setting it up: README.md.
 let
   cfg = config.homelab.agents;
   agentConfig = inputs.agent-config;
@@ -9,8 +9,8 @@ let
   gateway = nodes.${cfg.gatewayHost}.config;
   json = pkgs.formats.json { };
 
-  # The wrapper holds the lab's values, the packages stay generic. A missing token file never stops a prompt: the
-  # script skips the rewrite without a token.
+  # The wrapper holds the lab's values, the packages stay generic. A missing key file never stops a prompt: the
+  # script skips the rewrite without a key.
   enhanceWrapper = pkgs.writeShellApplication {
     name = "enhance-prompt";
     text = lib.optionalString (cfg.rewrite.model != null) ''
@@ -55,20 +55,30 @@ in
     gatewayHost = lib.mkOption {
       type = lib.types.str;
       default = "llm";
-      description = "Name of the host (modules/services/litellm) that serves the gateway.";
+      description = "Name of the host (modules/services/bifrost) that serves the gateway.";
     };
     gateway = lib.mkOption {
       type = lib.types.str;
-      default = "http://${gateway.homelab.labs.address}:${toString gateway.homelab.litellm.port}/v1";
+      default = "http://${gateway.homelab.labs.address}:${toString gateway.homelab.bifrost.port}/v1";
       defaultText = lib.literalExpression "the labs address and port of `gatewayHost`, with /v1";
-      description = "Base URL of the OpenAI-compatible gateway, with /v1.";
+      description = "Base URL of the OpenAI-compatible gateway, with /v1. Models are named <provider>/<model>.";
+    };
+    anthropicBaseUrl = lib.mkOption {
+      type = lib.types.str;
+      default = "http://${gateway.homelab.labs.address}:${toString gateway.homelab.bifrost.port}/anthropic";
+      defaultText = lib.literalExpression "the labs address and port of `gatewayHost`, with /anthropic";
+      readOnly = true;
+      description = ''
+        Value of ANTHROPIC_BASE_URL for Claude Code on this machine (Anthropic API of the gateway). Set it in the
+        shell or in ~/.claude/settings.json with ANTHROPIC_AUTH_TOKEN, this module sets neither: the key is a secret.
+      '';
     };
     keyFile = lib.mkOption {
       type = lib.types.str;
-      default = "/home/${cfg.user}/.config/agents/litellm-key";
-      defaultText = lib.literalExpression ''"/home/''${user}/.config/agents/litellm-key"'';
+      default = "/home/${cfg.user}/.config/agents/bifrost-key";
+      defaultText = lib.literalExpression ''"/home/''${user}/.config/agents/bifrost-key"'';
       description = ''
-        File with this client's gateway token (litellm-token-<client> in the llm host's secrets, e.g. the workstation's),
+        File with this client's gateway key (bifrost-key-<client> in the llm host's secrets, e.g. the workstation's),
         mode 600. The user writes it by hand: this machine has no sops key. delegate-mcp and the prompt rewrite read it at run time, so it never lands in the Nix store.
       '';
     };

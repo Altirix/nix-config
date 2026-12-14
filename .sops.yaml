@@ -30,7 +30,7 @@ keys:
   - &host_paperless age13603y8jh0jhspm2pfu8my20qzz74dewsfexvg0gm6e9pxzpp4pesa9drpv # Paperless
   - &host_inventree age19z9y3yav7p0kyc80w4zdasyvx73cmcduk3dm3gd3tdz82an29egsv6prmm # Inventree
   - &host_mcp_web age1nqyu5mcy883sapn5ljhvaeqqcwp8hnaxwgsxkczts9l77emdt5uq03g6yz # MCP web (fetch, searxng, playwright)
-  # - &host_llm age1... # LiteLLM, Open WebUI (modules/services/litellm/README.md)
+  # - &host_llm age1... # Bifrost, Open WebUI (modules/services/bifrost/README.md)
 
 # Groups
 groups:

@@ -2,7 +2,7 @@
 
 # Open WebUI, the chat for people, published (homelab.publish) for a front door with sign-in (chat.example.com). The
 # front door names the signed-in user in X-Forwarded-User and Open WebUI trusts it (trusted header auth), only the
-# `trustedProxies` reach it. LiteLLM on this host is its only model backend. Setting it up: README.md.
+# `trustedProxies` reach it. Bifrost on this host is its only model backend. Setting it up: README.md.
 let
   cfg = config.homelab.open-webui;
   # The service has a DynamicUser: its StateDirectory is really here, /var/lib/open-webui is a symlink to it.
@@ -37,21 +37,21 @@ in
     openaiBaseUrl = lib.mkOption {
       type = lib.types.str;
       default = "http://127.0.0.1:4000/v1";
-      description = "OpenAI compatible API of the models, the LiteLLM gateway on this host.";
+      description = "OpenAI compatible API of the models, the Bifrost gateway on this host.";
     };
     apiKeyFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
       description = ''
-        sops file with the secret `apiKeySecret`, the token it sends to `openaiBaseUrl` (this client's gateway token,
-        see modules/services/litellm). null: no token.
+        sops file with the secret `apiKeySecret`, the key it sends to `openaiBaseUrl` (this client's gateway key,
+        see modules/services/bifrost). null: no key.
       '';
     };
     apiKeySecret = lib.mkOption {
       type = lib.types.str;
-      default = "open-webui-litellm-key";
-      example = "litellm-token-open-webui";
-      description = "Name of the secret in `apiKeyFile` that holds the gateway token.";
+      default = "open-webui-bifrost-key";
+      example = "bifrost-key-open-webui";
+      description = "Name of the secret in `apiKeyFile` that holds the gateway key (a Bifrost virtual key, sk-bf-...).";
     };
     ollamaBaseUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;

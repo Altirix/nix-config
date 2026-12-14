@@ -92,7 +92,7 @@ in
       sso.title = "Paperless";
     };
 
-    # modules/services/open-webui. LiteLLM on the same VM stays on labs, its clients bring keys.
+    # modules/services/open-webui. Bifrost on the same VM stays on labs, its clients bring keys.
     # Off until secrets/sso.yaml has ionos-de-chat (its README, Set up), the policy check needs the key.
     # chat = {
     #   domains = [ "chat.peacocks.me" ];
