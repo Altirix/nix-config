@@ -72,7 +72,7 @@ in
     };
 
     sender = {
-      imports = [ labs slowScrapes testSops ../modules/services/monitoring ../modules/services/ntfy ];
+      imports = [ labs slowScrapes testSops ../modules/services/monitoring ../modules/services/ntfy ../modules/services/status ];
       homelab.monitoring.shipTo = "collector";
       homelab.ntfy = {
         enable = true;
@@ -92,6 +92,12 @@ in
       homelab.monitoring.probes = {
         enable = true;
         targets = [ "http://127.0.0.1:2586/v1/health" "http://127.0.0.1:1/" ];
+      };
+      # The status page as the edge runs it, against the same two.
+      homelab.status = {
+        enable = true;
+        domain = "status.test";
+        targets = { ntfy = "http://127.0.0.1:2586/v1/health"; nothing = "http://127.0.0.1:1/"; };
       };
       # On the edge the site in front answers, here ntfy itself.
       services.ntfy-sh.settings.listen-http = lib.mkForce ":2586";

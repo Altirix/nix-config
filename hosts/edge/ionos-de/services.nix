@@ -39,6 +39,12 @@ in
     watchdog.enable = true;
   };
 
+  # modules/services/status, the site below: every https site's up or down, for anyone.
+  homelab.status = {
+    enable = true;
+    domain = "status.peacocks.me";
+  };
+
   homelab.web.sites = {
     blog = {
       root = "/var/www/blog/public";
@@ -151,6 +157,13 @@ in
 
     # modules/services/ntfy. ntfy checks its own accounts. `/` as a location: unbuffered with long timeouts, so the
     # phone's open subscription passes straight through.
+    # modules/services/status. No sign-in: the page is public and read-only.
+    status = {
+      domains = [ config.homelab.status.domain ];
+      https = true;
+      locations."/" = "http://127.0.0.1:${toString config.homelab.status.port}/";
+    };
+
     ntfy = {
       domains = [ config.homelab.ntfy.domain ];
       https = true;

@@ -1,0 +1,9 @@
+# Every site's check. A site passes as it does in the monitoring VM's site checks (monitoring/config/blackbox.yml):
+# a sign-in site answers 302, a token site 401, a site with only locations 404. A 5xx, no answer in 10 s or a TLS
+# error fails.
+interval: 1m
+client:
+  timeout: 10s
+  ignore-redirect: true
+conditions:
+  - "[STATUS] == any(200, 201, 204, 301, 302, 303, 307, 308, 401, 403, 404)"

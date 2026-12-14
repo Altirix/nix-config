@@ -8,6 +8,7 @@
     ./services/sso/gateway.nix
     ./services/cache
     ./services/ntfy
+    ./services/status
     ./services/backup
   ];
 

@@ -1,0 +1,8 @@
+# Gatus' settings. default.nix adds the address, the title and the endpoints, each with endpoint.yml.
+storage:
+  # History kept across restarts, for the uptime bars.
+  type: sqlite
+  path: /var/lib/gatus/data.db
+ui:
+  description: Checked every minute from the edge, as a visitor sees each site.
+  dark-mode: true

@@ -99,6 +99,17 @@ with subtest("site checks: a site that answers passes, one that doesn't fails"):
             timeout=300,
         )
 
+with subtest("status page: a site that answers is up, one that doesn't is down, on loopback only"):
+    for name, success in (("ntfy", "true"), ("nothing", "false")):
+        sender.wait_until_succeeds(
+            "curl -sf http://127.0.0.1:8085/api/v1/endpoints/statuses"
+            f" | jq -e '.[] | select(.name == \"{name}\") | .results[-1].success == {success}'",
+            timeout=300,
+        )
+    sender.succeed("curl -sf http://127.0.0.1:8085/ | grep -qi '<html'")
+    sender.succeed("ss -Htln 'sport = :8085' | grep -q '127.0.0.1:8085'")
+    sender.fail("ss -Htln 'sport = :8085' | grep -vq '127.0.0.1:8085'")
+
 with subtest("PostgreSQL reports, and its exporter reads statistics, never a table"):
     collector.wait_until_succeeds(
         "curl -sf http://127.0.0.1:8428/api/v1/query"
