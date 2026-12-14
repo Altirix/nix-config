@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "agent-config": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797284946,
+        "narHash": "sha256-WRSqV46FGN45UtnzRM/CtUQ+H3Qf0jI0T4nz8X494YI=",
+        "owner": "Altirix",
+        "repo": "agent-config",
+        "rev": "4711201a7540aa3ee6cc8afc6c82b215dd8f1a56",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "agent-config",
+        "type": "github"
+      }
+    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -61,11 +81,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796745051,
-        "narHash": "sha256-M3gQ2RLzqUiQmRhCkYQytQ+DIouaLWHphaM7Wk6o22U=",
+        "lastModified": 1797284937,
+        "narHash": "sha256-jReaqoEbfLZR8rCY7yU2qx8sO0LoN3eaWJybc2MM+gA=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "e83082779b8eab394ef3c28b4be9ec26d0c34b8b",
+        "rev": "63e31827cc6cb9b982995e0572b3618e75a2af8c",
         "type": "github"
       },
       "original": {
@@ -129,6 +149,7 @@
     },
     "root": {
       "inputs": {
+        "agent-config": "agent-config",
         "disko": "disko",
         "fastapi-dls-nixos": "fastapi-dls-nixos",
         "nix-packages": "nix-packages",

@@ -28,6 +28,12 @@
     # and cached by that repo's CI. Its own nixpkgs, not this one: a host only gets the cached builds while it asks for
     # the same derivations.
     nix-packages.url = "github:Altirix/nix-packages";
+    # Shared agent instructions, skills and the enhance-prompt hook (modules/system/agents, modules/services/litellm).
+    # Generic, no secrets: the keys it uses are in this repo's sops files.
+    agent-config = {
+      url = "github:Altirix/agent-config";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, ... }@inputs:
