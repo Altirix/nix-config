@@ -1,9 +1,10 @@
 { config, lib, ... }:
 
 # LiteLLM, the lab's LLM gateway: one API (Anthropic /v1/messages and OpenAI compatible) in front of the model
-# providers, with virtual keys and spend tracking. Claude Code and Open WebUI use it. LiteLLM listens on localhost
-# only, nginx publishes it on `port` for the clients in `allowedClients`, streaming friendly.
-# Setting it up, the router rules: README.md.
+# providers. Claude Code and Open WebUI use it. LiteLLM listens on localhost only and has one master key, no database
+# (its virtual keys need Prisma, which the nixpkgs package lacks). nginx publishes it on `port` and checks a bearer
+# token per client (`clients`), the way the edge checks MCP tokens, so a client can be named in the log and revoked
+# alone. Setting it up, the router rules: README.md.
 let
   cfg = config.homelab.litellm;
   static = import ./config/settings.nix;
@@ -13,10 +14,22 @@ let
   hookRoot = "${hook.package}/share/agent-config";
   # sops key of a provider key: ANTHROPIC_API_KEY is anthropic-api-key.
   sopsKey = env: lib.toLower (builtins.replaceStrings [ "_" ] [ "-" ] env);
+
+  tokenSecret = client: "litellm-token-${client}";
+  # Same value as the edge's access log: the journal (SYSLOG_IDENTIFIER=nginx_access), on to the logs VM.
+  accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
+  # One line per token, in the form nginx's map wants. Hex tokens only: map matching ignores case.
+  tokenLines = prefix: lib.concatMapStrings
+    (client: ''"${prefix}${config.sops.placeholder.${tokenSecret client}}" ${client};'' + "\n")
+    cfg.clients;
+  # The templates are rendered at activation and read by nginx, never the Nix store.
+  tokenTemplate = prefix: {
+    content = tokenLines prefix;
+    owner = "nginx";
+    reloadUnits = [ "nginx.service" ];
+  };
 in
 {
-  imports = [ ../backup ];
-
   options.homelab.litellm = {
     enable = lib.mkEnableOption "the LiteLLM gateway";
     port = lib.mkOption {
@@ -69,16 +82,19 @@ in
       default = [ ];
       example = [ "192.0.2.10" "192.0.2.0/28" ];
       description = ''
-        Addresses nginx lets through, besides the host itself. The router decides what reaches the port at all,
-        this is the second lock.
+        Addresses nginx lets through, besides the host itself (127.0.0.1, for Open WebUI). The router decides what
+        reaches the port at all, this is the second lock. A client needs its address here and a token in `clients`.
       '';
     };
-    database.enable = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
+    clients = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "workstation" "open-webui" ];
       description = ''
-        A local PostgreSQL for virtual keys and spend tracking, in the backup. Without it the master key is the only
-        key.
+        Clients that may use the gateway, one token each. The token is litellm-token-<client> in `secretsFile`
+        (`openssl rand -hex 32`, hex because nginx matches tokens without regard to case). A client sends it as
+        `Authorization: Bearer <token>` or `x-api-key: <token>`. nginx swaps it for the master key, and the access log
+        names the client. Remove a name to revoke it. Open WebUI on the host needs one too.
       '';
     };
     promptHook = {
@@ -101,9 +117,13 @@ in
 
   config = lib.mkIf cfg.enable {
     assertions = [{
-      assertion = hook.rewriteModel == null || cfg.secretsFile != null;
-      message = "homelab.litellm.promptHook.rewriteModel needs secretsFile: the rewrite call uses the master key.";
-    }];
+      assertion = cfg.clients == [ ] || cfg.secretsFile != null;
+      message = "homelab.litellm.clients need secretsFile: each token is litellm-token-<client> in it.";
+    }
+      {
+        assertion = hook.rewriteModel == null || cfg.secretsFile != null;
+        message = "homelab.litellm.promptHook.rewriteModel needs secretsFile: the rewrite call uses the master key.";
+      }];
 
     services.litellm = {
       enable = true;
@@ -111,10 +131,6 @@ in
       port = cfg.backendPort;
       settings = lib.recursiveUpdate static ({
         model_list = cfg.models;
-        general_settings = lib.optionalAttrs cfg.database.enable {
-          # Without it a database error would let every call through unchecked.
-          allow_requests_on_db_unavailable = false;
-        };
       } // lib.optionalAttrs hook.enable {
         # A dotted path: LiteLLM looks for agent_config_hook.py next to config.yaml (the store, never there), then
         # imports it by name, which PYTHONPATH below answers.
@@ -135,16 +151,14 @@ in
         # Straight to LiteLLM, not through nginx. The key is in the environment file.
         AGENT_CONFIG_REWRITE_URL = "${litellm}/v1";
         AGENT_CONFIG_REWRITE_MODEL = hook.rewriteModel;
-      }) // lib.optionalAttrs cfg.database.enable {
-        # The socket and the service's own user (peer authentication), no password to keep.
-        DATABASE_URL = "postgresql://litellm@localhost/litellm?host=/run/postgresql";
-      };
+      });
       environmentFile = lib.mkIf (cfg.secretsFile != null) config.sops.templates."litellm-env".path;
     };
 
     sops.secrets = lib.mkIf (cfg.secretsFile != null) (lib.genAttrs
       ([ "litellm-master-key" ] ++ map sopsKey cfg.providerKeys)
-      (_: { sopsFile = cfg.secretsFile; restartUnits = [ "litellm.service" ]; }));
+      (_: { sopsFile = cfg.secretsFile; restartUnits = [ "litellm.service" ]; })
+    // lib.genAttrs (map tokenSecret cfg.clients) (_: { sopsFile = cfg.secretsFile; }));
 
     # systemd reads it as root, the service runs as a dynamic user.
     sops.templates."litellm-env" = lib.mkIf (cfg.secretsFile != null) {
@@ -156,32 +170,59 @@ in
       restartUnits = [ "litellm.service" ];
     };
 
-    services.postgresql = lib.mkIf cfg.database.enable {
-      enable = true;
-      ensureDatabases = [ "litellm" ];
-      ensureUsers = [{ name = "litellm"; ensureDBOwnership = true; }];
-    };
-    systemd.services.litellm = lib.mkIf cfg.database.enable {
-      requires = [ "postgresql.service" ];
-      after = [ "postgresql.service" ];
+    # The client's token in, the master key out. Two maps, one for each header a client may use, then one name.
+    sops.templates."litellm-tokens-bearer" = lib.mkIf (cfg.secretsFile != null) (tokenTemplate "Bearer ");
+    sops.templates."litellm-tokens-key" = lib.mkIf (cfg.secretsFile != null) (tokenTemplate "");
+    # Included by the location: the master key goes to LiteLLM, the client's own header does not.
+    sops.templates."litellm-upstream-auth" = lib.mkIf (cfg.secretsFile != null) {
+      content = ''
+        proxy_set_header Authorization "Bearer ${config.sops.placeholder.litellm-master-key}";
+        proxy_set_header x-api-key "";
+      '';
+      owner = "nginx";
+      mode = "0400";
+      reloadUnits = [ "nginx.service" ];
     };
 
     services.nginx = {
       enable = true;
       recommendedProxySettings = true;
+      # A "Bearer <64 hex>" key is past the 64 byte default bucket, nginx refuses to start.
+      mapHashBucketSize = 128;
+      commonHttpConfig = lib.optionalString (cfg.secretsFile != null) ''
+        map $http_authorization $litellm_client_bearer {
+            default "";
+            include ${config.sops.templates."litellm-tokens-bearer".path};
+        }
+        map $http_x_api_key $litellm_client_key {
+            default "";
+            include ${config.sops.templates."litellm-tokens-key".path};
+        }
+        # The Bearer token wins when a client sends both.
+        map $litellm_client_bearer $litellm_client {
+            "" $litellm_client_key;
+            default $litellm_client_bearer;
+        }
+        log_format litellm_client '$remote_addr $litellm_client [$time_local] "$request" $status $body_bytes_sent $request_time';
+      '';
       virtualHosts.litellm = {
         listen = [{ addr = "0.0.0.0"; inherit (cfg) port; }];
         locations."/" = {
           proxyPass = litellm;
-          extraConfig = builtins.readFile ./config/proxy.conf;
+          # Without a secretsFile no client has a token, nobody gets in.
+          extraConfig = builtins.readFile ./config/proxy.conf
+            + (if cfg.secretsFile == null then "return 401;\n" else ''
+            if ($litellm_client = "") {
+                return 401;
+            }
+            include ${config.sops.templates."litellm-upstream-auth".path};
+          '');
         };
-        extraConfig = lib.concatMapStrings (a: "allow ${a};\n") ([ "127.0.0.1" "::1" ] ++ cfg.allowedClients)
+        extraConfig = "access_log ${accessLog} litellm_client;\n"
+          + lib.concatMapStrings (a: "allow ${a};\n") ([ "127.0.0.1" ] ++ cfg.allowedClients)
           + "deny all;\n";
       };
     };
-
-    # The keys and the spend log. The models and their settings are in this configuration.
-    homelab.backup.postgresql = lib.mkIf cfg.database.enable [ "litellm" ];
 
     # Only on the labs bridge, the router decides who reaches which.
     networking.firewall.allowedTCPPorts = [ cfg.port ];

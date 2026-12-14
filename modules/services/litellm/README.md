@@ -1,7 +1,8 @@
 # litellm
 
 LiteLLM is the gateway for LLMs in the lab. It gives one API in front of the model providers. It speaks the
-Anthropic API (`/v1/messages`) and the OpenAI API. It makes virtual keys and tracks spend per key.
+Anthropic API (`/v1/messages`) and the OpenAI API. It has no database: one master key, and a token per client
+checked by nginx.
 
 Claude Code and Open WebUI use it. It runs on `hosts/virtual/llm` (`llm.labs.internal`, `10.100.2.15`).
 
@@ -10,12 +11,12 @@ Claude Code and Open WebUI use it. It runs on `hosts/virtual/llm` (`llm.labs.int
 | Part | Value |
 | --- | --- |
 | LiteLLM | Listens on `127.0.0.1:4001` only (`backendPort`) |
-| nginx | Listens on port 4000 (`port`), streams replies, lets only `allowedClients` and the host itself in |
-| Database | Local PostgreSQL `litellm`, reached by socket, in the backup (`database.enable`) |
-| Secrets | `secretsFile`, a sops file read as environment variables |
+| nginx | Listens on port 4000 (`port`), streams replies, lets only `allowedClients` and the host itself in, checks the token of each client (`clients`) |
+| Secrets | `secretsFile`, a sops file: master key, provider keys, one token per client |
+| State | None. The config is in Nix, so there is nothing to back up for LiteLLM |
 | Telemetry | Off. No usage report, no price list download |
 
-Open WebUI on the same VM can use `http://127.0.0.1:4000`.
+Open WebUI on the same VM uses `http://127.0.0.1:4000` with its own token.
 
 ## Router (MikroTik)
 
@@ -46,30 +47,71 @@ address to `allowedClients` on the host.
    | --- | --- |
    | `litellm-master-key` | The `sk-` key from above |
    | `openrouter-api-key` | The provider key. One key per name in `providerKeys` |
+   | `litellm-token-<client>` | One token per name in `clients`, from `openssl rand -hex 32` |
 
-4. In the host, set `homelab.litellm` (`secretsFile`, `providerKeys`, `models`, `allowedClients`).
+   The file in the repository holds placeholders: `CHANGE_ME` for the keys and 63 zeros and an `a` for the tokens (a
+   plain run of zeros would read as the number 0 in YAML). Replace all of
+   them before the first deploy. A placeholder token is a known value.
+
+4. In the host, set `homelab.litellm` (`secretsFile`, `providerKeys`, `models`, `clients`, `allowedClients`).
 5. Add the router rules, then deploy.
 
-## Virtual keys
+## Clients and tokens
 
-Give each client its own key. Then you can see its spend and revoke it alone. Use the master key to make one:
+LiteLLM has one master key and no database. The nixpkgs package has no Prisma engines, so its database mode and
+virtual keys do not work. nginx does the per-client check instead, like the edge does for MCP tokens
+(`modules/services/web`).
 
-```sh
-curl -s http://llm.labs.internal:4000/key/generate \
-  -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"key_alias": "claude-code", "models": ["qwen3-coder", "glm"], "max_budget": 50}'
-```
+| Step | What happens |
+| --- | --- |
+| 1 | The client sends its token: `Authorization: Bearer <token>` or `x-api-key: <token>` |
+| 2 | nginx looks the token up in a map made from sops. No match: 401 |
+| 3 | On a match nginx sends `Authorization: Bearer <master key>` to LiteLLM and drops `x-api-key` |
+| 4 | The access log names the client (journal, `nginx_access`, on to the logs VM) |
 
-The reply holds the new `key`. Show it once, store it safely. Keep the master key for admin work only.
+Every client needs a token, also Open WebUI on the same host. The address list `allowedClients` is a second lock:
+a client needs both. Only `127.0.0.1` is always let in. The master key never leaves the host.
+
+### Add a client
+
+1. Add its name to `clients` in `hosts/virtual/llm/default.nix`.
+2. Add its address to `allowedClients`, and the router rule (see Router).
+3. Make the token. It must be hex, because nginx matches tokens without regard to case:
+
+   ```sh
+   openssl rand -hex 32
+   ```
+
+4. Store it as `litellm-token-<client>`:
+
+   ```sh
+   sops hosts/virtual/llm/secrets.yaml
+   ```
+
+5. Deploy `llm`. Give the token to the client (see Claude Code).
+
+### Revoke a client
+
+Remove its name from `clients` and deploy. Remove its secret from the sops file too.
+
+### Budgets
+
+The gateway has no budgets and no spend per client. Set spend caps at the provider, for example a credit limit on the
+OpenRouter key. The access log shows who made how many requests.
+
+### Loop guard
+
+A client that loops can burn the provider budget fast, and the gateway will not stop it. The provider cap is the
+guard. Check the access log for one client with a very high request rate.
 
 ## Claude Code
 
-Set these in the shell of the client:
+Set these in the shell of the client. `ANTHROPIC_AUTH_TOKEN` is sent as `Authorization: Bearer`. A client that uses
+`ANTHROPIC_API_KEY` (the Anthropic SDK) sends `x-api-key`, which the gateway accepts too:
 
 ```sh
 export ANTHROPIC_BASE_URL=http://llm.labs.internal:4000
-export ANTHROPIC_AUTH_TOKEN=<virtual key>
+export ANTHROPIC_AUTH_TOKEN=<token of this client>
 ```
 
 Claude Code asks for its tier models by name. Map each tier to a `model_name` from `models`:
@@ -110,5 +152,6 @@ should not turn on both, or the additions appear twice.
 | Topic | Fact |
 | --- | --- |
 | Models | Add one in the host's `homelab.litellm.models`. Deploy. LiteLLM restarts |
-| No database | Set `database.enable = false`. Then only the master key works |
-| Backup | The database is dumped before each restic run (`homelab.backup.postgresql`) |
+| Tokens | Hex only. nginx map matching ignores case, so a mixed case token would not be unique |
+| Both headers | If a request has a valid `x-api-key` and a wrong `Authorization`, the `x-api-key` counts |
+| Streaming | `proxy_http_version 1.1`, no buffering, 1 hour timeouts (`config/proxy.conf`) |

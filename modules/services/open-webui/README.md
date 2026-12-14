@@ -2,7 +2,8 @@
 
 Open WebUI on `hosts/virtual/llm` (`10.100.2.15`), next to LiteLLM. It is the chat for people, at
 `https://chat.peacocks.me` behind Kanidm sign-in (the `chat` site in `hosts/edge/ionos-de/services.nix`, members of
-`web_users`). LiteLLM (`modules/services/litellm`, port 4000 on the same host) is its only model backend.
+`web_users`). LiteLLM (`modules/services/litellm`, port 4000 on the same host) is its only model backend. It has its own gateway
+token, `litellm-token-open-webui`, like every client of the gateway.
 
 ## Sign-in
 
@@ -13,10 +14,12 @@ header auth) and makes the user on the first request.
 | --- | --- |
 | Who can reach port 80 | Only the edge (`trustedProxies`). Nginx refuses all others. |
 | Name header | `X-Forwarded-User` (the Kanidm name) |
-| Email header | `X-Forwarded-Email`, made by nginx as `<user>@<emailDomain>` |
+| Email header | `X-Forwarded-Email`, made by nginx as `<user>@<emailDomain>`. No user header: no email, and Open WebUI answers 400 |
 | Why nginx makes the email | The edge sends no email. Open WebUI needs one. |
 | Login and sign-up forms | Off |
 | Role of a new user | `defaultUserRole`, `user` by default |
+| Gateway token | Secret `apiKeySecret` (default `open-webui-litellm-key`, the llm host sets `litellm-token-open-webui`) |
+| Replies | nginx does not buffer them and waits up to 1 hour (`config/proxy.conf`) |
 | Telemetry | Off |
 | Ollama | Off, unless `ollamaBaseUrl` is set |
 
@@ -39,10 +42,12 @@ one of those settings is lost at the next restart. Change it in Nix.
    sops secrets/sso.yaml   # ionos-de-chat: <it>
    ```
 
-3. Make a virtual key in LiteLLM for Open WebUI. Put it in `hosts/virtual/llm/secrets.yaml`, then deploy `llm`:
+3. Make the gateway token for Open WebUI. Put it in `hosts/virtual/llm/secrets.yaml`, then deploy `llm`. The host names
+   it with `apiKeySecret`, and `open-webui` is in `homelab.litellm.clients`:
 
    ```sh
-   sops hosts/virtual/llm/secrets.yaml   # open-webui-litellm-key: <the key>
+   openssl rand -hex 32
+   sops hosts/virtual/llm/secrets.yaml   # litellm-token-open-webui: <the token>
    ```
 
 4. Open `https://chat.peacocks.me` and sign in. You are admin if you are the first.

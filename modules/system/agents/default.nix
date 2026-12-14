@@ -1,7 +1,7 @@
 { config, inputs, lib, pkgs, nodes, homelabPackages, ... }:
 
 # Coding agents on a workstation (the WSL distro, modules/wsl.nix): the shared agent-config (instructions, skills,
-# prompt additions) and delegate-mcp, wired to the LiteLLM gateway with a key of this client. Setting it up: README.md.
+# prompt additions) and delegate-mcp, wired to the LiteLLM gateway with a token of this client. Setting it up: README.md.
 let
   cfg = config.homelab.agents;
   agentConfig = inputs.agent-config;
@@ -9,8 +9,8 @@ let
   gateway = nodes.${cfg.gatewayHost}.config;
   json = pkgs.formats.json { };
 
-  # The wrapper holds the lab's values, the packages stay generic. A missing key file never stops a prompt: the
-  # script skips the rewrite without a key.
+  # The wrapper holds the lab's values, the packages stay generic. A missing token file never stops a prompt: the
+  # script skips the rewrite without a token.
   enhanceWrapper = pkgs.writeShellApplication {
     name = "enhance-prompt";
     text = lib.optionalString (cfg.rewrite.model != null) ''
@@ -68,8 +68,8 @@ in
       default = "/home/${cfg.user}/.config/agents/litellm-key";
       defaultText = lib.literalExpression ''"/home/''${user}/.config/agents/litellm-key"'';
       description = ''
-        File with this client's LiteLLM virtual key, mode 600. The user writes it by hand: this machine has no sops
-        key. delegate-mcp and the prompt rewrite read it at run time, so it never lands in the Nix store.
+        File with this client's gateway token (litellm-token-<client> in the llm host's secrets, e.g. the workstation's),
+        mode 600. The user writes it by hand: this machine has no sops key. delegate-mcp and the prompt rewrite read it at run time, so it never lands in the Nix store.
       '';
     };
     delegate = {
@@ -97,22 +97,30 @@ in
     # Claude Code reads managed settings and instructions from /etc/claude-code on Linux (its documented system-wide
     # paths: managed-settings.json and CLAUDE.md). Assumption, not checked against a running Claude Code. The user's
     # own settings keep working, managed ones only add the hook.
-    environment.etc."claude-code/managed-settings.json".source = json.generate "managed-settings.json" {
-      hooks.UserPromptSubmit = [{
-        hooks = [{
-          type = "command";
-          command = "${lib.getExe enhanceWrapper} --format claude-hook";
-          timeout = 15;
-        }];
-      }];
-    };
-    environment.etc."claude-code/CLAUDE.md".source = "${agentConfig}/AGENTS.md";
+    # Each skill has a stable path the module owns (/etc/claude-code/skills/<name>, a link into the store), and the
+    # user's ~/.claude/skills/<name> links to that. The /etc path never changes on an upgrade, so the plain `L`
+    # (create only if missing, never replaces) is enough, and a skill directory or link the user already has is left
+    # alone. `L+` would delete it.
+    environment.etc = lib.mkMerge ([
+      {
+        "claude-code/managed-settings.json".source = json.generate "managed-settings.json" {
+          hooks.UserPromptSubmit = [{
+            hooks = [{
+              type = "command";
+              command = "${lib.getExe enhanceWrapper} --format claude-hook";
+              timeout = 15;
+            }];
+          }];
+        };
+        "claude-code/CLAUDE.md".source = "${agentConfig}/AGENTS.md";
+      }
+    ] ++ map (name: { "claude-code/skills/${name}".source = "${agentConfig}/skills/${name}"; }) skills);
 
-    # The directories first, so ~/.claude is the user's. `L+` replaces a link of an older revision, and a real
-    # directory of the same name.
+    # `d` with a `:` mode sets the mode only when it makes the directory. An existing ~/.claude keeps the user's mode,
+    # and the owner given is the user's own, so nothing changes there either.
     systemd.tmpfiles.rules = [
-      "d /home/${cfg.user}/.claude 0700 ${cfg.user} users - -"
-      "d /home/${cfg.user}/.claude/skills 0755 ${cfg.user} users - -"
-    ] ++ map (name: "L+ /home/${cfg.user}/.claude/skills/${name} - - - - ${agentConfig}/skills/${name}") skills;
+      "d /home/${cfg.user}/.claude :0700 ${cfg.user} users - -"
+      "d /home/${cfg.user}/.claude/skills :0755 ${cfg.user} users - -"
+    ] ++ map (name: "L /home/${cfg.user}/.claude/skills/${name} - - - - /etc/claude-code/skills/${name}") skills;
   };
 }

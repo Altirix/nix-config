@@ -7,9 +7,8 @@ let
   cfg = config.homelab.open-webui;
   # The service has a DynamicUser: its StateDirectory is really here, /var/lib/open-webui is a symlink to it.
   stateDir = "/var/lib/private/open-webui";
-  key = "open-webui-litellm-key";
-  headers = builtins.replaceStrings [ "@emailDomain@" ] [ cfg.emailDomain ]
-    (builtins.readFile ./config/published-headers.conf);
+  key = cfg.apiKeySecret;
+  fill = file: builtins.replaceStrings [ "@emailDomain@" ] [ cfg.emailDomain ] (builtins.readFile ./config/${file});
 in
 {
   imports = [ ../web/publish.nix ../backup ];
@@ -31,8 +30,8 @@ in
       type = lib.types.str;
       default = "chat.invalid";
       description = ''
-        The front door sends no email, Open WebUI needs one per user. Nginx makes it: <user>@<emailDomain>. Never used
-        to send mail. Changing it makes new accounts, the old ones keep their chats.
+        The front door sends no email, Open WebUI needs one per user. Nginx makes it: <user>@<emailDomain>, and none
+        when the front door named no user (Open WebUI then refuses the request). Never used to send mail. Changing it makes new accounts, the old ones keep their chats.
       '';
     };
     openaiBaseUrl = lib.mkOption {
@@ -44,8 +43,15 @@ in
       type = lib.types.nullOr lib.types.path;
       default = null;
       description = ''
-        sops file with open-webui-litellm-key, the key it sends to `openaiBaseUrl` (a LiteLLM virtual key). null: no key.
+        sops file with the secret `apiKeySecret`, the token it sends to `openaiBaseUrl` (this client's gateway token,
+        see modules/services/litellm). null: no token.
       '';
+    };
+    apiKeySecret = lib.mkOption {
+      type = lib.types.str;
+      default = "open-webui-litellm-key";
+      example = "litellm-token-open-webui";
+      description = "Name of the secret in `apiKeyFile` that holds the gateway token.";
     };
     ollamaBaseUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -107,13 +113,15 @@ in
     services.nginx = {
       enable = true;
       recommendedProxySettings = true;
+      commonHttpConfig = fill "email-map.conf";
       virtualHosts.open-webui = {
         listen = [{ addr = "0.0.0.0"; port = 80; }];
         locations."/" = {
           proxyPass = "http://127.0.0.1:${toString config.services.open-webui.port}";
           proxyWebsockets = true;
           recommendedProxySettings = false;
-          extraConfig = builtins.readFile ../web/config/published-headers.conf + headers;
+          extraConfig = builtins.readFile ../web/config/published-headers.conf + fill "published-headers.conf"
+            + builtins.readFile ./config/proxy.conf;
         };
         extraConfig = lib.concatMapStrings (a: "allow ${a};\n") cfg.trustedProxies + "deny all;\n";
       };
