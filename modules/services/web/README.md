@@ -228,7 +228,22 @@ Run it now: `systemctl start mcp-probe`.
 ## Logs
 
 The access log goes to the journal as `nginx_access`, then to the monitoring VM ([monitoring/README.md](../monitoring/README.md)).
-On `tokens`, `oauth` and `sso` sites, each line names the client or the user.
+Each line is one JSON object (`config/access-log.conf`):
+
+| Field | Value |
+|---|---|
+| `site` | the Host header: the site's name, empty for scanners that send none |
+| `client` | the client's address |
+| `user` | on `tokens`, `oauth` and `sso` sites only: the token's client or the signed-in user, empty when refused |
+| `method`, `path` | the request. The path only: the query string can carry a credential and is never logged |
+| `status`, `bytes`, `duration` | the answer, its body size, seconds to answer |
+| `agent` | the User-Agent header |
+
+Grafana's Edge traffic dashboard reads them. In LogsQL, `| unpack_json from _msg` makes them fields:
+
+```
+SYSLOG_IDENTIFIER:nginx_access | unpack_json from _msg | filter status:>=500 | stats by (site) count()
+```
 
 agentgateway logs each MCP tool call. The full call, with arguments and result, goes to the monitoring VM over OTLP. A
 shorter line goes to the journal.

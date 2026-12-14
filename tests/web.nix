@@ -152,6 +152,8 @@ in
   };
 
   testScript = { nodes, ... }: ''
+    import json
+
     laptop = "${token "laptop"}"
     phone = "${token "phone"}"
     client_ip = "${nodes.client.networking.primaryIPAddress}"
@@ -184,14 +186,20 @@ in
         assert body.strip() == "direct /hello?x=1 authorization=[] user=[]", body
         assert get("http://api.test/echo/other", f"-H 'Authorization: Bearer {phone}'")[0] == 200
 
-    with subtest("tokens: the access log names the client"):
-        edge.wait_until_succeeds(
-            f"journalctl -t nginx_access -o cat | grep -F '{client_ip} laptop ' | grep -qF 'GET /echo/hello?x=1'"
-        )
-        edge.wait_until_succeeds(f"journalctl -t nginx_access -o cat | grep -F '{client_ip} phone ' | grep -qF 'GET /echo/other'")
+    with subtest("tokens: the access log names the client, in JSON, without the query string"):
+        def access(path):
+            """The access log's requests to `path` on api.test, each line a JSON object (access-log.conf)."""
+            lines = edge.succeed("journalctl -t nginx_access -o cat").splitlines()
+            return [r for r in map(json.loads, lines) if r["site"] == "api.test" and r["path"] == path]
+
+        edge.wait_until_succeeds("journalctl -t nginx_access -o cat | grep -qF /echo/other")
+        ok = [r for r in access("/echo/hello") if r["status"] == 200]
+        assert [(r["client"], r["user"], r["method"]) for r in ok] == [(client_ip, "laptop", "GET")], ok
+        assert isinstance(ok[0]["duration"], float) and "x=1" not in json.dumps(ok), ok
+        assert [r["user"] for r in access("/echo/other")] == ["phone"]
         # The refused requests name nobody.
-        refused = edge.succeed("journalctl -t nginx_access -o cat | grep -F '\"GET /echo/hello HTTP'").splitlines()
-        assert len(refused) == 3 and all('" 401 ' in l and "laptop" not in l for l in refused), refused
+        refused = [r for r in access("/echo/hello") if r["status"] != 200]
+        assert len(refused) == 3 and all(r["status"] == 401 and r["user"] == "" for r in refused), refused
 
     with subtest("from: what the backend publishes, at its address"):
         status, _, body = get("http://pub.test/files/a.txt")

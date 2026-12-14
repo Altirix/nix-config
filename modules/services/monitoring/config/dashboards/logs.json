@@ -177,7 +177,7 @@
             "uid": "victorialogs"
           },
           "refId": "A",
-          "expr": "SYSLOG_IDENTIFIER:nginx_access | extract \"<client> <user> [\" from _msg | stats by (client, user) count() requests | sort by (requests desc) | limit 20",
+          "expr": "SYSLOG_IDENTIFIER:nginx_access | unpack_json from _msg fields (client, user) | stats by (client, user) count() requests | sort by (requests desc) | limit 20",
           "queryType": "stats",
           "editorMode": "code"
         }

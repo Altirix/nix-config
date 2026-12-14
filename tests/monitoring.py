@@ -1,3 +1,7 @@
+import json
+import shlex
+
+
 # tests/monitoring.nix: a collector and one sender.
 
 def grafana(path, user=None, node=None):
@@ -175,7 +179,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     status, body = grafana("/api/datasources", user="alice")
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
     status, body = grafana("/api/search?type=dash-db", user="alice")
-    uids = ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "homelab-router")
+    uids = ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "homelab-router", "homelab-edge")
     for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
     for folder in ("Homelab", "Ceph", "Monitoring"):
@@ -194,6 +198,50 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     assert status == 200 and '"sender"' in body, (status, body)
     status, body = grafana("/api/datasources/uid/victorialogs/health", user="alice")
     assert status == 200 and '"OK"' in body, (status, body)
+
+with subtest("Edge traffic: each panel's query reads the edge's access lines"):
+    # As services/web's access-log.conf writes them. The edge's own nginx is tested in tests/web.nix.
+    common = {"method": "GET", "bytes": 120, "duration": 0.012, "agent": "test"}
+    for line in (
+        {"site": "ntfy.test", "client": "192.0.2.7", "user": "phone", "path": "/alerts/json", "status": 200},
+        {"site": "ntfy.test", "client": "192.0.2.8", "path": "/wp-login.php", "status": 401},
+        {"site": "hass.test", "client": "192.0.2.7", "user": "alice", "path": "/", "status": 502},
+    ):
+        sender.succeed(f"logger -t nginx_access {shlex.quote(json.dumps(common | line))}")
+    status, body = grafana("/api/dashboards/uid/homelab-edge", user="alice")
+    assert status == 200, (status, body)
+    targets = {p["title"]: p["targets"][0] for p in json.loads(body)["dashboard"]["panels"]}
+
+    def logsql(title):
+        """What VictoriaLogs answers to the panel's query, over the last hour, with the dashboard's defaults."""
+        target = targets[title]
+        query = target["expr"].replace("$site", ".*").replace("$client", ".*")
+        endpoint, args = {
+            "stats": ("stats_query", ""),
+            "statsRange": ("stats_query_range", '-d "start=$(($(date +%s) - 3600))" -d step=5m'),
+            "instant": ("query", '-d "start=$(($(date +%s) - 3600))"'),
+        }[target["queryType"]]
+        return collector.succeed(
+            f"curl -sf http://127.0.0.1:9427/select/logsql/{endpoint} {args}"
+            f" --data-urlencode {shlex.quote('query=' + query)}"
+        )
+
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:9427/select/logsql/query --data-urlencode 'query=SYSLOG_IDENTIFIER:nginx_access'"
+        " | grep -q hass.test",
+        timeout=180,
+    )
+    # Every panel's query is valid LogsQL.
+    answers = {title: logsql(title) for title in targets}
+
+    def stat(title):
+        return json.loads(answers[title])["data"]["result"][0]["value"][1]
+
+    assert (stat("Requests"), stat("Clients"), stat("Refused"), stat("Server errors")) == ("3", "2", "1", "1"), answers
+    sites = {r["metric"]["site"] for r in json.loads(answers["Sites"])["data"]["result"]}
+    assert sites == {"ntfy.test", "hass.test"}, answers["Sites"]
+    failed = [json.loads(line) for line in answers["Failed requests (5xx)"].splitlines()]
+    assert len(failed) == 1 and '"status": 502' in failed[0]["_msg"], answers["Failed requests (5xx)"]
 
 with subtest("Grafana's secret key is made once and kept"):
     key = collector.succeed("cat /var/lib/grafana/secret-key")

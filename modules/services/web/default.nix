@@ -13,6 +13,7 @@ let
     in { server = lib.elemAt m 0; path = lib.elemAt m 1; };
   upstreamName = name: prefix: "${name}${lib.replaceStrings [ "/" "." ] [ "_" "_" ] (lib.removeSuffix "/" prefix)}";
 
+  # The journal, as SYSLOG_IDENTIFIER=nginx_access, in the format of config/access-log.conf.
   accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
 
   # nginx variable holding the client a site's token belongs to, and whether its profiles reach the location.
@@ -134,7 +135,7 @@ in
                 };
               })
             s.locations);
-          extraConfig = lib.optionalString (s.oauth || s.sso != null || s.tokens != null) "access_log ${accessLog} user;\n"
+          extraConfig = lib.optionalString (s.oauth || s.sso != null || s.tokens != null) "access_log ${accessLog} edge_user;\n"
             + lib.optionalString s.oauth (snippet "oauth-server.conf" {
             proxy = proxyAddress "oauth";
             domain = lib.head s.domains;
@@ -157,11 +158,11 @@ in
 
       # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the monitoring VM, not a file. On tokens,
       # oauth and sso sites they name the client or user (the token's client, its sub, the session's username).
-      commonHttpConfig = ''
-        access_log ${accessLog};
-      '' + builtins.readFile ./config/upgrade-map.conf + lib.optionalString logsUser ''
-        log_format user '$remote_addr $web_user [$time_local] "$request" $status $body_bytes_sent $request_time';
-      '' + lib.concatStrings (lib.mapAttrsToList
+      commonHttpConfig = builtins.readFile ./config/access-log.conf + ''
+        access_log ${accessLog} edge;
+      '' + builtins.readFile ./config/upgrade-map.conf
+        + lib.optionalString logsUser (builtins.readFile ./config/access-log-user.conf)
+        + lib.concatStrings (lib.mapAttrsToList
         (name: _:
           snippet "token-map.conf" { client = clientVar name; tokens = config.sops.templates."${name}-tokens".path; })
         tokenSites)

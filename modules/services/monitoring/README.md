@@ -34,7 +34,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | The edge's https sites: up or down, HTTP status, certificate end, response time | blackbox exporter on the edge, vmagent ([Site checks](#site-checks)) | VictoriaMetrics |
 | agentgateway on the edge: requests and tool calls per route | its stats port, vmagent | VictoriaMetrics |
 | MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
-| The edge's nginx access log | the journal (`nginx_access`) | VictoriaLogs |
+| The edge's nginx access log: one JSON line per request (site, client, user, path, status, size, time) | the journal (`nginx_access`, [web README](../web/README.md#logs)) | VictoriaLogs |
 | Claude Code's events and metrics | OTLP ([MCP usage](../mcp/README.md#usage)) | VictoriaLogs, VictoriaMetrics |
 | The router's log | syslog, UDP `5514`, only from `10.100.0.1` (Altirix/Mikrotik, `victorialogs` logging action) | VictoriaLogs |
 
@@ -93,6 +93,7 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | Postgres Overview | one host's PostgreSQL: QPS, rows fetched and changed, connections, conflicts and deadlocks, cache hits, buffers | postgres_exporter's source (`postgres_mixin`), so it matches the exporter in nixpkgs |
 | Homelab | NVIDIA GPU | the vGPU card: use, memory, temperature, power, clocks | nvidia_gpu_exporter's source (`docs/grafana`) |
 | Homelab | Router | up, uptime, DHCP leases, connections, traffic and errors per interface, CPU, health gauges | `config/dashboards/router.json` |
+| Homelab | Edge traffic | every request through the edge: requests, clients, refused and failed per site, top clients, the most refused clients, failing and slowest paths, user agents, the 5xx lines. Filter by site and client | `config/dashboards/edge.json` |
 | Homelab | Sites | each https site: up, status, certificate days left, response time, and up over time | `config/dashboards/sites.json` |
 | Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
 | Monitoring | VictoriaMetrics - single-node, VictoriaMetrics - vmagent, VictoriaMetrics - vmalert, VictoriaLogs - single-node, ntfy App | the monitoring stack itself: ingestion, disk, slow queries, each host's scrapes and what it holds back, rule runs, ntfy's messages | the projects' own (`dashboards/`, ntfy's `examples/grafana-dashboard`), from the source of what runs |
@@ -113,6 +114,7 @@ and VictoriaLogs in [LogsQL](https://docs.victoriametrics.com/victorialogs/logsq
 _HOSTNAME:ionos-de _SYSTEMD_UNIT:sshd.service                    # ssh on the edge
 _HOSTNAME:auth _SYSTEMD_UNIT:kanidm.service error                  # Kanidm errors
 SYSLOG_IDENTIFIER:nginx_access "/time/mcp"                         # MCP requests through the edge, with the client
+SYSLOG_IDENTIFIER:nginx_access | unpack_json from _msg | filter status:401  # refused requests, as fields
 _HOSTNAME:* | stats by (_HOSTNAME) count()                         # who's sending
 hostname:MikroTik app_name:c2-hit                                  # the router: a client quarantined
 ```
