@@ -21,7 +21,7 @@ compute/<name>/            the three incus + ceph hypervisors
 edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
-                           (auth.peacocks.me), mcp.peacocks.me (bearer tokens), logs, parts, inventree, docs, ha
+                           (auth.peacocks.me), mcp.peacocks.me (bearer tokens), logs, parts, inventree, docs, ha, chat
                            and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
                            cache.peacocks.me (attic, modules/services/cache/README.md)
   secrets.yaml             its own secrets (auth and mcp have one too, the hypervisors and SBCs share secrets/)
@@ -32,6 +32,7 @@ virtual/balance/           Balance, bill splitting without accounts (balance.pea
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/hass/              Home Assistant, Octopus tariff comparison (ha.peacocks.me, behind Kanidm sign-in)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
+virtual/llm/               LiteLLM gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
 virtual/logs/              VictoriaLogs, every host's journal (see modules/services/logs/README.md)
 virtual/mcp/               MCP servers for agents holding tokens or data, KiCad projects too (labs, via the edge, see modules/services/mcp/README.md)
 virtual/mcp-web/           MCP servers that read the open web: fetch, searxng, playwright-chromium and -firefox (see modules/services/mcp/README.md)
