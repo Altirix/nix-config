@@ -12,6 +12,7 @@ also get a certificate and check who gets in.
 | `sites.nix` | The sites with what their `from` hosts publish, and the names the other files share |
 | `oauth2-proxy.nix` | Sign-in for `sso` sites, token checks for `oauth` sites |
 | `agentgateway.nix` | The audit of MCP tool calls on `audit` sites |
+| `probe.nix` | A timer that checks each audited MCP endpoint (`scripts/mcp-probe.py`) |
 | `publish.nix` | What a lab host offers to a site (`homelab.publish`) |
 | `config/` | nginx snippets with `@name@` placeholders |
 | Test | `tests/web.nix` |
@@ -119,6 +120,9 @@ user. The option is ready, and no site uses it yet. Keep `tokens` until clients 
 | `homelab.web.oauth.clientId` | none | The client whose access tokens open `oauth` sites. |
 | `homelab.web.oauth.scopes` | `[ "openid" ]` | The scopes that `oauth` sites tell clients to ask for. |
 | `homelab.web.oauth.extraIssuers` | `{ }` | More issuers whose tokens count, issuer to client id. |
+| `homelab.web.probe.enable` | `false` | Check each audited MCP endpoint on a timer (Probe). |
+| `homelab.web.probe.interval` | `"5min"` | Time between two checks. |
+| `homelab.web.probe.exclude` | `[ ]` | MCP prefixes not to check. `*` matches any characters. |
 
 ## Publish options
 
@@ -157,6 +161,36 @@ To revoke a token, remove the client from `tokens` and remove its secret. To rot
 | 4180 and up | 127.0.0.1 | oauth2-proxy, one for each `sso` site, and one for all `oauth` sites |
 | 15100 | 127.0.0.1 | agentgateway, for `audit` sites |
 | 15020 | 127.0.0.1 | agentgateway statistics |
+
+## Probe
+
+`mcp-probe.timer` starts `mcp-probe.service` every `interval`. For each MCP prefix of each `audit` site, it does
+these steps through agentgateway on 127.0.0.1:15100:
+
+1. Send `initialize`.
+2. Send `tools/list`, all pages.
+3. End the session (`DELETE`).
+
+agentgateway sees the client `mcp-probe`. Each route lets it in, whatever the `profiles`. No token client can have
+that name.
+
+| Metric | Labels | Value |
+|---|---|---|
+| `mcp_probe_up` | `site`, `target` | 1 if `initialize` and `tools/list` worked, else 0 |
+| `mcp_probe_tools` | `site`, `target` | Number of tools listed. 0 when down. |
+| `mcp_probe_seconds` | `site`, `target` | Time for the whole check of the endpoint |
+| `mcp_probe_last_run_timestamp_seconds` | none | Unix time when the last run finished |
+
+`target` is agentgateway's target name: the prefix without `/` and `/mcp`, e.g. `time`, `kicad-navi14`,
+`rea-sm2262-cli`. Keep these names stable. Dashboards and alerts use them.
+
+| Where | What |
+|---|---|
+| `/var/lib/mcp-probe/mcp.prom` | The last results, always |
+| `<textfileDir>/mcp-probe.prom` | A copy for node_exporter, on hosts that set `homelab.monitoring.metrics.textfileDir` |
+| Journal, `mcp-probe.service` | One line for each target: up with the tool count, or down with the error |
+
+Run it now: `systemctl start mcp-probe`.
 
 ## Logs
 

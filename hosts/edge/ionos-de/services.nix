@@ -21,6 +21,9 @@ in
     domain = "cache.peacocks.me";
   };
 
+  # Every 5 minutes, each audited MCP endpoint lists its tools (modules/services/web/README.md, Probe).
+  homelab.web.probe.enable = true;
+
   homelab.web.sites = {
     blog = {
       root = "/var/www/blog/public";

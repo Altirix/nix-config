@@ -220,6 +220,9 @@ Four views, all in VictoriaLogs (`modules/services/logs`):
 
 Claude's connectors (claude.ai, the apps) only show up in the access log and agentgateway's, they export nothing.
 
+Up or down: every 5 minutes the edge lists the tools of each endpoint of `mcp.peacocks.me` through agentgateway
+(`mcp_probe_up`, `mcp_probe_tools`, `mcp_probe_seconds`; [web/README.md](../web/README.md), Probe).
+
 ## Parts: jlcpcb (8116), digikey (8117)
 
 Distributors' sites are the hardest to browse (Akamai, Cloudflare), their data isn't: parts come from catalogs and

@@ -80,10 +80,11 @@ rec {
         (_: names: lib.any (n: lib.any (pattern: matches pattern prefix) (s.profiles.${n} or [ ])) names)
         s.tokens);
 
-  # What's wrong with a site's `tokens` and `profiles`: a profile no client may have, or an item that matches no
-  # location (a typo would quietly reach nothing).
+  # What's wrong with a site's `tokens` and `profiles`: a client named like the probe, a profile no client may
+  # have, or an item that matches no location (a typo would quietly reach nothing).
   tokenProblems = name: s:
-    lib.optionals (scoped s) (
+    lib.optional (lib.elem probeClient (tokenClients s)) "web: site ${name} has a client named ${probeClient}, the probe's"
+    ++ lib.optionals (scoped s) (
       map (n: "web: site ${name} gives a client the profile ${n}, which it does not define")
         (lib.unique (lib.filter (n: !(s.profiles ? ${n})) (lib.concatLists (lib.attrValues s.tokens))))
       ++ lib.concatLists (lib.mapAttrsToList
@@ -91,6 +92,8 @@ rec {
           (lib.filter (pattern: !lib.any (matches pattern) (lib.attrNames s.locations)) patterns))
         s.profiles)
     );
+  # The name agentgateway knows the probe by (probe.nix), from loopback. No token client may take it.
+  probeClient = "mcp-probe";
 
   https = lib.any (s: s.https) (lib.attrValues sites);
   oauth = lib.any (s: s.oauth) (lib.attrValues sites);
@@ -104,11 +107,11 @@ rec {
       (prefix: {
         name = "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
         target = lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
-        inherit prefix;
+        inherit site prefix;
         url = s.locations.${prefix};
         deny = s.mcpDeny.${prefix} or [ ];
         # Who agentgateway lets through, by nginx's X-Web-User: null for anyone (sites without tokens).
-        clients = if s.tokens == null then null else reaching s prefix;
+        clients = if s.tokens == null then null else reaching s prefix ++ lib.optional cfg.probe.enable probeClient;
       })
       (lib.optionals s.audit s.mcp))
     sites);

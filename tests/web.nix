@@ -65,6 +65,7 @@ in
 
       homelab.web = {
         enable = true;
+        probe.enable = true;
         sso = {
           issuer = "http://backend:8090/oauth2/openid/";
           secretsFile = "${secrets}/secrets.yaml";
@@ -212,6 +213,16 @@ in
         assert gateway("-H 'X-Web-User: laptop'") == "200"
         assert gateway("-H 'X-Web-User: phone'") == "403", gateway("-H 'X-Web-User: phone'")
         assert gateway("") == "403", gateway("")
+
+    with subtest("probe: every audited endpoint lists its tools, as Prometheus text"):
+        edge.succeed("systemctl start mcp-probe.service")
+        print(edge.succeed("cat /var/lib/mcp-probe/mcp.prom"))
+        edge.succeed(
+            "grep -qx 'mcp_probe_up{site=\"tools\",target=\"time\"} 1' /var/lib/mcp-probe/mcp.prom",
+            "grep -qx 'mcp_probe_tools{site=\"tools\",target=\"time\"} [1-9][0-9]*' /var/lib/mcp-probe/mcp.prom",
+            "grep -q '^mcp_probe_seconds{site=\"tools\",target=\"time\"} ' /var/lib/mcp-probe/mcp.prom",
+        )
+        edge.succeed("systemctl list-timers mcp-probe.timer | grep -q mcp-probe")
 
     with subtest("sso: plain HTTP goes to https"):
         status, location, _ = get("http://app.test/private")

@@ -39,7 +39,7 @@ let
   logsUser = oauth || ssoSites != { } || tokens;
 in
 {
-  imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ];
+  imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ./probe.nix ];
 
   config = lib.mkIf cfg.enable {
     assertions = lib.mapAttrsToList
