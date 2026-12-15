@@ -97,6 +97,27 @@ let
           Clients that reach the server directly (the LAN) still have them.
         '';
       };
+      timeout = mkOption {
+        type = types.strMatching "[0-9]+[smh]";
+        default = "1h";
+        description = ''
+          How long the front door waits for an answer, and for each part of a streamed one, when the server is
+          public. Long for servers whose tools take long (KiCad, REA), minutes for quick ones.
+        '';
+      };
+      maxBodySize = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "The largest request the front door takes for the server, e.g. \"16m\". null uses the site's.";
+      };
+      requestsPerMinute = mkOption {
+        type = types.nullOr types.ints.positive;
+        default = 120;
+        description = ''
+          Requests each client of the front door may make to the server in a minute (agentgateway, a JSON-RPC error
+          past it). null: no limit.
+        '';
+      };
       publishAt = mkOption {
         type = types.nullOr types.str;
         default = null;
@@ -212,6 +233,7 @@ in
         path = s.endpoint;
         mcp = true;
         deny = s.edgeDeny;
+        inherit (s) timeout maxBodySize requestsPerMinute;
       })
       (lib.filterAttrs (_: s: s.public) enabled);
   };

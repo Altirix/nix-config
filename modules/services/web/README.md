@@ -35,6 +35,7 @@ Each site is `homelab.web.sites.<name>`.
 | `address` | `null` | Only answer on this address. `null` answers on all addresses. |
 | `default` | `false` | Answer requests that no other site claims. |
 | `maxBodySize` | `null` | nginx `client_max_body_size`, e.g. `"1g"`. |
+| `limits` | `{ }` | Limits of single `locations`, over what the `from` hosts publish (Limits). |
 | `tokens` | `null` | Clients with a bearer token each. `locations` answer 401 without a token. A list, or client to profile names. |
 | `profiles` | `{ }` | Named groups of `locations` prefixes for `tokens` clients (Profiles). |
 | `sso` | `null` | Kanidm sign-in in front of the site. `true`, or `{ title; groups; }`. `groups` default: `[ "web_users" ]`. |
@@ -107,6 +108,37 @@ The host does not build if the secret is missing. A client with no profiles reac
 OAuth is the next step. `oauth` sites take Kanidm access tokens in place of bearer tokens, and the log names the
 user. The option is ready, and no site uses it yet. Keep `tokens` until clients can sign in with OAuth.
 
+## Limits
+
+Each location has three limits. A site's `limits.<prefix>` comes first, then the host's `homelab.publish`, then the
+default.
+
+| Limit | Default | Where | What |
+|---|---|---|---|
+| `timeout` | `"1h"` | nginx, agentgateway | Longest wait for an answer, and between two parts of a streamed answer |
+| `maxBodySize` | the site's | nginx | `client_max_body_size` of the location |
+| `requestsPerMinute` | none | agentgateway | Requests per client per minute on one MCP route, burst included |
+
+The MCP servers set their own (`homelab.mcp.servers.<name>`):
+
+| Servers | `timeout` | `requestsPerMinute` |
+|---|---|---|
+| KiCad projects, REA, memory, fdfdb, jlcpcb, digikey, paperless | `1h` | 120 |
+| fetch, searxng, time, context7, nixos | `2m` | 120 |
+| playwright-chromium, playwright-firefox | `10m` | 120 |
+
+```nix
+limits."/fetch/mcp" = { timeout = "1m"; requestsPerMinute = 30; };
+```
+
+Notes:
+
+- The rate limit has one bucket for each client (`X-Web-User`) on each route. The probe has its own.
+- Past the limit, agentgateway answers HTTP 200 with a JSON-RPC error, "rate limit exceeded", and
+  `x-ratelimit-*` headers.
+- A client's idle event stream (`GET`) closes after `timeout`. MCP clients open it again.
+- An assertion stops the build if `limits` names a prefix that is not a location of the site.
+
 ## Host options
 
 | Option | Default | Meaning |
@@ -130,7 +162,7 @@ A lab host sets `homelab.publish`. The service modules fill it in. A site names 
 
 | Option | Default | Meaning |
 |---|---|---|
-| `locations` | `{ }` | Prefix to `{ port; path; mcp; deny; }` on this host. `path` default: `/`. |
+| `locations` | `{ }` | Prefix to `{ port; path; mcp; deny; timeout; maxBodySize; requestsPerMinute; }` on this host. `path` default: `/`. |
 | `upstream` | `null` | The whole site on one port: `{ port; https; certificate; }`. |
 | `proxies` | `[ ]` | The front door addresses, as this host sees them. `modules/virtual.nix` sets them. |
 | `maxBodySize` | `null` | The largest request body the host takes. |
@@ -203,6 +235,6 @@ shorter line goes to the journal.
 ## Notes
 
 - nginx replaces the client's `X-Forwarded-For` header. It does not append to it.
-- `locations` are not buffered and have 1 hour timeouts. Streams, uploads and WebSockets pass through.
+- `locations` are not buffered. Streams, uploads and WebSockets pass through.
 - An oauth2-proxy session cookie is for one site only. Each site gets its own cookie key from the host key.
 - oauth2-proxy does not log requests. The callback URL holds an authorization code.

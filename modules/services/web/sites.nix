@@ -24,7 +24,7 @@ rec {
         "${if u.https then "https" else "http"}://${x.address}${lib.optionalString (u.port != (if u.https then 443 else 80)) ":${toString u.port}"}";
       first = f: list: if list == [ ] then null else f (lib.head list);
     in
-    s // {
+    s // rec {
       locations = lib.foldl'
         (all: x: all // lib.mapAttrs (_: l: "http://${x.address}:${toString l.port}${l.path}")
           x.p.locations)
@@ -36,6 +36,19 @@ rec {
         else first (x: x.p.upstream.certificate) upstreams;
       maxBodySize = lib.findFirst (v: v != null) null ([ s.maxBodySize ] ++ map (x: x.p.maxBodySize) published);
       mcp = s.mcp ++ lib.concatMap (x: lib.attrNames (lib.filterAttrs (_: l: l.mcp) x.p.locations)) published;
+      # Every location's limits: the site's, else what its host publishes, else the defaults.
+      limits = lib.mapAttrs
+        (prefix: _:
+          let
+            pub = lib.foldl' (found: x: x.p.locations.${prefix} or found) { } published;
+            pick = key: default: lib.findFirst (v: v != null) default [ (s.limits.${prefix}.${key} or null) (pub.${key} or null) ];
+          in
+          {
+            timeout = pick "timeout" "1h";
+            maxBodySize = pick "maxBodySize" null;
+            requestsPerMinute = pick "requestsPerMinute" null;
+          })
+        locations;
       mcpDeny = lib.foldl'
         (all: x: all // lib.mapAttrs (_: l: l.deny)
           (lib.filterAttrs (_: l: l.mcp && l.deny != [ ]) x.p.locations))
@@ -60,7 +73,9 @@ rec {
     ++ lib.optional (lib.length (lib.filter (x: x.p.upstream != null) published) > 1)
       "web: site ${name}'s hosts each publish a whole site"
     ++ lib.optional (lib.length (lib.unique (lib.filter (v: v != null) (map (x: x.p.maxBodySize) published))) > 1)
-      "web: site ${name}'s hosts disagree on maxBodySize";
+      "web: site ${name}'s hosts disagree on maxBodySize"
+    ++ map (pre: "web: site ${name} has limits for ${pre}, which is none of its locations")
+      (lib.attrNames (removeAttrs s.limits (prefixes ++ lib.attrNames s.locations)));
 
   tokenSites = lib.filterAttrs (_: s: s.tokens != null) sites;
   tokenSecret = name: client: "${name}-token-${client}";
@@ -110,6 +125,7 @@ rec {
         inherit site prefix;
         url = s.locations.${prefix};
         deny = s.mcpDeny.${prefix} or [ ];
+        inherit (s.limits.${prefix}) timeout requestsPerMinute;
         # Who agentgateway lets through, by nginx's X-Web-User: null for anyone (sites without tokens).
         clients = if s.tokens == null then null else reaching s prefix ++ lib.optional cfg.probe.enable probeClient;
       })

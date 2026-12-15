@@ -5,6 +5,7 @@
 # partdb, home-assistant, sso), the host only decides which of them to publish.
 let
   inherit (lib) mkOption types;
+  inherit (import ./limits.nix { inherit lib; }) limits;
 in
 {
   options.homelab.publish = {
@@ -35,7 +36,7 @@ in
               Tools of the endpoint that agentgateway refuses and leaves out of the tool list (audited sites).
             '';
           };
-        };
+        } // limits;
       });
       default = { };
       description = ''

@@ -109,7 +109,13 @@ in
                   + lib.optionalString (s.tokens != null) (snippet "token-check.conf" { client = clientVar name; })
                   + lib.optionalString (scoped s) (snippet "token-scope.conf" { inherit prefix; scope = scopeVar name; })
                   + lib.optionalString s.oauth (snippet "oauth-check.conf" { inherit prefix; })
-                  + snippet "proxy-location.conf" { inherit prefix; path = if gateway then prefix else (parse url).path; }
+                  + snippet "proxy-location.conf" {
+                  inherit prefix;
+                  path = if gateway then prefix else (parse url).path;
+                  inherit (s.limits.${prefix}) timeout;
+                }
+                  + lib.optionalString (s.limits.${prefix}.maxBodySize != null)
+                  "client_max_body_size ${s.limits.${prefix}.maxBodySize};\n"
                   # Sites without tokens, oauth or sso have no $web_user, nor anyone to name.
                   + lib.optionalString (gateway && (s.tokens != null || s.oauth || s.sso != null))
                   "proxy_set_header X-Web-User $web_user;\n";

@@ -93,6 +93,11 @@ in
               laptop = [ "time" ];
               phone = [ "files" ];
             };
+            # Low, to reach them in the test.
+            limits."/time/mcp" = {
+              requestsPerMinute = 10;
+              maxBodySize = "1k";
+            };
           };
           # sso needs https: ACME can't reach Let's Encrypt here, nginx serves the placeholder certificate it makes first.
           app = {
@@ -213,6 +218,14 @@ in
         assert gateway("-H 'X-Web-User: laptop'") == "200"
         assert gateway("-H 'X-Web-User: phone'") == "403", gateway("-H 'X-Web-User: phone'")
         assert gateway("") == "403", gateway("")
+
+    with subtest("limits: a client past its requests a minute gets an error, a large body 413"):
+        out = [edge.succeed(f"${pkgs.curl}/bin/curl -sS -H 'X-Web-User: laptop' {init} http://127.0.0.1:15100/time/mcp")
+               for _ in range(12)]
+        assert any("rate limit exceeded" in o for o in out), out
+        client.succeed("head -c 2048 /dev/zero | tr '\\0' x > /tmp/big")
+        assert get("http://tools.test/time/mcp", f"-H 'Authorization: Bearer {laptop}' --data @/tmp/big")[0] == 413
+        edge.succeed("grep -q 'proxy_read_timeout 2m;' $(systemctl cat nginx | grep -o '/nix/store/[^ ]*nginx.conf' | head -n 1)")
 
     with subtest("probe: every audited endpoint lists its tools, as Prometheus text"):
         edge.succeed("systemctl start mcp-probe.service")

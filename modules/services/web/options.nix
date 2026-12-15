@@ -4,6 +4,7 @@
 let
   inherit (lib) mkOption types;
   inherit (import ./sites.nix { inherit config lib nodes; }) ssoClient ssoSites;
+  inherit (import ./limits.nix { inherit lib; }) limits;
 
   site = types.submodule {
     options = {
@@ -122,6 +123,16 @@ let
         description = ''
           Tools that agentgateway refuses and leaves out of the tool list, MCP prefix to tools (`audit` sites). What
           `from` hosts publish is added.
+        '';
+      };
+
+      limits = mkOption {
+        type = types.attrsOf (types.submodule { options = limits; });
+        default = { };
+        example = { "/fetch/mcp".timeout = "1m"; };
+        description = ''
+          Limits of single `locations`, prefix to { timeout; maxBodySize; requestsPerMinute; }. They take the place
+          of what the `from` hosts publish for the prefix.
         '';
       };
 

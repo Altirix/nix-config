@@ -39,30 +39,40 @@ let
       protocol = "HTTP";
     };
     routes = map
-      (r: lib.recursiveUpdate
+      (r: lib.foldl' lib.recursiveUpdate
         {
           inherit (r) name;
           gateways = "mcp";
           matches = [{ path.pathPrefix = r.prefix; }];
-          # Tool calls take as long as they take (a schematic render, a library index, REA's decompiles): its own default
-          # cuts them off at 10s. As long as nginx in front of it allows.
+          # The route's own timeout (`limits`): 1h for tool calls that take as long as they take (a schematic render,
+          # REA's decompiles), minutes for quick ones. Its own default cuts them off at 10s. Same as nginx in front.
           policies.timeout = {
-            requestTimeout = "1h";
-            backendRequestTimeout = "1h";
-            responseIdleTimeout = "1h";
+            requestTimeout = r.timeout;
+            backendRequestTimeout = r.timeout;
+            responseIdleTimeout = r.timeout;
           };
           backends = [{ mcp.targets = [{ name = r.target; mcp.host = r.url; }]; }];
         }
-        (lib.recursiveUpdate
+        [
           (lib.optionalAttrs (r.deny != [ ]) {
             # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
             policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
+          })
+          (lib.optionalAttrs (r.requestsPerMinute != null) {
+            # A bucket per client (nginx's X-Web-User) for this route. Past it, a JSON-RPC error with HTTP 200.
+            policies.localRateLimit = [{
+              maxTokens = r.requestsPerMinute;
+              tokensPerFill = r.requestsPerMinute;
+              fillInterval = "60s";
+              key = ''request.headers["x-web-user"]'';
+            }];
           })
           (lib.optionalAttrs (r.clients != null) {
             # Only the token clients whose profiles reach the route, as nginx named them (403 otherwise). nginx
             # checked first: this holds if its map ever lets more through. No header, no match: refused.
             policies.authorization.rules = [ ''request.headers["x-web-user"] in ${builtins.toJSON r.clients}'' ];
-          })))
+          })
+        ])
       gatewayRoutes;
   };
   inherit (homelabPackages) agentgateway;
