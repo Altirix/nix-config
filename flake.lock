@@ -8,11 +8,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797378777,
-        "narHash": "sha256-OkKzw51E97yE1XTJjrMIKG7B+HRDeAuPphwczIDvYiw=",
+        "lastModified": 1797379002,
+        "narHash": "sha256-oLubraHHMS5SutC6j9oshgBPeDKMMb91fhceX3G7F1I=",
         "owner": "Altirix",
         "repo": "agent-config",
-        "rev": "7d240b73c1f5bb4e30a25badf77b8183c0d3af82",
+        "rev": "d5a38e2d90a82c90308bf294164980ba1275ed3c",
         "type": "github"
       },
       "original": {
