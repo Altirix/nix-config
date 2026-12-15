@@ -2,7 +2,8 @@ self:
 { lib, pkgs, ... }:
 
 # modules/services/web as the edge hosts run it, in front of `backend` and reached from `client`: a tokens site lets
-# only its clients through and names them, a `from` site serves what the backend publishes, and an sso site sends
+# only its clients through and names them, a `from` site serves what the backend publishes, an audited site with
+# profiles lets each client reach only its own locations (nginx and agentgateway both), and an sso site sends
 # browsers to sign in instead of proxying them. The issuer is a stand-in (web-backend.conf), nobody signs in.
 let
   # Tokens are 64 hex, like the real ones.
@@ -15,6 +16,8 @@ let
       plain = builtins.toJSON {
         api-token-laptop = token "laptop";
         api-token-phone = token "phone";
+        tools-token-laptop = token "laptop";
+        tools-token-phone = token "phone";
         oauth2-proxy-cookie-secret = builtins.hashString "sha256" "web-test-cookie";
         # The sso site's client secret, keyed by client as homelab.sso.server's secretsFile is.
         edge-app = "web-test-client-secret";
@@ -22,7 +25,18 @@ let
     }
     (builtins.readFile ./web-secrets.sh);
 
-  names = [ "api.test" "pub.test" "app.test" ];
+  names = [ "api.test" "pub.test" "app.test" "tools.test" ];
+
+  initialize = pkgs.writeText "initialize.json" (builtins.toJSON {
+    jsonrpc = "2.0";
+    id = 1;
+    method = "initialize";
+    params = {
+      protocolVersion = "2025-06-18";
+      capabilities = { };
+      clientInfo = { name = "curl"; version = "0"; };
+    };
+  });
 in
 {
   name = "web";
@@ -65,6 +79,20 @@ in
             domains = [ "pub.test" ];
             from = [ "backend" ];
           };
+          # The backend's MCP server through agentgateway, and its files: each client only its profile's.
+          tools = {
+            domains = [ "tools.test" ];
+            from = [ "backend" ];
+            audit = true;
+            profiles = {
+              time = [ "/time/*" ];
+              files = [ "/files/" ];
+            };
+            tokens = {
+              laptop = [ "time" ];
+              phone = [ "files" ];
+            };
+          };
           # sso needs https: ACME can't reach Let's Encrypt here, nginx serves the placeholder certificate it makes first.
           app = {
             domains = [ "app.test" ];
@@ -78,10 +106,22 @@ in
 
     backend = { config, ... }: {
       imports = [
-        ../modules/services/web/publish.nix
+        # The mcp module's presets declare sops secrets and backups, unused here.
+        self.inputs.sops-nix.nixosModules.sops
+        ../modules/system/secrets.nix
+        ../modules/services/mcp
         # Only the address from modules/networking/labs.nix, whose routes are for incus, not the test network.
         { options.homelab.labs.address = lib.mkOption { type = lib.types.str; }; }
       ];
+      _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
+      networking.nftables.enable = true;
+      users.users.admin.isNormalUser = true;
+
+      # Published at /time/mcp, an MCP endpoint for the audited site.
+      homelab.mcp.servers.time = {
+        enable = true;
+        public = true;
+      };
 
       homelab.labs.address = config.networking.primaryIPAddress;
       homelab.publish = {
@@ -152,6 +192,26 @@ in
         assert status == 200 and body.strip() == "published location /a.txt", (status, body)
         status, _, body = get("http://pub.test/anything")
         assert status == 200 and body.strip() == "published site /anything", (status, body)
+
+    # An MCP initialize, the first request of every session.
+    init = "-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data @${initialize}"
+
+    with subtest("profiles: each client reaches only its own locations"):
+        edge.wait_for_unit("agentgateway.service")
+        backend.wait_for_unit("mcp-time.service")
+        backend.wait_for_open_port(${toString nodes.backend.homelab.mcp.servers.time.port})
+        client.wait_until_succeeds(f"curl -sf -o /dev/null -H 'Authorization: Bearer {laptop}' {init} http://tools.test/time/mcp", timeout=300)
+        assert get("http://tools.test/time/mcp", init, f"-H 'Authorization: Bearer {phone}'")[0] == 403
+        assert get("http://tools.test/time/mcp", init)[0] == 401
+        assert get("http://tools.test/files/a.txt", f"-H 'Authorization: Bearer {phone}'")[0] == 200
+        assert get("http://tools.test/files/a.txt", f"-H 'Authorization: Bearer {laptop}'")[0] == 403
+
+    with subtest("profiles: agentgateway refuses a client nginx should have stopped"):
+        def gateway(user):
+            return edge.succeed(f"${pkgs.curl}/bin/curl -sS -o /dev/null -w '%{{http_code}}' {user} {init} http://127.0.0.1:15100/time/mcp")
+        assert gateway("-H 'X-Web-User: laptop'") == "200"
+        assert gateway("-H 'X-Web-User: phone'") == "403", gateway("-H 'X-Web-User: phone'")
+        assert gateway("") == "403", gateway("")
 
     with subtest("sso: plain HTTP goes to https"):
         status, location, _ = get("http://app.test/private")

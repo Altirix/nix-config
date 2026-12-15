@@ -53,10 +53,16 @@ let
           };
           backends = [{ mcp.targets = [{ name = r.target; mcp.host = r.url; }]; }];
         }
-        (lib.optionalAttrs (r.deny != [ ]) {
-          # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
-          policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
-        }))
+        (lib.recursiveUpdate
+          (lib.optionalAttrs (r.deny != [ ]) {
+            # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
+            policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
+          })
+          (lib.optionalAttrs (r.clients != null) {
+            # Only the token clients whose profiles reach the route, as nginx named them (403 otherwise). nginx
+            # checked first: this holds if its map ever lets more through. No header, no match: refused.
+            policies.authorization.rules = [ ''request.headers["x-web-user"] in ${builtins.toJSON r.clients}'' ];
+          })))
       gatewayRoutes;
   };
   inherit (homelabPackages) agentgateway;

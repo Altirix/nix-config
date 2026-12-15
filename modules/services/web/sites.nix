@@ -64,6 +64,33 @@ rec {
 
   tokenSites = lib.filterAttrs (_: s: s.tokens != null) sites;
   tokenSecret = name: client: "${name}-token-${client}";
+  tokenClients = s: if lib.isList s.tokens then s.tokens else lib.attrNames s.tokens;
+  # Sites whose clients reach only their `profiles`.
+  scoped = s: lib.isAttrs s.tokens;
+
+  # A `profiles` item matches a prefix: the same string, or `*` for any characters.
+  matches = pattern: prefix:
+    builtins.match (lib.replaceStrings [ "\\*" ] [ ".*" ] (lib.escapeRegex pattern)) prefix != null;
+  # The clients of a tokens site that reach one of its locations: all of a list, else those with a profile that
+  # matches it.
+  reaching = s: prefix:
+    if lib.isList s.tokens then s.tokens
+    else
+      lib.attrNames (lib.filterAttrs
+        (_: names: lib.any (n: lib.any (pattern: matches pattern prefix) (s.profiles.${n} or [ ])) names)
+        s.tokens);
+
+  # What's wrong with a site's `tokens` and `profiles`: a profile no client may have, or an item that matches no
+  # location (a typo would quietly reach nothing).
+  tokenProblems = name: s:
+    lib.optionals (scoped s) (
+      map (n: "web: site ${name} gives a client the profile ${n}, which it does not define")
+        (lib.unique (lib.filter (n: !(s.profiles ? ${n})) (lib.concatLists (lib.attrValues s.tokens))))
+      ++ lib.concatLists (lib.mapAttrsToList
+        (n: patterns: map (pattern: "web: site ${name}'s profile ${n} has ${pattern}, which matches no location")
+          (lib.filter (pattern: !lib.any (matches pattern) (lib.attrNames s.locations)) patterns))
+        s.profiles)
+    );
 
   https = lib.any (s: s.https) (lib.attrValues sites);
   oauth = lib.any (s: s.oauth) (lib.attrValues sites);
@@ -80,6 +107,8 @@ rec {
         inherit prefix;
         url = s.locations.${prefix};
         deny = s.mcpDeny.${prefix} or [ ];
+        # Who agentgateway lets through, by nginx's X-Web-User: null for anyone (sites without tokens).
+        clients = if s.tokens == null then null else reaching s prefix;
       })
       (lib.optionals s.audit s.mcp))
     sites);

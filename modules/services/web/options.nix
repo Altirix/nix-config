@@ -43,13 +43,26 @@ let
         '';
       };
       tokens = mkOption {
-        type = types.nullOr (types.listOf types.str);
+        type = types.nullOr (types.either (types.listOf types.str) (types.attrsOf (types.listOf types.str)));
         default = null;
+        example = { laptop = [ "docs" ]; agent = [ "web" "docs" ]; };
         description = ''
           Clients with a bearer token each, read from <site>-token-<client> in the secrets.yaml of the host. Tokens
           are hex, because nginx matches them case-insensitively. `locations` answer 401 without a token. The upstream
           never sees the token, and the access log names the client. Remove a client and its secret to revoke it.
           Edit the secret to rotate it. null checks no tokens.
+
+          A list of clients gives each client every location. An attribute set gives each client the locations of
+          its `profiles`, by name: other locations answer 403. On `audit` sites agentgateway also refuses them.
+        '';
+      };
+      profiles = mkOption {
+        type = types.attrsOf (types.listOf types.str);
+        default = { };
+        example = { web = [ "/fetch/mcp" "/playwright-*/mcp" ]; };
+        description = ''
+          Named groups of `locations` prefixes, for `tokens` clients. An item is a prefix, or a pattern where `*`
+          matches any characters, `/` included. Each item must match a location.
         '';
       };
       oauth = mkOption {

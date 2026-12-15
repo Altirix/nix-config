@@ -34,7 +34,8 @@ Each site is `homelab.web.sites.<name>`.
 | `address` | `null` | Only answer on this address. `null` answers on all addresses. |
 | `default` | `false` | Answer requests that no other site claims. |
 | `maxBodySize` | `null` | nginx `client_max_body_size`, e.g. `"1g"`. |
-| `tokens` | `null` | Clients with a bearer token each. `locations` answer 401 without a token. |
+| `tokens` | `null` | Clients with a bearer token each. `locations` answer 401 without a token. A list, or client to profile names. |
+| `profiles` | `{ }` | Named groups of `locations` prefixes for `tokens` clients (Profiles). |
 | `sso` | `null` | Kanidm sign-in in front of the site. `true`, or `{ title; groups; }`. `groups` default: `[ "web_users" ]`. |
 | `oauth` | `false` | `locations` need an OAuth access token (RFC 9728). No site uses it yet. |
 | `audit` | `false` | Send the MCP endpoints through agentgateway, which logs each tool call. |
@@ -51,7 +52,38 @@ An assertion stops the build if a site has:
 - more than one of `tokens`, `oauth` and `sso`,
 - `upstreamCertificate` without an https `upstream` and `domains`,
 - a `from` host without a labs address, or one that publishes nothing,
-- two `from` hosts that publish the same prefix, more than one whole site, or different `maxBodySize` values.
+- two `from` hosts that publish the same prefix, more than one whole site, or different `maxBodySize` values,
+- a client in `tokens` with a profile that `profiles` does not define,
+- a `profiles` item that matches no location.
+
+## Profiles
+
+A profile is a named list of `locations` prefixes. `*` in an item matches any characters, `/` included. Give
+`tokens` as client to profile names, and each client reaches only the locations of its profiles.
+
+```nix
+profiles = {
+  web = [ "/fetch/mcp" "/playwright-*/mcp" ];
+  docs = [ "/nixos/mcp" "/memory/*" ];
+};
+tokens = {
+  agent = [ "web" "docs" ];
+  laptop = [ "docs" ];
+};
+```
+
+| Layer | What it does with a location outside the client's profiles |
+|---|---|
+| nginx | Answers 403. A map of client and prefix to allow (`config/token-scope-map.conf`). |
+| agentgateway | Refuses the request (`audit` sites). Each route has a CEL rule on the `x-web-user` header. |
+
+Two layers: agentgateway still refuses if the nginx map lets too much through.
+
+`tokens` as a list gives each client every location, as before profiles.
+
+Rule: no profile mixes tools that read the web (fetch, search, browsers) with tools that push to git (KiCad
+projects). A page that an agent reads can then not steer a push. A client can have both kinds of profile, but give
+that only to a client you trust with both.
 
 ## Host options
 
