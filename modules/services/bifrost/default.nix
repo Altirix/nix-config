@@ -106,7 +106,8 @@ let
   #   /v1/...           OpenAI compatible, models as provider/model (openrouter/qwen/qwen3-coder)
   #   /anthropic/v1/... Anthropic API, for Claude Code (ANTHROPIC_BASE_URL=http://host:port/anthropic)
   #   /openai/v1/...    OpenAI API through the OpenAI integration
-  paths = "chat/completions|completions|responses|embeddings|messages|models";
+  # Exact routes only: no batches, files or stored responses, which would spend the lab's keys on more than a call.
+  paths = "chat/completions|completions|responses|embeddings|messages|messages/count_tokens|models";
 in
 {
   options.homelab.bifrost = {
@@ -151,7 +152,7 @@ in
     extraSettings = lib.mkOption {
       type = lib.types.attrs;
       default = { };
-      description = "More of config.json, merged over what this module writes (recursively).";
+      description = "More of config.json, merged over what this module writes (recursively). A list replaces the module's list whole: `plugins` here drops the module's telemetry opt-out.";
     };
     secretsFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
@@ -295,6 +296,17 @@ in
       environmentFile = lib.mkIf (cfg.secretsFile != null) config.sops.templates."bifrost-env".path;
     };
 
+    # The committed secrets start as placeholders of the right length (README, Set up), which would be known keys.
+    # Refuse to start until they are replaced. As root (+): the file is root's.
+    systemd.services.bifrost.serviceConfig.ExecStartPre = lib.mkIf (cfg.secretsFile != null) [
+      ("+" + pkgs.writeShellScript "bifrost-no-placeholders" ''
+        if ${pkgs.gnugrep}/bin/grep -Eq '=(CHANGE_ME|(sk-bf-)?0{32,})' ${config.sops.templates."bifrost-env".path}; then
+          echo "bifrost: placeholder secrets in ${toString cfg.secretsFile}, replace them first (README, Set up)" >&2
+          exit 1
+        fi
+      '')
+    ];
+
     sops.secrets = lib.mkIf (cfg.secretsFile != null) (lib.genAttrs
       ([ "bifrost-setup-token" ] ++ map sopsKey cfg.providerKeys ++ map keySecret clientNames)
       (_: { sopsFile = cfg.secretsFile; restartUnits = [ "bifrost.service" ]; }));
@@ -316,12 +328,14 @@ in
       virtualHosts.bifrost = {
         listen = [{ addr = "0.0.0.0"; inherit (cfg) port; }];
         locations = {
-          "~ ^/v1/(${paths})(/|$)" = inference;
-          "~ ^/(anthropic|openai)/(v1/)?(${paths})(/|$)" = inference;
+          "~ ^/v1/(${paths})$" = inference;
+          "~ ^/(anthropic|openai)/(v1/)?(${paths})$" = inference;
           # Everything else, nginx answers itself.
           "/".return = "404";
         };
-        extraConfig = "access_log ${accessLog} bifrost;\n"
+        # nginx would match //v1/models after merging slashes but pass the unmerged path on, which Bifrost answers
+        # with its admin page.
+        extraConfig = "merge_slashes off;\naccess_log ${accessLog} bifrost;\n"
           + lib.concatMapStrings (a: "allow ${a};\n") ([ "127.0.0.1" ] ++ cfg.allowedClients)
           + "deny all;\n";
       };

@@ -155,6 +155,8 @@ Things to know:
 - The check comes after the request: a request that goes over the budget is paid, the next one gets 402.
 - Counters are in SQLite and survive a restart and a deploy. A changed limit in Nix applies at the next start, the
   count stays. A budget removed from Nix can need a second start to leave the database, it stops counting at the first.
+- Bifrost 2.3.2 keeps a removed rate limit while the client keeps its budget (or the other way round). To drop one
+  cap of a client, set a very high limit instead. Removing the whole client, or every cap of every client, works.
 - The first period starts when the budget is first made, not at a calendar date.
 
 ## Claude Code
