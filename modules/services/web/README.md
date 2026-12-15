@@ -14,6 +14,7 @@ also get a certificate and check who gets in.
 | `agentgateway.nix` | The audit of MCP tool calls on `audit` sites |
 | `probe.nix` | A timer that checks each audited MCP endpoint (`scripts/mcp-probe.py`) |
 | `publish.nix` | What a lab host offers to a site (`homelab.publish`) |
+| `limits.nix` | The limits of one location, shared by sites and `homelab.publish` (Limits) |
 | `config/` | nginx snippets with `@name@` placeholders |
 | Test | `tests/web.nix` |
 
