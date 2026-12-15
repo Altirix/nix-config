@@ -85,6 +85,27 @@ Rule: no profile mixes tools that read the web (fetch, search, browsers) with to
 projects). A page that an agent reads can then not steer a push. A client can have both kinds of profile, but give
 that only to a client you trust with both.
 
+## Add a client
+
+1. Make a token: `openssl rand -hex 32`.
+2. Add it to the host's secrets as `<site>-token-<client>`, e.g. `sops hosts/edge/ionos-de/secrets.yaml`, then
+   `mcp-token-bench: <hex>`.
+3. Add the client to the site's `tokens`, with its profiles: `bench = [ "hw" "docs" ];`.
+4. Deploy the host. nginx reloads with the new token.
+5. Give the token to the client only. Check that the access log names it: `journalctl -t nginx_access`.
+
+| Item | Rule |
+|---|---|
+| Secret name | `<site>-token-<client>`, e.g. `mcp-token-bench` |
+| Format | 64 hex characters. `tests/secret-formats.toml` checks each `-token-` key already. |
+| New pattern | Add a rule to `tests/secret-formats.toml` only for a secret name that no rule matches. |
+| Client name | Lower case letters, digits and `-`. It shows in the access log and in agentgateway's log. |
+
+The host does not build if the secret is missing. A client with no profiles reaches nothing.
+
+OAuth is the next step. `oauth` sites take Kanidm access tokens in place of bearer tokens, and the log names the
+user. The option is ready, and no site uses it yet. Keep `tokens` until clients can sign in with OAuth.
+
 ## Host options
 
 | Option | Default | Meaning |

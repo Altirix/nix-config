@@ -110,6 +110,10 @@ token. It runs code a caller hands it but reaches nothing (no secrets, the route
 snapshot reset), so a leaked token lands in a dead-end sandbox. That rests on `labs: rea opens nothing`
 being live, and covering IPv6 too if labs carries it.
 
+Each client reaches only the endpoints of its profiles (`profiles` on the site: `web`, `hw`, `rea` and `docs`,
+[web/README.md](../web/README.md), Profiles). Others answer 403, at nginx and at agentgateway. `cloud` has all
+four. To add a client, see [web/README.md](../web/README.md), Add a client.
+
 Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add a
 token per client named in the site's `tokens` (`openssl rand -hex 32`), add the router rules (Altirix/Mikrotik), deploy `mcp`, then
 `ionos-de`. ionos-de doesn't build with the tokens missing.
