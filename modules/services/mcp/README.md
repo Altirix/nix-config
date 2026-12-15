@@ -615,6 +615,26 @@ reads them into one index at build time, so a table whose format changed fails t
 table's spelling (package and mode suffixes), so searches match on substrings and IDs on shared prefixes. Bump
 `rev` and `hash` in `nix-packages mcp/fdfdb.nix` for new tables.
 
+## memory (8107)
+
+A knowledge graph for agents, in `/var/lib/mcp-memory`. The server rewrites the whole file on each change, with no
+lock. Two agents that write at the same time can lose a change. A crash during a write can break the file.
+
+To keep lines of work apart, give each its own namespace: its own server, port and file.
+
+| Graph | Server | File | Path at the edge |
+|---|---|---|---|
+| Default | `memory` | `memory.jsonl` | `/memory/mcp` |
+| Namespace `<ns>` | `memory-<ns>` | `<ns>.jsonl` | `/memory/<ns>/mcp` |
+
+```nix
+homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
+```
+
+All of them run as `mcp-memory`. The backup takes the whole folder. A new namespace needs its port in the router's
+`labs: edge to mcp` rule, and `nix build .#mcp-json && install -m 644 result .mcp.json` when it is public. The edge's
+`docs` profile has `/memory/*`, so it covers new namespaces.
+
 ## context7 (8104)
 
 Serves its own `/mcp` (no `/sse`). An API key is optional, per client: `--header "Context7-API-Key: <key>"`. From 4.x

@@ -3,6 +3,10 @@
   # taking untrusted web input are on mcp-web (modules/services/mcp/README.md, Where servers run). Presets are in
   # modules/services/mcp/servers/, enable them here. Who reaches which port is the router's call: agents on every
   # port, the edge only on the public ones (mcp.peacocks.me).
+  # More memory graphs, each its own file and server at mcp.peacocks.me/memory/<ns>/mcp (servers/memory.nix). The
+  # default graph stays at /memory/mcp. Add one to the edge's `docs` profile by its prefix (it has /memory/*).
+  # homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
+
   homelab.mcp.servers = {
     nixos = { enable = true; public = true; };
     context7 = { enable = true; public = true; };

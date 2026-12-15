@@ -10,6 +10,8 @@ let
   servers = host: lib.filterAttrs (name: s: s.enable && !skip name)
     self.nixosConfigurations.${host}.config.homelab.mcp.servers;
   enabled = lib.attrNames (servers "mcp" // servers "mcp-web") ++ [ "kicad-t" ];
+  # And a memory namespace of the test's own, beside the default graph.
+  checked = enabled ++ lib.optional (lib.elem "memory" enabled) "memory-t";
 
   # Servers whose keys are the host's sops secrets, which the test VM can't decrypt: stand-ins instead. They start
   # and list their tools without reaching their API (no internet here).
@@ -32,6 +34,7 @@ let
     fetch = "fetch";
     time = "get_current_time";
     memory = "read_graph";
+    memory-t = "read_graph";
     playwright-chromium = "browser_navigate";
     playwright-firefox = "browser_navigate";
     searxng = "searxng_web_search";
@@ -78,6 +81,7 @@ in
       # The stand-ins' presets declare their sops secrets and templates, from files the test doesn't have.
       sops.secrets = lib.mkForce { };
       sops.templates = lib.mkForce { };
+      homelab.mcp.memory.namespaces = lib.optionalAttrs (lib.elem "memory" enabled) { t.port = 8130; };
 
       # A project kept in step with a repo on the VM, which its pushes write to. The source has a commit before the
       # clone, as a GitHub repo must.
@@ -131,7 +135,7 @@ in
     ''
       import json, shlex
 
-      servers = json.loads(${builtins.toJSON (builtins.toJSON (lib.genAttrs enabled (name: {
+      servers = json.loads(${builtins.toJSON (builtins.toJSON (lib.genAttrs checked (name: {
         port = nodes.mcp.homelab.mcp.servers.${name}.port;
         tool = tools.${name};
       })))})
@@ -145,6 +149,12 @@ in
               ("create_entities", {"entities": [{"name": "nixos-test", "entityType": "test",
                                                  "observations": ["written by the VM test"]}]}, "nixos-test"),
               ("read_graph", {}, "written by the VM test"),
+          ],
+          "memory-t": [
+              ("create_entities", {"entities": [{"name": "namespace-test", "entityType": "test",
+                                                 "observations": ["in namespace t"]}]}, "namespace-test"),
+              # Its own graph: the default one's entity isn't there.
+              ("read_graph", {}, "in namespace t"),
           ],
           "fetch": [("fetch", {"url": "http://client/"}, "Hello from client")],
           "fdfdb": [
@@ -438,7 +448,13 @@ in
           mcp.fail("grep -q '@/tmp/.X11-unix/' /proc/net/unix")
 
       if "memory" in servers:
-          with subtest("memory graph in the state dir"):
-              mcp.succeed("grep -q nixos-test /var/lib/mcp-memory/memory.jsonl")
+          with subtest("memory graphs in the state dir, one file each"):
+              mcp.succeed(
+                  "grep -q nixos-test /var/lib/mcp-memory/memory.jsonl",
+                  "grep -q namespace-test /var/lib/mcp-memory/t.jsonl",
+                  "! grep -q namespace-test /var/lib/mcp-memory/memory.jsonl",
+                  "! grep -q nixos-test /var/lib/mcp-memory/t.jsonl",
+                  "test $(stat -c %U /var/lib/mcp-memory/t.jsonl) = mcp-memory",
+              )
     '';
 }
