@@ -39,9 +39,9 @@ let
     '';
   };
 
-  # Read from the flake input's source, not the built package: no build at evaluation. A new skill folder in
-  # agent-config shows up with the next `nix flake update agent-config`.
-  skills = lib.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir "${agentConfig}/skills"));
+  # Skill name to store path, from agent-config: its own skills and the upstream ones it selects. Plain paths, so
+  # no build at evaluation. A new skill shows up with the next `nix flake update agent-config`.
+  skills = agentConfig.lib.skills;
 in
 {
   options.homelab.agents = {
@@ -124,13 +124,14 @@ in
         };
         "claude-code/CLAUDE.md".source = "${agentConfig}/AGENTS.md";
       }
-    ] ++ map (name: { "claude-code/skills/${name}".source = "${agentConfig}/skills/${name}"; }) skills);
+    ] ++ lib.mapAttrsToList (name: path: { "claude-code/skills/${name}".source = path; }) skills);
 
     # `d` with a `:` mode sets the mode only when it makes the directory. An existing ~/.claude keeps the user's mode,
     # and the owner given is the user's own, so nothing changes there either.
     systemd.tmpfiles.rules = [
       "d /home/${cfg.user}/.claude :0700 ${cfg.user} users - -"
       "d /home/${cfg.user}/.claude/skills :0755 ${cfg.user} users - -"
-    ] ++ map (name: "L /home/${cfg.user}/.claude/skills/${name} - - - - /etc/claude-code/skills/${name}") skills;
+    ] ++ map (name: "L /home/${cfg.user}/.claude/skills/${name} - - - - /etc/claude-code/skills/${name}")
+      (lib.attrNames skills);
   };
 }

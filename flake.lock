@@ -2,22 +2,40 @@
   "nodes": {
     "agent-config": {
       "inputs": {
+        "agent-skills": "agent-skills",
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1797287118,
-        "narHash": "sha256-zOzxyOit+KNgo7puXSW7KHNDvdTA15TRkyVsZazIb3A=",
+        "lastModified": 1797378777,
+        "narHash": "sha256-OkKzw51E97yE1XTJjrMIKG7B+HRDeAuPphwczIDvYiw=",
         "owner": "Altirix",
         "repo": "agent-config",
-        "rev": "a9dc2bda69b5d3272281b4b68ccb339ebbac0fd1",
+        "rev": "7d240b73c1f5bb4e30a25badf77b8183c0d3af82",
         "type": "github"
       },
       "original": {
         "owner": "Altirix",
         "repo": "agent-config",
         "type": "github"
+      }
+    },
+    "agent-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796276778,
+        "narHash": "sha256-AjTH0d/+BcRkmM1Ltzxl8XqJ98ZxBSl5RF6TbUrpgPA=",
+        "ref": "refs/heads/main",
+        "rev": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/addyosmani/agent-skills"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/addyosmani/agent-skills"
       }
     },
     "disko": {

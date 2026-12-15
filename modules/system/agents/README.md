@@ -12,7 +12,7 @@ This module sets up coding agents (Claude Code) on a workstation. Today only the
 | `delegate-mcp` | `PATH` | MCP server. Hands bulk reading to cheaper models on the gateway. |
 | Claude Code hook | `/etc/claude-code/managed-settings.json` | Runs `enhance-prompt --format claude-hook` on every prompt. |
 | Shared instructions | `/etc/claude-code/CLAUDE.md` | The `AGENTS.md` of agent-config. |
-| Skills | `~/.claude/skills/<name>` | One link for each folder in `skills/` of agent-config, to `/etc/claude-code/skills/<name>`. Made only if the name is free: a skill of your own is never replaced. New skills appear after `nix flake update agent-config`. |
+| Skills | `~/.claude/skills/<name>` | One link for each skill in `lib.skills` of agent-config (its `skills/` and the upstream skills it selects), to `/etc/claude-code/skills/<name>`. Made only if the name is free: a skill of your own is never replaced. New skills appear after `nix flake update agent-config`. |
 
 The two `/etc/claude-code` paths are the system-wide "managed" paths that Claude Code documents for Linux. We did
 not test them against a running Claude Code. If the hook does not run, check this first.
