@@ -131,7 +131,9 @@ in
       ++ lib.optional cfg.codeIndex narsil
       ++ lib.optional cfg.rtk pkgs.rtk;
     # rtk asks for telemetry consent; this build has no endpoint, and the variable makes the answer no everywhere.
-    environment.variables = lib.mkIf cfg.rtk { RTK_TELEMETRY_DISABLED = "1"; };
+    # rtk looks for its hook only in ~/.claude/settings.json, not in the managed settings below, and otherwise adds
+    # "No hook installed, run rtk init -g" to the output of every command it filters.
+    environment.variables = lib.mkIf cfg.rtk { RTK_TELEMETRY_DISABLED = "1"; RTK_SUPPRESS_HOOK_WARNING = "1"; };
 
     # Claude Code reads managed settings and instructions from /etc/claude-code on Linux (its documented system-wide
     # paths: managed-settings.json and CLAUDE.md). Assumption, not checked against a running Claude Code. The user's

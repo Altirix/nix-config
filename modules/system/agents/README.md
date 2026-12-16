@@ -11,7 +11,7 @@ This module sets up coding agents (Claude Code) on a workstation. Today only the
 | `enhance-prompt` | `PATH` | Adds the shared additions to each prompt. Optional rewrite by a gateway model. |
 | `delegate-mcp` | `PATH` | MCP server. Hands bulk reading, code search and draft patches to cheaper models on the gateway. |
 | `narsil-mcp` | `PATH` (`codeIndex`) | MCP server. A code index: symbols, references, call graph. delegate-mcp's `agent` uses it too. |
-| `rtk` | `PATH` (`rtk`) | Shortens shell command output before the agent reads it. `RTK_TELEMETRY_DISABLED=1` is set. |
+| `rtk` | `PATH` (`rtk`) | Shortens shell command output before the agent reads it. `RTK_TELEMETRY_DISABLED=1` and `RTK_SUPPRESS_HOOK_WARNING=1` are set. Do not run `rtk init`: the hook is in the managed settings. |
 | `python3` | `PATH` | For the scripts of the `ui-ux-pro-max` skill. |
 | Claude Code hooks | `/etc/claude-code/managed-settings.json` | `enhance-prompt --format claude-hook` on every prompt. With `rtk`: `rtk hook claude` before every Bash command. |
 | Shared instructions | `/etc/claude-code/CLAUDE.md` | The `AGENTS.md` of agent-config. |
