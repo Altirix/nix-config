@@ -16,9 +16,9 @@ keys:
 
 # SBC Keys
 
-  - &host_alluvium age1rcvhed74d0w4lcyvc23wcgk9yf4xpa5ng3vmkvresxc5gzwsudkqucrdm3 # Printer 1
-  - &host_basidium age18p60jx786w797ju365683h94red5a3tg993tzrxfx03uk0dl2eaq7kyxa7 # Printer 2
-  - &host_colluvium age1c3qk0yhdx6mh3qs8ts02dq6shjs772kgwlmsmszwt453dpa5gg5qjh6xkj # Tomato board (headless)
+  - &host_silt age1rcvhed74d0w4lcyvc23wcgk9yf4xpa5ng3vmkvresxc5gzwsudkqucrdm3 # Printer 1
+  - &host_loam age18p60jx786w797ju365683h94red5a3tg993tzrxfx03uk0dl2eaq7kyxa7 # Printer 2
+  - &host_talus age1c3qk0yhdx6mh3qs8ts02dq6shjs772kgwlmsmszwt453dpa5gg5qjh6xkj # Tomato board (headless)
 
 # VM Keys
 
@@ -42,9 +42,9 @@ groups:
 
   sbc: &sbc
     - *admin
-    - *host_alluvium
-    - *host_basidium
-    - *host_colluvium
+    - *host_silt
+    - *host_loam
+    - *host_talus
 
 creation_rules:
 

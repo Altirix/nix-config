@@ -3,14 +3,14 @@
 { self, pkgs, cross }:
 let
   layout = import ../modules/hardware/chromebook/layout.nix;
-  installed = self.nixosConfigurations.colluvium.config;
-  installer = self.nixosConfigurations.colluvium-installer.config;
-  recovery = self.nixosConfigurations.colluvium-recovery.config;
+  installed = self.nixosConfigurations.talus.config;
+  installer = self.nixosConfigurations.talus-installer.config;
+  recovery = self.nixosConfigurations.talus-recovery.config;
   kernel = installed.boot.kernelPackages.kernel;
   markGood = installed.systemd.services.chromebook-mark-good;
 in
 # These builders previously required aarch64-linux on the x86 package output.
-assert self.packages.x86_64-linux.colluvium-installer-image.system == "x86_64-linux";
+assert self.packages.x86_64-linux.talus-installer-image.system == "x86_64-linux";
 assert cross.installed.config.system.build.toplevel.system == "x86_64-linux";
 assert cross.installer.config.system.build.toplevel.system == "x86_64-linux";
 assert cross.installer.config.hardware.deviceTree.package.system == "x86_64-linux";
@@ -31,7 +31,7 @@ assert installed.homelab.hardware.tomato.wifi;
 assert installer.homelab.hardware.tomato.wifi;
 assert !installed.hardware.enableRedistributableFirmware;
 assert !installed.services.klipper.enable;
-assert installed.networking.hostName == "colluvium";
+assert installed.networking.hostName == "talus";
 assert !installed.boot.loader.systemd-boot.enable;
 assert !installed.boot.loader.grub.enable;
 assert !installed.boot.loader.generic-extlinux-compatible.enable;
@@ -49,7 +49,7 @@ assert installer.services.getty.autologinUser == "nixos";
 assert installer.boot.consoleLogLevel == 7;
 assert installer.fileSystems."/".device == "/dev/disk/by-label/${layout.usbRoot}";
 assert recovery.fileSystems."/".device == "/dev/disk/by-label/${layout.recovery}";
-assert recovery.networking.hostName == "colluvium-recovery";
+assert recovery.networking.hostName == "talus-recovery";
 assert !installer.services.openssh.settings.PasswordAuthentication;
 assert !recovery.services.openssh.settings.PasswordAuthentication;
 assert installer.users.users.admin.openssh.authorizedKeys.keyFiles != [ ];

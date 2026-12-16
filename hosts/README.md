@@ -25,8 +25,8 @@ edge/ionos-de/             public-facing VPS
                            and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
                            cache.peacocks.me (attic, modules/services/cache/README.md)
   secrets.yaml             its own secrets (auth and mcp have one too, the hypervisors and SBCs share secrets/)
-sbc/{alluvium,basidium}/   Klipper on ROCK 5C Lites, see sbc/rock5c.md
-sbc/colluvium/             headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
+sbc/{silt,loam}/           Klipper on ROCK 5C Lites, see sbc/rock5c.md
+sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
@@ -48,7 +48,7 @@ desktop/onyx/              the main PC (RTX 3080): Hyprland, Windows on its own 
 | Group | Theme | Hosts |
 |---|---|---|
 | `compute` | galaxies | andromeda, bode, centaurus |
-| `sbc` | soil | alluvium, basidium, colluvium |
+| `sbc` | soil | silt, loam, talus |
 | `virtual` | the service they run | auth, logs, mcp ... |
 | `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC). Taken, not added yet: quartz (RTX 4060 PC), ruby (laptop) |
 
