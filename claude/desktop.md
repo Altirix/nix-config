@@ -1,6 +1,6 @@
-# Desktop (onyx): handoff
+# Desktops (onyx, quartz, ruby): handoff
 
-The main PC as a NixOS host, with Windows on its own NVMe. Last update: 2026-12-16.
+Three client machines on one base (modules/desktop.nix). onyx also has Windows on its own NVMe. Last update: 2026-12-16.
 
 ## State
 
@@ -8,9 +8,9 @@ The main PC as a NixOS host, with Windows on its own NVMe. Last update: 2026-12-
 |---|---|
 | Host | `hosts/desktop/onyx`, the RTX 3080 PC. Client systems are named after stones and minerals, one for each letter (hosts/README.md, Names). The owner chose them after "-ite", "-ium", "-stone" and "-lith" lists: a shared suffix gave long or obscure names. |
 | RAM | onyx 64 GB (`swapSize = "64G"`), quartz 32 GB, ruby 16 GB. Swap for hibernation is at least RAM. |
-| Other clients | quartz (RTX 4060 PC) and ruby (Ryzen 5 4600H laptop, integrated Radeon only, so amdgpu and no `homelab.hardware.nvidia`) are named in hosts/README.md, Names. No host directories: `nix fmt` adds a newline to an empty placeholder `default.nix`, and the flake then takes it as a host. Nothing is known yet about their disks, dual boot or GPU drivers. |
-| Installed | No. `storage.nix` has a placeholder disk id, `hardware-configuration.nix` is a placeholder. |
-| Secrets | None yet. `passwordSecret` is set only when `hosts/desktop/onyx/secrets.yaml` exists, so the host evaluates and the policy check passes before the install. |
+| quartz, ruby | Same base as onyx. No dual boot (not known if they run Windows). ruby has `homelab.desktop.laptop` and amdgpu, no `homelab.hardware.nvidia`. |
+| Installed | None of the three. `storage.nix` has a placeholder disk id, `hardware-configuration.nix` is a placeholder. |
+| Secrets | None yet. modules/desktop.nix sets `passwordSecret` only when `sops.defaultSopsFile` is defined, which the flake does when `hosts/desktop/<host>/secrets.yaml` exists. Checked with extendModules: then `/run/secrets-for-users/user-password`. |
 | Windows partitions | Empty until Windows is installed. |
 
 ## Decisions

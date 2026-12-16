@@ -54,6 +54,7 @@ in
       waybar
       mako
       hyprpolkitagent
+      brightnessctl
       grim
       slurp
       wl-clipboard

@@ -34,6 +34,14 @@ in
       '';
       example = "user-password";
     };
+    laptop.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Power handling for a laptop: power profiles, battery state, and the lid suspends, then hibernates after an
+        hour (only suspend without homelab.hibernate).
+      '';
+    };
     steam.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -67,6 +75,17 @@ in
       # Decrypted before the users are made.
       sops.secrets.${cfg.passwordSecret}.neededForUsers = true;
       users.users.${cfg.user}.hashedPasswordFile = config.sops.secrets.${cfg.passwordSecret}.path;
+    })
+
+    (lib.mkIf cfg.laptop.enable {
+      services.power-profiles-daemon.enable = true;
+      services.upower.enable = true;
+      services.logind.settings.Login = {
+        HandleLidSwitch = if config.homelab.hibernate.enable then "suspend-then-hibernate" else "suspend";
+        # On mains power with the lid shut, keep running (an external screen).
+        HandleLidSwitchExternalPower = "lock";
+      };
+      systemd.sleep.settings.Sleep.HibernateDelaySec = "1h";
     })
 
     (lib.mkIf cfg.steam.enable {

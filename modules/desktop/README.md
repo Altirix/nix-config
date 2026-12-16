@@ -1,7 +1,16 @@
 # Desktop
 
-A PC with NixOS on one NVMe and Windows on another. NixOS hibernates, Windows always shuts down fully.
-Use Windows for games with kernel anti-cheat. Use NixOS for everything else.
+Machines someone sits at, all on the same base (`modules/desktop.nix`): Hyprland, Secure Boot, one encrypted NVMe and
+hibernation.
+
+| Host | Hardware | RAM, swap | Extra |
+|---|---|---|---|
+| onyx | RTX 3080 | 64 GB, 64G | Windows on a second NVMe (dual boot) |
+| quartz | RTX 4060 | 32 GB, 32G | |
+| ruby | laptop, Ryzen 5 4600H, integrated Radeon | 16 GB, 16G | `homelab.desktop.laptop` |
+
+With dual boot, NixOS hibernates and Windows always shuts down fully. Use Windows for games with kernel anti-cheat.
+Use NixOS for everything else.
 
 | Part | File | What it does |
 |---|---|---|
@@ -14,6 +23,7 @@ Use Windows for games with kernel anti-cheat. Use NixOS for everything else.
 | Hibernation | `modules/system/hibernate.nix` | Hibernates to the swap volume. Units in `before` must pass first |
 | GPU | `modules/hardware/nvidia.nix` | NVIDIA driver, open modules, video memory kept over hibernation |
 | Disks | `modules/disks/disko.nix` | `boot.luks` and `boot.swapSize`: ESP, then LUKS, then LVM with swap and root |
+| Laptop | `default.nix` | `laptop.enable`: power profiles, battery state, the lid suspends and hibernates after an hour |
 
 ## The rules
 
@@ -29,9 +39,9 @@ Only one OS uses the Windows disk at a time. The scripts enforce this.
 
 ## Install
 
-Install Windows first, then NixOS.
+`<host>` is onyx, quartz or ruby. Without dual boot, skip step 1. With dual boot, install Windows first.
 
-### 1. Windows
+### 1. Windows (dual boot only)
 
 1. Install Windows on its NVMe. Disconnect the NixOS NVMe during the install, so Windows puts its boot files only on its own disk.
 2. In an administrator terminal, turn off Fast Startup and hibernation, and keep the clock in UTC:
@@ -52,17 +62,17 @@ Do this on the deploy box (WSL), before the install.
 1. Make the host's ssh key. Its age key decrypts the host's secrets:
 
    ```sh
-   mkdir -p /tmp/onyx/etc/ssh
-   ssh-keygen -t ed25519 -N "" -C onyx -f /tmp/onyx/etc/ssh/ssh_host_ed25519_key
-   ssh-to-age < /tmp/onyx/etc/ssh/ssh_host_ed25519_key.pub
+   mkdir -p /tmp/<host>/etc/ssh
+   ssh-keygen -t ed25519 -N "" -C <host> -f /tmp/<host>/etc/ssh/ssh_host_ed25519_key
+   ssh-to-age < /tmp/<host>/etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-2. Add the age key and a rule for `hosts/desktop/onyx/secrets.yaml` to `.sops.yaml`.
+2. Add the age key and a rule for `hosts/desktop/<host>/secrets.yaml` to `.sops.yaml`.
 3. Make the password hash and put it in the secrets file as `user-password`:
 
    ```sh
    nix shell nixpkgs#mkpasswd -c mkpasswd -m yescrypt
-   sops hosts/desktop/onyx/secrets.yaml
+   sops hosts/desktop/<host>/secrets.yaml
    ```
 
 4. Write the LUKS password to a local file. You type the same password at each boot:
@@ -81,16 +91,16 @@ Do this on the deploy box (WSL), before the install.
    nixos-generate-config --no-filesystems --show-hardware-config
    ```
 
-3. Put the id in `hosts/desktop/onyx/storage.nix`. Replace `hardware-configuration.nix` with the output. Check that `swapSize` is at least the size of RAM.
+3. Put the id in `hosts/desktop/<host>/storage.nix`. Replace `hardware-configuration.nix` with the output. Check that `swapSize` is at least the size of RAM.
 4. Set a root password on the installer (`sudo passwd root`), then install from the deploy box:
 
    ```sh
-   nixos-anywhere --flake .#onyx --target-host root@<installer ip> \
+   nixos-anywhere --flake .#<host> --target-host root@<installer ip> \
      --disk-encryption-keys /tmp/disk.key /tmp/disk.key \
-     --extra-files /tmp/onyx
+     --extra-files /tmp/<host>
    ```
 
-5. Remove `/tmp/disk.key` and `/tmp/onyx` from the deploy box.
+5. Remove `/tmp/disk.key` and `/tmp/<host>` from the deploy box.
 
 ### 4. Secure Boot
 
@@ -115,6 +125,17 @@ The first boot makes the keys. The next boot enrolls them.
 | Boot logo | Off |
 | Network boot (PXE), unused SATA, RAID | Off |
 | Boot order | NixOS' "Linux Boot Manager" first |
+
+## Laptop
+
+`homelab.desktop.laptop.enable` (ruby) adds:
+
+| Item | Behaviour |
+|---|---|
+| Lid shut, on battery | Suspend, then hibernate after 1 hour |
+| Lid shut, on mains power | Lock only, so an external screen keeps working |
+| Power profiles | `powerprofilesctl set power-saver`, `balanced` or `performance` |
+| Brightness and volume keys | Bound in `config/hyprland.conf` |
 
 ## Switch to Windows
 
