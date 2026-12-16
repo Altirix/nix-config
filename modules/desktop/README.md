@@ -9,7 +9,7 @@ hibernation.
 | quartz | RTX 4060 | 32 GB, 32G | |
 | ruby | laptop, Ryzen 5 4600H, integrated Radeon | 16 GB, 16G | `homelab.desktop.laptop` |
 
-Each has Windows on a second NVMe (dual boot).
+onyx and quartz dual boot Windows from a second NVMe. ruby runs NixOS only.
 
 With dual boot, NixOS hibernates and Windows always shuts down fully. Use Windows for games with kernel anti-cheat.
 Use NixOS for everything else.
@@ -138,7 +138,7 @@ The first boot makes the keys. The next boot enrolls them.
 | Lid shut, on mains power | Lock only, so an external screen keeps working |
 | Power profiles | `powerprofilesctl set power-saver`, `balanced` or `performance` |
 | Brightness and volume keys | Bound in `config/hyprland.conf` |
-| Lid shut while the Windows VM runs | The disk can't be released, so it suspends only. Shut the VM down before you pack the laptop |
+| Lid shut while the Windows VM runs (a laptop with dual boot) | The disk can't be released, so it suspends only. Shut the VM down before you pack the laptop |
 
 ## Switch to Windows
 

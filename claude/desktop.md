@@ -8,7 +8,7 @@ Three client machines on one base (modules/desktop.nix). onyx also has Windows o
 |---|---|
 | Host | `hosts/desktop/onyx`, the RTX 3080 PC. Client systems are named after stones and minerals, one for each letter (hosts/README.md, Names). The owner chose them after "-ite", "-ium", "-stone" and "-lith" lists: a shared suffix gave long or obscure names. |
 | RAM | onyx 64 GB (`swapSize = "64G"`), quartz 32 GB, ruby 16 GB. Swap for hibernation is at least RAM. |
-| quartz, ruby | Same base as onyx, dual boot too (the owner said yes). ruby has `homelab.desktop.laptop` and amdgpu, no `homelab.hardware.nvidia`. |
+| quartz, ruby | Same base as onyx. quartz dual boots too. ruby is NixOS only: the owner said it is too slow for anti-cheat games, and a Windows VM of a bare-metal install needs a second drive. ruby has `homelab.desktop.laptop` and amdgpu, no `homelab.hardware.nvidia`. |
 | Installed | None of the three. `storage.nix` has a placeholder disk id, `hardware-configuration.nix` is a placeholder. |
 | Secrets | None yet. modules/desktop.nix sets `passwordSecret` only when `sops.defaultSopsFile` is defined, which the flake does when `hosts/desktop/<host>/secrets.yaml` exists. Checked with extendModules: then `/run/secrets-for-users/user-password`. |
 | Windows partitions | Empty until Windows is installed. |

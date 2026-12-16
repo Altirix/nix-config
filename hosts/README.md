@@ -42,7 +42,7 @@ wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see In
 desktop/onyx/              the main PC (RTX 3080)
 desktop/quartz/            the second PC (RTX 4060)
 desktop/ruby/              the laptop (Ryzen 5 4600H)
-                           Each dual boots Windows from its own NVMe.
+                           onyx and quartz dual boot Windows from their own NVMe, ruby is NixOS only.
                            The desktops share modules/desktop.nix: Hyprland, Secure Boot, LUKS, hibernation (see
                            modules/desktop/README.md). Not deployed by homelab-deploy, rebuild each on itself
 ```
