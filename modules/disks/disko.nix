@@ -247,11 +247,7 @@ let
           else
             lib.nameValuePair "root${slot.index}" {
               size = "100%";
-              content = if cfg.boot.filesystem == "btrfs" then mkBtrfs cfg.boot.btrfs else {
-                type = "filesystem";
-                format = cfg.boot.filesystem;
-                mountpoint = "/";
-              };
+              content = rootPartition;
             })
         ]))
         bootSlots)
@@ -270,6 +266,23 @@ let
     }
     // lib.listToAttrs (map (p: lib.nameValuePair p.partition p.value)
       (lib.filter (p: p.disk == disk) zfsPartitions));
+
+  # A non-zfs root: the filesystem itself, or under LUKS and/or LVM when the root is encrypted or shares its disk with
+  # swap. Swap sits next to the root in the LVM volume group, so it is encrypted with it.
+  rootFilesystem = if cfg.boot.filesystem == "btrfs" then mkBtrfs cfg.boot.btrfs else {
+    type = "filesystem";
+    format = cfg.boot.filesystem;
+    mountpoint = "/";
+  };
+  withSwap = cfg.boot.swapSize != null;
+  rootVolume = if withSwap then { type = "lvm_pv"; vg = cfg.boot.volumeGroup; } else rootFilesystem;
+  rootPartition =
+    if cfg.boot.luks.enable then {
+      type = "luks";
+      inherit (cfg.boot.luks) name passwordFile;
+      settings.allowDiscards = true;
+      content = rootVolume;
+    } else rootVolume;
 
   usedDisks = cfg.boot.disks ++ cfg.ceph.disks ++ lib.attrNames cfg.btrfs ++ map (p: p.disk) zfsPartitions;
 in
@@ -362,6 +375,41 @@ in
           '';
         };
       };
+      luks = {
+        enable = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Encrypt the root (and swap) with LUKS. A password unlocks it at boot. Not for a zfs root.";
+        };
+        name = mkOption {
+          type = types.str;
+          default = "crypt-root";
+          description = "Name of the unlocked device, /dev/mapper/<name>. Changing it on an installed host breaks boot.";
+        };
+        passwordFile = mkOption {
+          type = types.str;
+          default = "/tmp/disk.key";
+          description = ''
+            File with the LUKS password, read only when disko formats the disk (nixos-anywhere
+            `--disk-encryption-keys /tmp/disk.key <local file>`). The installed system asks at boot.
+          '';
+        };
+      };
+      swapSize = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = ''
+          Size of a swap volume next to the root, e.g. "32G". It is the resume device for hibernation, so make it at
+          least the size of RAM. The root then sits in LVM (volume group `volumeGroup`). Null: no swap. Not for a zfs
+          root.
+        '';
+        example = "32G";
+      };
+      volumeGroup = mkOption {
+        type = types.str;
+        default = "system";
+        description = "LVM volume group of the root and swap, used with `swapSize`. Never rename it on an installed host.";
+      };
       espMountpoints = mkOption {
         type = types.listOf types.str;
         readOnly = true;
@@ -426,6 +474,14 @@ in
         message = "storage: only a zfs root can be mirrored across boot disks";
       }
       {
+        assertion = cfg.boot.filesystem != "zfs" || !(cfg.boot.luks.enable || withSwap);
+        message = "storage: boot.luks and boot.swapSize are for an ext4 or btrfs root, not zfs";
+      }
+      {
+        assertion = lib.length cfg.boot.disks <= 1 || !(cfg.boot.luks.enable || withSwap);
+        message = "storage: boot.luks and boot.swapSize need a single boot disk";
+      }
+      {
         assertion = lib.allUnique (map (p: p.member) zfsPartitions);
         message = "storage: a zpool member is listed twice";
       }
@@ -456,6 +512,26 @@ in
             inherit (cfg.boot) options rootFsOptions datasets;
           });
         } // lib.mapAttrs (_: mkPool) cfg.pools;
+
+      lvm_vg = lib.optionalAttrs (cfg.boot.disks != [ ] && cfg.boot.filesystem != "zfs" && withSwap) {
+        ${cfg.boot.volumeGroup} = {
+          type = "lvm_vg";
+          lvs = {
+            swap = {
+              size = cfg.boot.swapSize;
+              content = {
+                type = "swap";
+                resumeDevice = true;
+              };
+            };
+            # 100%FREE goes after swap, disko orders the volumes by size.
+            root = {
+              size = "100%FREE";
+              content = rootFilesystem;
+            };
+          };
+        };
+      };
     };
   };
 }

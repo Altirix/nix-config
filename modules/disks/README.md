@@ -24,6 +24,27 @@ homelab.storage.pools.tank = {
 };
 ```
 
+An encrypted root with swap for hibernation (an ext4 or btrfs root on one boot disk). The ESP stays plain, the rest is
+one LUKS container with LVM inside:
+
+```nix
+homelab.storage.boot = {
+  disks = [ "nixos" ];
+  filesystem = "btrfs";
+  luks.enable = true;   # /dev/mapper/crypt-root, a password at boot
+  swapSize = "32G";     # /dev/system/swap, the resume device: at least the size of RAM
+};
+```
+
+| Device | Path |
+|---|---|
+| LUKS container | partition `disk-<disk>-root1`, opened as `/dev/mapper/<luks.name>` |
+| swap | `/dev/<volumeGroup>/swap` |
+| root | `/dev/<volumeGroup>/root` |
+
+disko reads the LUKS password from `luks.passwordFile` only when it formats the disk. nixos-anywhere copies it there with
+`--disk-encryption-keys /tmp/disk.key <local file>`.
+
 Check a change against the current disko script before deploying:
 
 ```sh

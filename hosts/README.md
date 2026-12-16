@@ -7,7 +7,7 @@ Every `hosts/<group>/<name>/default.nix` is a host. A host with an empty `defaul
 | Module | From |
 |---|---|
 | `modules/default.nix` | every host |
-| `modules/<group>.nix` | the group directory: `compute`, `edge`, `virtual`, `sbc`, `wsl` |
+| `modules/<group>.nix` | the group directory: `compute`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
 | `hardware-configuration.nix`, `storage.nix`, `networking.nix` | the host directory, if the file exists |
 | `secrets.yaml` | the host directory, if the file exists (`sops.defaultSopsFile`) |
 
@@ -39,6 +39,8 @@ virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.pe
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 virtual/rea/               REA per project and session, dynamic analysis, no egress, reset from a snapshot (see modules/services/mcp/README.md)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
+desktop/magnetite/         the main PC: Hyprland, Windows on its own NVMe, hibernation (modules/desktop.nix, see
+                           modules/desktop/README.md). Not deployed by homelab-deploy, rebuild it on the PC
 ```
 
 The template is for a VM (`modules/virtual.nix`: one ext4 disk, a pinned labs address). `modules/compute.nix`
