@@ -26,10 +26,10 @@ let
     # Never the key itself: the unit reads it from the environment file.
     value = "env.${keyEnv name}";
     is_active = true;
-    # Deny by default: only the providers of this host, and the models the client may use at each.
+    # Deny by default: only the providers this client may use, and the models it may use at each.
     provider_configs = map
       (provider: { inherit provider; allowed_models = c.models; key_ids = [ "*" ]; })
-      (lib.attrNames cfg.providers);
+      (if c.providers == null then lib.attrNames cfg.providers else c.providers);
   } // lib.optionalAttrs (c.rateLimit != null) { rate_limit_id = "rl-${name}"; };
 
   budget = name: c: {
@@ -187,6 +187,15 @@ in
         (names: lib.genAttrs names (_: { }))
         (lib.types.attrsOf (lib.types.submodule {
           options = {
+            providers = lib.mkOption {
+              type = lib.types.nullOr (lib.types.listOf lib.types.str);
+              default = null;
+              example = [ "openrouter" ];
+              description = ''
+                Providers of this host this client may use. null: all of them. A provider not listed is refused for
+                this client's key, e.g. one that only passes a Claude Code subscription login on.
+              '';
+            };
             models = lib.mkOption {
               type = lib.types.listOf lib.types.str;
               default = [ "*" ];
@@ -284,6 +293,11 @@ in
       {
         assertion = lib.subtractLists cfg.providerKeys referenced == [ ];
         message = "homelab.bifrost.providers name env.${lib.concatStringsSep ", env." (lib.subtractLists cfg.providerKeys referenced)} which `providerKeys` does not list.";
+      }
+      {
+        assertion = lib.all (c: c.providers == null || lib.subtractLists (lib.attrNames cfg.providers) c.providers == [ ])
+          (lib.attrValues cfg.clients);
+        message = "homelab.bifrost.clients.<name>.providers names a provider that homelab.bifrost.providers does not have.";
       }
     ];
 
