@@ -8,8 +8,8 @@
       disks = [ "nixos" ];
       filesystem = "btrfs";
       luks.enable = true;
-      # At least the size of RAM, the hibernation image goes here.
-      swapSize = "32G";
+      # At least the size of RAM (64 GB), the hibernation image goes here.
+      swapSize = "64G";
       btrfs.subvolumes = {
         "@root".mountpoint = "/";
         "@nix".mountpoint = "/nix";

@@ -5,7 +5,7 @@ let
   layout = import ../modules/hardware/chromebook/layout.nix;
   installed = self.nixosConfigurations.talus.config;
   installer = self.nixosConfigurations.talus-installer.config;
-  recovery = self.nixosConfigurations.talus-recovery.config;
+  recovery = self.nixosConfigurations.tomato-recovery.config;
   kernel = installed.boot.kernelPackages.kernel;
   markGood = installed.systemd.services.chromebook-mark-good;
 in
@@ -49,7 +49,7 @@ assert installer.services.getty.autologinUser == "nixos";
 assert installer.boot.consoleLogLevel == 7;
 assert installer.fileSystems."/".device == "/dev/disk/by-label/${layout.usbRoot}";
 assert recovery.fileSystems."/".device == "/dev/disk/by-label/${layout.recovery}";
-assert recovery.networking.hostName == "talus-recovery";
+assert recovery.networking.hostName == "tomato-recovery";
 assert !installer.services.openssh.settings.PasswordAuthentication;
 assert !recovery.services.openssh.settings.PasswordAuthentication;
 assert installer.users.users.admin.openssh.authorizedKeys.keyFiles != [ ];

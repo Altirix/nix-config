@@ -1,4 +1,4 @@
-# The main PC (RTX 3080): NixOS on one NVMe, Windows on the other, see modules/desktop/README.md.
+# The main PC (RTX 3080, 64 GB): NixOS on one NVMe, Windows on the other, see modules/desktop/README.md.
 { lib, ... }:
 {
   # RTX 3080 (Ampere), so the open kernel modules.

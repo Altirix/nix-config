@@ -16,7 +16,7 @@ and suspend are outside this setup.
 nix build .#talus-installer-image
 ```
 
-It carries the prebuilt `talus` system and `talus-recovery`. Write and boot it
+It carries the prebuilt `talus` system and `tomato-recovery`. Write and boot it
 as described in the Chromebook README, then check early hardware over SSH:
 
 ```sh

@@ -7,7 +7,8 @@ The main PC as a NixOS host, with Windows on its own NVMe. Last update: 2026-12-
 | Item | Value |
 |---|---|
 | Host | `hosts/desktop/onyx`, the RTX 3080 PC. Client systems are named after stones and minerals, one for each letter (hosts/README.md, Names). The owner chose them after "-ite", "-ium", "-stone" and "-lith" lists: a shared suffix gave long or obscure names. |
-| Other clients | quartz (RTX 4060 PC) and ruby (laptop) are named in hosts/README.md, Names. No host directories: `nix fmt` adds a newline to an empty placeholder `default.nix`, and the flake then takes it as a host. Nothing is known yet about their disks, dual boot or GPU drivers. |
+| RAM | onyx 64 GB (`swapSize = "64G"`), quartz 32 GB, ruby 16 GB. Swap for hibernation is at least RAM. |
+| Other clients | quartz (RTX 4060 PC) and ruby (Ryzen 5 4600H laptop) are named in hosts/README.md, Names. No host directories: `nix fmt` adds a newline to an empty placeholder `default.nix`, and the flake then takes it as a host. Nothing is known yet about their disks, dual boot or GPU drivers. |
 | Installed | No. `storage.nix` has a placeholder disk id, `hardware-configuration.nix` is a placeholder. |
 | Secrets | None yet. `passwordSecret` is set only when `hosts/desktop/onyx/secrets.yaml` exists, so the host evaluates and the policy check passes before the install. |
 | Windows partitions | Empty until Windows is installed. |
@@ -16,6 +17,7 @@ The main PC as a NixOS host, with Windows on its own NVMe. Last update: 2026-12-
 
 | Decision | Why |
 |---|---|
+| One `tomato-recovery` for all Tomato boards | The owner asked for it. Recovery has no host secrets and uses wired DHCP, so the board defaults are enough (no AX200 firmware). Installers stay per host and carry their board's recovery. |
 | NixOS hibernates, Windows shuts down fully | The owner keeps the NixOS session. Windows always clean means NixOS can mount it and boot it in a VM. |
 | The Windows VM boots the bare-metal install | The owner wants their own Windows from NixOS. The guards keep one user of the disk at a time. |
 | No VM of NixOS from Windows | NixOS is usually hibernated. The existing `hosts/wsl/wsl` is the NixOS on Windows. |
