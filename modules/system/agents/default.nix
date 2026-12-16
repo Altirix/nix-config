@@ -1,13 +1,17 @@
 { config, inputs, lib, pkgs, nodes, homelabPackages, ... }:
 
 # Coding agents on a workstation (the WSL distro, modules/wsl.nix): the shared agent-config (instructions, skills,
-# prompt additions) and delegate-mcp, wired to the Bifrost gateway with a key of this client. Setting it up: README.md.
+# prompt additions), delegate-mcp wired to the Bifrost gateway with a key of this client, the narsil-mcp code index
+# and the rtk output filter. Setting it up: README.md.
 let
   cfg = config.homelab.agents;
   agentConfig = inputs.agent-config;
   enhance = agentConfig.packages.${pkgs.stdenv.hostPlatform.system}.enhance-prompt;
   gateway = nodes.${cfg.gatewayHost}.config;
   json = pkgs.formats.json { };
+  narsil = homelabPackages.narsil-mcp;
+  # One index per project, kept on disk and shared by every narsil process (delegate-mcp's and Claude Code's).
+  narsilArgs = "--git --call-graph --persist";
 
   # The wrapper holds the lab's values, the packages stay generic. A missing key file never stops a prompt: the
   # script skips the rewrite without a key.
@@ -34,6 +38,10 @@ let
       export DELEGATE_DEFAULT_MODEL=${lib.escapeShellArg cfg.delegate.defaultModel}
     '' + lib.optionalString (cfg.delegate.privateModels != [ ]) ''
       export DELEGATE_PRIVATE_MODELS=${lib.escapeShellArg (lib.concatStringsSep "," cfg.delegate.privateModels)}
+    '' + lib.optionalString (cfg.delegate.fallbackModels != [ ]) ''
+      export DELEGATE_FALLBACK_MODELS=${lib.escapeShellArg (lib.concatStringsSep "," cfg.delegate.fallbackModels)}
+    '' + lib.optionalString cfg.codeIndex ''
+      export DELEGATE_NARSIL_COMMAND=${lib.escapeShellArg "${lib.getExe narsil} ${narsilArgs}"}
     '' + ''
       exec ${lib.getExe homelabPackages.delegate-mcp} "$@"
     '';
@@ -93,6 +101,22 @@ in
         default = [ ];
         description = "Models that stay in the lab. A `private` delegate call may use only these.";
       };
+      fallbackModels = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "groq/openai/gpt-oss-120b" "openrouter/qwen/qwen3-coder:free" ];
+        description = "Models delegate-mcp tries in order when the chosen one is rate limited or down.";
+      };
+    };
+    codeIndex = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Install narsil-mcp and give delegate-mcp's agent its symbol tools.";
+    };
+    rtk = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Install rtk and a Claude Code hook that runs shell commands through it, for shorter output.";
     };
     rewrite.model = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -102,7 +126,12 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    environment.systemPackages = [ delegateWrapper enhanceWrapper ];
+    # python3: the scripts of the ui-ux-pro-max skill.
+    environment.systemPackages = [ delegateWrapper enhanceWrapper pkgs.python3 ]
+      ++ lib.optional cfg.codeIndex narsil
+      ++ lib.optional cfg.rtk pkgs.rtk;
+    # rtk asks for telemetry consent; this build has no endpoint, and the variable makes the answer no everywhere.
+    environment.variables = lib.mkIf cfg.rtk { RTK_TELEMETRY_DISABLED = "1"; };
 
     # Claude Code reads managed settings and instructions from /etc/claude-code on Linux (its documented system-wide
     # paths: managed-settings.json and CLAUDE.md). Assumption, not checked against a running Claude Code. The user's
@@ -114,13 +143,22 @@ in
     environment.etc = lib.mkMerge ([
       {
         "claude-code/managed-settings.json".source = json.generate "managed-settings.json" {
-          hooks.UserPromptSubmit = [{
-            hooks = [{
-              type = "command";
-              command = "${lib.getExe enhanceWrapper} --format claude-hook";
-              timeout = 15;
+          hooks = {
+            UserPromptSubmit = [{
+              hooks = [{
+                type = "command";
+                command = "${lib.getExe enhanceWrapper} --format claude-hook";
+                timeout = 15;
+              }];
             }];
-          }];
+          } // lib.optionalAttrs cfg.rtk {
+            # rtk rewrites a Bash command to its filtered form (git status to rtk git status); a command it does not
+            # know runs as it is.
+            PreToolUse = [{
+              matcher = "Bash";
+              hooks = [{ type = "command"; command = "${lib.getExe pkgs.rtk} hook claude"; }];
+            }];
+          };
         };
         "claude-code/CLAUDE.md".source = "${agentConfig}/AGENTS.md";
       }
