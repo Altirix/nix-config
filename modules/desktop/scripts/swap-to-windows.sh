@@ -4,7 +4,7 @@
 #   swap-to-windows            hibernate if this host can, otherwise reboot
 #   swap-to-windows --reboot   reboot, the NixOS session is not kept
 #
-# Environment (modules/desktop/dual-boot.nix): WINDOWS_BOOT_ENTRY, HIBERNATE.
+# Environment (modules/desktop/dual-boot.nix): WINDOWS_BOOT_ENTRY, HIBERNATE, WINDOWS_RELEASE.
 
 mode=reboot
 [ "$HIBERNATE" = "true" ] && mode=hibernate
@@ -20,7 +20,7 @@ esac
 
 # Before BootNext: when the disk can't be released, nothing has changed yet.
 if [ "$mode" = hibernate ]; then
-  sudo systemctl start windows-release.service
+  sudo "$WINDOWS_RELEASE"
 fi
 
 # "Boot0001* Windows Boot Manager	HD(...)": the four hex digits of the first entry with the label.

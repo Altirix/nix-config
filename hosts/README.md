@@ -39,9 +39,10 @@ virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.pe
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 virtual/rea/               REA per project and session, dynamic analysis, no egress, reset from a snapshot (see modules/services/mcp/README.md)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
-desktop/onyx/              the main PC (RTX 3080), Windows on its own NVMe (dual boot)
+desktop/onyx/              the main PC (RTX 3080)
 desktop/quartz/            the second PC (RTX 4060)
 desktop/ruby/              the laptop (Ryzen 5 4600H)
+                           Each dual boots Windows from its own NVMe.
                            The desktops share modules/desktop.nix: Hyprland, Secure Boot, LUKS, hibernation (see
                            modules/desktop/README.md). Not deployed by homelab-deploy, rebuild each on itself
 ```

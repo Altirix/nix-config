@@ -5,9 +5,11 @@ hibernation.
 
 | Host | Hardware | RAM, swap | Extra |
 |---|---|---|---|
-| onyx | RTX 3080 | 64 GB, 64G | Windows on a second NVMe (dual boot) |
+| onyx | RTX 3080 | 64 GB, 64G | |
 | quartz | RTX 4060 | 32 GB, 32G | |
 | ruby | laptop, Ryzen 5 4600H, integrated Radeon | 16 GB, 16G | `homelab.desktop.laptop` |
+
+Each has Windows on a second NVMe (dual boot).
 
 With dual boot, NixOS hibernates and Windows always shuts down fully. Use Windows for games with kernel anti-cheat.
 Use NixOS for everything else.
@@ -39,7 +41,7 @@ Only one OS uses the Windows disk at a time. The scripts enforce this.
 
 ## Install
 
-`<host>` is onyx, quartz or ruby. Without dual boot, skip step 1. With dual boot, install Windows first.
+`<host>` is onyx, quartz or ruby. Install Windows first, then NixOS. Without dual boot, skip step 1.
 
 ### 1. Windows (dual boot only)
 
@@ -136,6 +138,7 @@ The first boot makes the keys. The next boot enrolls them.
 | Lid shut, on mains power | Lock only, so an external screen keeps working |
 | Power profiles | `powerprofilesctl set power-saver`, `balanced` or `performance` |
 | Brightness and volume keys | Bound in `config/hyprland.conf` |
+| Lid shut while the Windows VM runs | The disk can't be released, so it suspends only. Shut the VM down before you pack the laptop |
 
 ## Switch to Windows
 

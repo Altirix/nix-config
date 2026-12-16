@@ -8,7 +8,7 @@ Three client machines on one base (modules/desktop.nix). onyx also has Windows o
 |---|---|
 | Host | `hosts/desktop/onyx`, the RTX 3080 PC. Client systems are named after stones and minerals, one for each letter (hosts/README.md, Names). The owner chose them after "-ite", "-ium", "-stone" and "-lith" lists: a shared suffix gave long or obscure names. |
 | RAM | onyx 64 GB (`swapSize = "64G"`), quartz 32 GB, ruby 16 GB. Swap for hibernation is at least RAM. |
-| quartz, ruby | Same base as onyx. No dual boot (not known if they run Windows). ruby has `homelab.desktop.laptop` and amdgpu, no `homelab.hardware.nvidia`. |
+| quartz, ruby | Same base as onyx, dual boot too (the owner said yes). ruby has `homelab.desktop.laptop` and amdgpu, no `homelab.hardware.nvidia`. |
 | Installed | None of the three. `storage.nix` has a placeholder disk id, `hardware-configuration.nix` is a placeholder. |
 | Secrets | None yet. modules/desktop.nix sets `passwordSecret` only when `sops.defaultSopsFile` is defined, which the flake does when `hosts/desktop/<host>/secrets.yaml` exists. Checked with extendModules: then `/run/secrets-for-users/user-password`. |
 | Windows partitions | Empty until Windows is installed. |
@@ -25,6 +25,7 @@ Three client machines on one base (modules/desktop.nix). onyx also has Windows o
 | Login user is `admin` with a sops password | The policy check allows `hashedPasswordFile` under `/run/secrets*` only for `homelab.desktop.user` on a desktop. |
 | `homelab.unfree.allow` | `allowUnfreePredicate` takes one definition. NVIDIA and Steam both add names. Existing modules that set the predicate directly are unchanged. |
 | LVM volume group `system` | The name `root` gives `/dev/root/...`, which clashes with the kernel's `/dev/root`. |
+| Laptop with dual boot: `windows-release-suspend` | A failed release fails all of suspend-then-hibernate, so a shut lid with the VM running would leave the laptop awake. OnFailure suspends instead. swap-to-windows runs the release binary directly, so its refusal does not suspend. |
 | `systemctl hibernate` returns at once | So `swap-to-windows` cannot clear BootNext on failure. `windows-release` has `OnFailure=windows-bootnext-clear`. |
 
 ## Tested in the cloud session

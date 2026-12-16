@@ -42,6 +42,8 @@ let
     runtimeInputs = with pkgs; [ efibootmgr gnugrep coreutils systemd ];
     runtimeEnv = env // {
       HIBERNATE = lib.boolToString config.homelab.hibernate.enable;
+      # Run directly, not as windows-release.service: a refusal here only prints why, its OnFailure units don't run.
+      WINDOWS_RELEASE = lib.getExe release;
     };
     text = builtins.readFile ./scripts/swap-to-windows.sh;
   };
@@ -138,11 +140,21 @@ in
     systemd.services.windows-release = {
       description = "Give the Windows disk back before hibernation";
       after = [ "libvirtd.service" ];
-      # No hibernation, so no Windows next: a BootNext swap-to-windows set would start it at the next reboot.
-      onFailure = [ "windows-bootnext-clear.service" ];
+      # No hibernation, so no Windows next: a BootNext swap-to-windows set would start it at the next reboot. A laptop
+      # suspends instead, so a shut lid never leaves it running in a bag.
+      onFailure = [ "windows-bootnext-clear.service" ]
+        ++ lib.optional desktop.laptop.enable "windows-release-suspend.service";
       serviceConfig = {
         Type = "oneshot";
         ExecStart = lib.getExe release;
+      };
+    };
+    systemd.services.windows-release-suspend = lib.mkIf desktop.laptop.enable {
+      description = "Suspend when hibernation could not release the Windows disk";
+      after = [ "windows-bootnext-clear.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.systemd}/bin/systemctl --no-block suspend";
       };
     };
     systemd.services.windows-bootnext-clear = {
