@@ -50,7 +50,7 @@ desktop/onyx/              the main PC (RTX 3080): Hyprland, Windows on its own 
 | `compute` | galaxies | andromeda, bode, centaurus |
 | `sbc` | soil | silt, loam, talus |
 | `virtual` | the service they run | auth, logs, mcp ... |
-| `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC). Taken, not added yet: quartz (RTX 4060 PC), ruby (Ryzen 5 4600H laptop) |
+| `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC). Taken, not added yet: quartz (RTX 4060 PC), ruby (Ryzen 5 4600H laptop, its integrated Radeon only) |
 
 Free stone names for new clients: agate, beryl, cobalt, diamond, emerald, flint, garnet, halite, iolite, jade, kyanite,
 lapis, mica, nickel, pyrite, spinel, topaz, umber, vesuvian, wolfram, xenotime, yooperlite, zircon.
