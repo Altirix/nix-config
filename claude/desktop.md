@@ -1,4 +1,4 @@
-# Desktop (magnetite): handoff
+# Desktop (onyx): handoff
 
 The main PC as a NixOS host, with Windows on its own NVMe. Last update: 2026-12-16.
 
@@ -6,9 +6,10 @@ The main PC as a NixOS host, with Windows on its own NVMe. Last update: 2026-12-
 
 | Item | Value |
 |---|---|
-| Host | `hosts/desktop/magnetite`. The name is provisional: the owner wants ore names ending in "-ite" for client systems. Renaming is `git mv` plus the name in `modules/desktop/README.md` and `hosts/README.md`. |
+| Host | `hosts/desktop/onyx`, the RTX 3080 PC. Client systems are named after stones and minerals, one for each letter (hosts/README.md, Names). The owner chose them after "-ite", "-ium", "-stone" and "-lith" lists: a shared suffix gave long or obscure names. |
+| Other clients | quartz (RTX 4060 PC) and ruby (laptop) are named in hosts/README.md, Names. No host directories: `nix fmt` adds a newline to an empty placeholder `default.nix`, and the flake then takes it as a host. Nothing is known yet about their disks, dual boot or GPU drivers. |
 | Installed | No. `storage.nix` has a placeholder disk id, `hardware-configuration.nix` is a placeholder. |
-| Secrets | None yet. `passwordSecret` is set only when `hosts/desktop/magnetite/secrets.yaml` exists, so the host evaluates and the policy check passes before the install. |
+| Secrets | None yet. `passwordSecret` is set only when `hosts/desktop/onyx/secrets.yaml` exists, so the host evaluates and the policy check passes before the install. |
 | Windows partitions | Empty until Windows is installed. |
 
 ## Decisions
@@ -30,7 +31,7 @@ The main PC as a NixOS host, with Windows on its own NVMe. Last update: 2026-12-
 |---|---|
 | `policy`, `lint` | Pass |
 | Other 21 hosts | Same diskoScript, initrd, bootloader installer and kernel params as `main` |
-| magnetite with partitions and a password secret (extendModules) | Evaluates. Mounts get `ro` for C:, `/run/secrets-for-users/user-password` |
+| onyx with partitions and a password secret (extendModules) | Evaluates. Mounts get `ro` for C:, `/run/secrets-for-users/user-password` |
 | Scripts | Build with shellcheck. `windows-vm-guard`: a clean NTFS image passes, a non-NTFS image is refused (exit 12), an image with a `HIBR` hiberfil.sys (written with `ntfscp`) is refused (exit 14), other domains and operations pass |
 | Full system build | Everything builds except two downloads the session's network refuses: the NVIDIA .run (download.nvidia.com) and the Steam tarball (repo.steampowered.com). CI can reach both. |
 | lanzaboote input | Locked through `git+https` in a scratch copy, then the node was rewritten to `github:` with the same rev and narHash. The prefetched narHashes of crane and rust-overlay match the lock. |

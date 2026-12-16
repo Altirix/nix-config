@@ -39,9 +39,21 @@ virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.pe
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 virtual/rea/               REA per project and session, dynamic analysis, no egress, reset from a snapshot (see modules/services/mcp/README.md)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
-desktop/magnetite/         the main PC: Hyprland, Windows on its own NVMe, hibernation (modules/desktop.nix, see
-                           modules/desktop/README.md). Not deployed by homelab-deploy, rebuild it on the PC
+desktop/onyx/              the main PC (RTX 3080): Hyprland, Windows on its own NVMe, hibernation
+                           (modules/desktop.nix, see modules/desktop/README.md). Not deployed by homelab-deploy
 ```
+
+## Names
+
+| Group | Theme | Hosts |
+|---|---|---|
+| `compute` | galaxies | andromeda, bode, centaurus |
+| `sbc` | soil | alluvium, basidium, colluvium |
+| `virtual` | the service they run | auth, logs, mcp ... |
+| `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC). Taken, not added yet: quartz (RTX 4060 PC), ruby (laptop) |
+
+Free stone names for new clients: agate, beryl, cobalt, diamond, emerald, flint, garnet, halite, iolite, jade, kyanite,
+lapis, mica, nickel, pyrite, spinel, topaz, umber, vesuvian, wolfram, xenotime, yooperlite, zircon.
 
 The template is for a VM (`modules/virtual.nix`: one ext4 disk, a pinned labs address). `modules/compute.nix`
 is only for the three hypervisors; their `storage.nix`/`networking.nix` show zfs

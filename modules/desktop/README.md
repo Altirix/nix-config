@@ -52,17 +52,17 @@ Do this on the deploy box (WSL), before the install.
 1. Make the host's ssh key. Its age key decrypts the host's secrets:
 
    ```sh
-   mkdir -p /tmp/magnetite/etc/ssh
-   ssh-keygen -t ed25519 -N "" -C magnetite -f /tmp/magnetite/etc/ssh/ssh_host_ed25519_key
-   ssh-to-age < /tmp/magnetite/etc/ssh/ssh_host_ed25519_key.pub
+   mkdir -p /tmp/onyx/etc/ssh
+   ssh-keygen -t ed25519 -N "" -C onyx -f /tmp/onyx/etc/ssh/ssh_host_ed25519_key
+   ssh-to-age < /tmp/onyx/etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-2. Add the age key and a rule for `hosts/desktop/magnetite/secrets.yaml` to `.sops.yaml`.
+2. Add the age key and a rule for `hosts/desktop/onyx/secrets.yaml` to `.sops.yaml`.
 3. Make the password hash and put it in the secrets file as `user-password`:
 
    ```sh
    nix shell nixpkgs#mkpasswd -c mkpasswd -m yescrypt
-   sops hosts/desktop/magnetite/secrets.yaml
+   sops hosts/desktop/onyx/secrets.yaml
    ```
 
 4. Write the LUKS password to a local file. You type the same password at each boot:
@@ -81,16 +81,16 @@ Do this on the deploy box (WSL), before the install.
    nixos-generate-config --no-filesystems --show-hardware-config
    ```
 
-3. Put the id in `hosts/desktop/magnetite/storage.nix`. Replace `hardware-configuration.nix` with the output. Check that `swapSize` is at least the size of RAM.
+3. Put the id in `hosts/desktop/onyx/storage.nix`. Replace `hardware-configuration.nix` with the output. Check that `swapSize` is at least the size of RAM.
 4. Set a root password on the installer (`sudo passwd root`), then install from the deploy box:
 
    ```sh
-   nixos-anywhere --flake .#magnetite --target-host root@<installer ip> \
+   nixos-anywhere --flake .#onyx --target-host root@<installer ip> \
      --disk-encryption-keys /tmp/disk.key /tmp/disk.key \
-     --extra-files /tmp/magnetite
+     --extra-files /tmp/onyx
    ```
 
-5. Remove `/tmp/disk.key` and `/tmp/magnetite` from the deploy box.
+5. Remove `/tmp/disk.key` and `/tmp/onyx` from the deploy box.
 
 ### 4. Secure Boot
 
