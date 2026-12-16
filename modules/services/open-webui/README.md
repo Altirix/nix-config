@@ -52,6 +52,21 @@ one of those settings is lost at the next restart. Change it in Nix.
 
 4. Open `https://chat.peacocks.me` and sign in. You are admin if you are the first.
 
+## Chats and connections are per user
+
+| Item | Who sees it |
+|---|---|
+| Chats | Only the user who made them. Admins cannot open or export them |
+| Workspace items (models, prompts, knowledge) marked private | Only their owner |
+| The shared connection (Bifrost, `bifrost-key-open-webui`) | Every signed-in user |
+| A user's own connection (Settings, Connections) | Only that user. The key is kept in their settings |
+
+A user's own connection is called from their browser, not from this host.
+The endpoint must be reachable from that browser and allow its origin (CORS).
+Use it for a paid key that only you may use, for example your own API key.
+
+The admin can still read the database on the host, so this is not encryption.
+
 ## Make someone admin
 
 The first user to sign in is admin. That admin changes roles in the admin panel, under Users.

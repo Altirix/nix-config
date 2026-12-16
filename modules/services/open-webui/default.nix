@@ -94,6 +94,17 @@ in
         # otherwise, and a change here would never arrive).
         ENABLE_PERSISTENT_CONFIG = "False";
 
+        # Each user's chats and connections are their own, admins included (checked against 0.13.3's source).
+        # Admins cannot open or export other users' chats, or see their private workspace items.
+        ENABLE_ADMIN_CHAT_ACCESS = "False";
+        ENABLE_ADMIN_EXPORT = "False";
+        BYPASS_ADMIN_ACCESS_CONTROL = "False";
+        ENABLE_COMMUNITY_SHARING = "False";
+        # A user may add connections of their own (Settings, Connections): the key is kept in that user's settings
+        # and their browser calls the endpoint, so it must be reachable from the browser and allow its origin (CORS).
+        # The shared connection below stays for everyone.
+        ENABLE_DIRECT_CONNECTIONS = "True";
+
         ENABLE_OPENAI_API = "True";
         OPENAI_API_BASE_URL = cfg.openaiBaseUrl;
         ENABLE_OLLAMA_API = if cfg.ollamaBaseUrl == null then "False" else "True";
