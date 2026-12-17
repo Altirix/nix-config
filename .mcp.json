@@ -14,10 +14,6 @@
     "paperless": { "type": "http", "url": "https://mcp.peacocks.me/paperless/mcp" },
     "playwright-chromium": { "type": "http", "url": "https://mcp.peacocks.me/playwright-chromium/mcp" },
     "playwright-firefox": { "type": "http", "url": "https://mcp.peacocks.me/playwright-firefox/mcp" },
-    "rea-ig5236": { "type": "http", "url": "https://mcp.peacocks.me/rea/ig5236/mcp" },
-    "rea-mptools": { "type": "http", "url": "https://mcp.peacocks.me/rea/mptools/mcp" },
-    "rea-scratch": { "type": "http", "url": "https://mcp.peacocks.me/rea/scratch/mcp" },
-    "rea-sm2262": { "type": "http", "url": "https://mcp.peacocks.me/rea/sm2262/mcp" },
     "router": { "type": "http", "url": "https://mcp.peacocks.me/router/mcp" },
     "searxng": { "type": "http", "url": "https://mcp.peacocks.me/searxng/mcp" },
     "time": { "type": "http", "url": "https://mcp.peacocks.me/time/mcp" }
