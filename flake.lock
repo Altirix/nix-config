@@ -5,14 +5,15 @@
         "agent-skills": "agent-skills",
         "nixpkgs": [
           "nixpkgs"
-        ]
+        ],
+        "ui-ux-pro-max": "ui-ux-pro-max"
       },
       "locked": {
-        "lastModified": 1797379381,
-        "narHash": "sha256-Z8TZEdItpPlT7srAgpVuZqQOKiAGqqIn5HfdREJUAiQ=",
+        "lastModified": 1797491187,
+        "narHash": "sha256-f0M4qgAaFM4sm0O4vsAElH3LV+yOuYJpZERQJJtQyZU=",
         "owner": "Altirix",
         "repo": "agent-config",
-        "rev": "aa607dee833fcfe31a2933a7fb6737083ead8103",
+        "rev": "351c698c9f63e5e625c0be617473b8d2cf81765f",
         "type": "github"
       },
       "original": {
@@ -99,11 +100,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1797287157,
-        "narHash": "sha256-dL3GUs99rKWWby0I03rRYE1Yugan2OGTB/g0gZQQgV0=",
+        "lastModified": 1797491184,
+        "narHash": "sha256-gVo7f7YXR+IoyZOnI9nXzosOhB/QqJc+iMcO280w7Wk=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "122704fc2086dc22b735aa0983e7ed90a4a06771",
+        "rev": "d7d2896353b78d8ea14d05765187b1b38a94355f",
         "type": "github"
       },
       "original": {
@@ -135,11 +136,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796288735,
-        "narHash": "sha256-T8KUB70oTLD9fjeCP0yS2gNVD4FiVTParnFUtZy42oI=",
+        "lastModified": 1797089183,
+        "narHash": "sha256-8pBgmprtVWV3hA7J31K7NwHl9W8G9B27mjrBEAHa/yM=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "dd3cfcafd3168dacca0c76edcb40f60247041ade",
+        "rev": "ff8c1669a92f2e940794464130164ea73ed8c9a6",
         "type": "github"
       },
       "original": {
@@ -195,6 +196,23 @@
         "owner": "Mic92",
         "repo": "sops-nix",
         "type": "github"
+      }
+    },
+    "ui-ux-pro-max": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797394156,
+        "narHash": "sha256-8DHAWE4teVyeRZHtZ4qMpaF2Gl+TuxcNvDDhsz64XPE=",
+        "ref": "refs/heads/main",
+        "rev": "220148514edcea428b28176f25f9b5e47c702db2",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
       }
     },
     "vgpu4nixos": {
