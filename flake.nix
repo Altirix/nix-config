@@ -83,10 +83,13 @@
     {
       nixosConfigurations = hostConfigs // chromebooks.nixosConfigurations;
 
-      # The deploy tool, for `nix run .#homelab-deploy` where it isn't installed (modules/wsl.nix ships it), and the
-      # repo's .mcp.json.
+      # The deploy tool, for `nix run .#homelab-deploy` where it isn't installed (modules/wsl.nix ships it), the router's
+      # tool (modules/networking/router) and the repo's .mcp.json.
       packages = lib.recursiveUpdate chromebooks.packages {
         x86_64-linux.homelab-deploy = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/system/deploy/package.nix { };
+        x86_64-linux.homelab-router = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/networking/router/package.nix {
+          nodes = hostConfigs;
+        };
         x86_64-linux.mcp-json = nixpkgs.legacyPackages.x86_64-linux.callPackage ./modules/services/mcp/mcp-json.nix {
           nodes = hostConfigs;
         };
