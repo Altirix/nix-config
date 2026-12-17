@@ -48,6 +48,8 @@ let
 
   projects = lib.attrNames cfg.projects;
   gatewayPort = p: cfg.projects.${p};
+  # The exporters vmagent reads on this host, also on loopback (services/monitoring).
+  scrapePorts = lib.mapAttrsToList (_: s: s.port) (lib.attrByPath [ "homelab" "monitoring" "metrics" "scrape" ] { } config);
 
   # config/rea-gateway.json with the project's rea-gateway-project.json, checked by supergateway at build.
   gatewayConfig = p: pkgs.runCommand "rea-gateway-${p}.json"
@@ -80,10 +82,10 @@ in
   options.homelab.mcp.rea.projects = lib.mkOption {
     type = lib.types.attrsOf lib.types.port;
     default = { };
-    example = { firmware = 9100; };
+    example = { firmware = 8200; };
     description = ''
       REA projects, by name, for example one per repo that agents work from. Each value is the port of the
-      project's gateway, on loopback only, from 9100 up (away from the single servers' 81xx). A port stays with
+      project's gateway, on loopback only, from 8200 up (away from the single servers' 81xx and the exporters' 9xxx). A port stays with
       its project. Removing a project moves no other port. Each project gets its URLs and /var/lib/rea/<project>.
       Listing one project turns REA on.
     '';
@@ -138,8 +140,8 @@ in
           message = "mcp: REA project names are lowercase letters, digits and dashes";
         }
         {
-          assertion = lib.allUnique (lib.attrValues cfg.projects ++ [ cfg.port ]);
-          message = "mcp: every REA project needs a port of its own, not nginx's";
+          assertion = lib.allUnique (lib.attrValues cfg.projects ++ [ cfg.port ] ++ scrapePorts);
+          message = "mcp: every REA project needs a port of its own, not nginx's or an exporter's (homelab.monitoring.metrics.scrape)";
         }
         {
           # nginx's map (config/rea-nginx.conf) would take them for its own parameters.

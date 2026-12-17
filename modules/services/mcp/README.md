@@ -340,7 +340,7 @@ Decompiles with Ghidra, reads APKs with JADX, runs samples and unpacks firmware.
 own (`rea@<project>.service`, `config/rea-gateway.json`), which starts a REA for each MCP session, so agents never
 close or replace each other's target; a session idle for 30 minutes ends, and its REA with it. nginx on 8101
 (`homelab.mcp.rea.port`, `config/rea-nginx.conf`, reached through the router's `nix-config: labs: edge to rea`) is
-the only way in, the gateways (each project's port in `homelab.mcp.rea.projects`, 9100 up) only listen on loopback:
+the only way in, the gateways (each project's port in `homelab.mcp.rea.projects`, 8200 up) only listen on loopback:
 
 ```
 https://mcp.peacocks.me/rea/<project>/mcp       the project's server
@@ -354,7 +354,7 @@ A repo's `.mcp.json` points at its project:
 { "mcpServers": { "rea": { "type": "http", "url": "https://mcp.peacocks.me/rea/<project>/mcp" } } }
 ```
 
-`sm2262` (9103) is the SM2262 controller's. `scratch` (9102) is any agent's, for a one-off sample that needs no project of its own: everything in it is shared
+`sm2262` (8203) is the SM2262 controller's. `scratch` (8202) is any agent's, for a one-off sample that needs no project of its own: everything in it is shared
 with every agent using it, so nothing there should be private. This repo's `.mcp.json` has it as `rea-scratch`, and `rea-scratch-cli` for its `cli/mcp`.
 
 Adding a project is a line in `hosts/virtual/rea` and a deploy, the edge needs nothing. Each session takes

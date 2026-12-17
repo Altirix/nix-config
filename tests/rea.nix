@@ -22,7 +22,7 @@ in
 
       homelab.mcp.rea = {
         dynamic = true;
-        projects = { alpha = 9100; beta = 9101; };
+        projects = { alpha = 8200; beta = 8201; };
         toolset = "firmware";
       };
 
