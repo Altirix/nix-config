@@ -127,7 +127,7 @@ These commands were not run on the router yet. Run them one at a time, and look 
    /certificate sign router-ca
    /certificate add name=router-rest common-name=10.10.0.1 subject-alt-name=IP:10.10.0.1 key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
    /certificate sign router-rest ca=router-ca
-   /ip service set www-ssl certificate=router-rest address=10.10.0.0/24 disabled=no
+   /ip service set www-ssl certificate=router-rest available-from=10.10.0.0/24 disabled=no
    /user group add name=nix-config policy=read,write,rest-api
    /user add name=nix-config group=nix-config address=10.10.0.0/24 password=<the password>
    /certificate export-certificate router-ca file-name=router-ca type=pem
