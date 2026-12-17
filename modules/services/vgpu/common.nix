@@ -31,7 +31,23 @@ let
     usePersistenced = false;
     inherit zipFilename;
     vgpuPatcher = null;
+    postPatch = lib.optionalString (!guest) hostKernelFixes;
   };
+
+  # Linux 6.12.120 backported half of 6.17's irqbypass rework: `producer.token` became `eventfd`, and
+  # irq_bypass_register_producer takes (producer, eventfd). The driver knows only the old call and 6.17's
+  # (producer, eventfd, irq), so without `token` and without the 6.17 form it now passes the eventfd. `producer.irq`
+  # is still set by the driver in that case. --replace-fail stops the build when a release changes these lines:
+  # check then whether the driver handles the two-argument form itself, and drop this.
+  hostKernelFixes = ''
+    substituteInPlace kernel/nvidia-vgpu-vfio/nvidia-vgpu-vfio.c --replace-fail \
+      '#else
+        ret = irq_bypass_register_producer(&vgpu_dev->intr_info.msix[vector].producer);' \
+      '#elif !defined(NV_IRQ_BYPASS_PRODUCER_HAS_TOKEN)
+        ret = irq_bypass_register_producer(&vgpu_dev->intr_info.msix[vector].producer, trigger);
+    #else
+        ret = irq_bypass_register_producer(&vgpu_dev->intr_info.msix[vector].producer);'
+  '';
   packaged = "${if guest then "grid" else "vgpu"}_${lib.replaceStrings [ "." ] [ "_" ] cfg.release}";
   driver = if r != null then fromRelease else nvidiaPackages.${packaged};
 in
