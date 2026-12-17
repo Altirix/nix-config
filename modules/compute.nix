@@ -197,10 +197,13 @@ in
         profiles = [
           {
             name = "default";
+            # 32 GiB: a NixOS closure and a generation or two of it, the pool's own default filled up on llm, mcp
+            # and mcp-web. A VM that needs more sets homelab.vm.disk.
             devices.root = {
               path = "/";
               pool = "nvme";
               type = "disk";
+              size = "32GiB";
             };
             devices.eth0 = labsNic;
           }

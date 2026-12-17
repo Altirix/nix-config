@@ -38,9 +38,10 @@
     disk = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "32GiB";
+      example = "64GiB";
       description = ''
-        Size of the root disk. Null keeps the disk size of the storage pool. A change applies at the next restart.
+        Size of the root disk. Null keeps the 32 GiB of the default Incus profile (modules/compute.nix). A change
+        applies at the next restart.
         A disk only grows. The root partition and filesystem follow it at boot (growPartition, autoResize).
       '';
     };

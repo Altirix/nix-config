@@ -7,8 +7,6 @@
   homelab.vm = {
     cpus = 2;
     memory = "4GiB";
-    # Open WebUI's closure (Python, its ML libraries) did not fit the pool's default disk.
-    disk = "32GiB";
   };
 
   homelab.bifrost = {
