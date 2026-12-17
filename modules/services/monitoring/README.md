@@ -25,7 +25,6 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Every host's metrics: CPU, memory, disks, network, systemd units, ZFS, the clock | node_exporter, vmagent | VictoriaMetrics |
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
 | Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
-| Octopus Energy: rates, standing charges, daily use and cost, tariff comparisons (`homelab.home-assistant.metrics`) | Home Assistant's prometheus integration, vmagent on `hass` | VictoriaMetrics |
 | Incus instances on each hypervisor: CPU, memory, disk, network, processes (`homelab.incus.metrics`) | Incus's `/1.0/metrics` with a metrics-only certificate, vmagent ([incus README](../incus/README.md#metrics)) | VictoriaMetrics |
 | PostgreSQL on every host that runs it (partdb, paperless, inventree, balance): connections, transactions, rows, locks, deadlocks, database sizes, cache hits | postgres_exporter on loopback as the role `postgres-exporter` (`pg_monitor`: statistics, never a table), vmagent (`postgres.nix`) | VictoriaMetrics |
 | Backups: when each restic job last succeeded (`restic-backups-offsite`, `-maintenance`) | a line in node_exporter's textfile collector after each success (services/backup) | VictoriaMetrics |
@@ -99,17 +98,12 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | MCP | tool calls per target, tool and client, failed calls by outcome, latency per route, rate-limited and refused clients, and the probe: each endpoint up, its tools, the probe's time and last run. The probe's own calls are left out of the use panels | `config/dashboards/mcp.json` |
 | Homelab | LLM | Bifrost per virtual key: requests, tokens, cost (as the provider reports it) per key and model, refusals (402, 429), then upstream latency per model, provider errors and each provider key's health | `config/dashboards/llm.json` |
 | Homelab | Sites | each https site: up, status, certificate days left, response time, and up over time | `config/dashboards/sites.json` |
-| Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
 | Monitoring | VictoriaMetrics - single-node, VictoriaMetrics - vmagent, VictoriaMetrics - vmalert, VictoriaLogs - single-node, ntfy App | the monitoring stack itself: ingestion, disk, slow queries, each host's scrapes and what it holds back, rule runs, ntfy's messages | the projects' own (`dashboards/`, ntfy's `examples/grafana-dashboard`), from the source of what runs |
 | Ceph | Cluster, Cluster - Advanced, OSD Overview, OSD device details, Pools Overview, Pool Details, RBD Overview, RBD Details, Host Overview, Host Details | the cluster | Ceph's source, `monitoring/ceph-mixin` (`collector.ceph`) |
 
 Grafana doesn't save changes over them. To change one of ours, edit it in Grafana, export it as JSON (Share,
 Export) and replace the file. To move Node Exporter Full to a new revision, change `rev` and `hash` in
 `grafana.nix`. Ceph's follow the Ceph in nixpkgs.
-
-The Energy dashboard shows a day's use and cost once Octopus has the readings, usually a day later (Home Assistant's
-README). A tariff on two or three rates also has a sensor per band (`_off_peak`, `_standard`, `_peak`): the totals
-leave them out. Export meters are not sent at all (`metricsExclude` in `hosts/virtual/hass`).
 
 Explore queries VictoriaMetrics in PromQL/[MetricsQL](https://docs.victoriametrics.com/victoriametrics/metricsql/)
 and VictoriaLogs in [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/):

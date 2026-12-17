@@ -169,6 +169,5 @@ in
       https = true;
       locations."/" = "http://127.0.0.1:${toString config.homelab.ntfy.port}/";
     };
-
   };
 }

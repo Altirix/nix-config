@@ -192,7 +192,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     status, body = grafana("/api/datasources", user="alice")
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
     status, body = grafana("/api/search?type=dash-db", user="alice")
-    uids = ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "homelab-router", "homelab-edge")
+    uids = ("homelab-hosts", "homelab-logs", "homelab-sites", "homelab-router", "homelab-edge")
     uids += ("homelab-mcp", "homelab-llm")
     for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
@@ -219,7 +219,7 @@ with subtest("Edge traffic: each panel's query reads the edge's access lines"):
     for line in (
         {"site": "ntfy.test", "client": "192.0.2.7", "user": "phone", "path": "/alerts/json", "status": 200},
         {"site": "ntfy.test", "client": "192.0.2.8", "path": "/wp-login.php", "status": 401},
-        {"site": "hass.test", "client": "192.0.2.7", "user": "alice", "path": "/", "status": 502},
+        {"site": "wiki.test", "client": "192.0.2.7", "user": "alice", "path": "/", "status": 502},
     ):
         sender.succeed(f"logger -t nginx_access {shlex.quote(json.dumps(common | line))}")
     status, body = grafana("/api/dashboards/uid/homelab-edge", user="alice")
@@ -242,7 +242,7 @@ with subtest("Edge traffic: each panel's query reads the edge's access lines"):
 
     collector.wait_until_succeeds(
         "curl -sf http://127.0.0.1:9427/select/logsql/query --data-urlencode 'query=SYSLOG_IDENTIFIER:nginx_access'"
-        " | grep -q hass.test",
+        " | grep -q wiki.test",
         timeout=180,
     )
     # Every panel's query is valid LogsQL.
@@ -253,7 +253,7 @@ with subtest("Edge traffic: each panel's query reads the edge's access lines"):
 
     assert (stat("Requests"), stat("Clients"), stat("Refused"), stat("Server errors")) == ("3", "2", "1", "1"), answers
     sites = {r["metric"]["site"] for r in json.loads(answers["Sites"])["data"]["result"]}
-    assert sites == {"ntfy.test", "hass.test"}, answers["Sites"]
+    assert sites == {"ntfy.test", "wiki.test"}, answers["Sites"]
     failed = [json.loads(line) for line in answers["Failed requests (5xx)"].splitlines()]
     assert len(failed) == 1 and '"status": 502' in failed[0]["_msg"], answers["Failed requests (5xx)"]
 
