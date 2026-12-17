@@ -5,11 +5,16 @@
 token=$(< "$CREDENTIALS_DIRECTORY/token")
 silent=$STATE_DIRECTORY/silent
 
-post() {
-  curl -sSf -H "Authorization: Bearer $token" "$@" "$NTFY/alerts" > /dev/null
+# ntfy may still be starting: a deploy or a new secret restarts it just before this runs.
+ask() {
+  curl -sSf --retry 10 --retry-connrefused --retry-delay 2 -H "Authorization: Bearer $token" "$@"
 }
 
-heartbeats=$(curl -sSf -H "Authorization: Bearer $token" "$NTFY/heartbeat/json?poll=1&since=$SILENCE" | wc -l)
+post() {
+  ask "$@" "$NTFY/alerts" > /dev/null
+}
+
+heartbeats=$(ask "$NTFY/heartbeat/json?poll=1&since=$SILENCE" | wc -l)
 
 if ((heartbeats > 0)); then
   if [[ -e $silent ]]; then
