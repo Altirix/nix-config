@@ -2,7 +2,7 @@
 
 # vmalert on the collector: it checks the rules in config/alerts.yml against VictoriaMetrics every minute and writes
 # their state back (the ALERTS series). Grafana shows the rules and what fires (Alerting, through VictoriaMetrics'
-# -vmalert.proxyURL). With `ntfy` set, Alertmanager on loopback sends what fires to that ntfy topic
+# -vmalert.proxyURL), so do vmalert's own pages (/metrics/vmalert/ on the query port, collector.nix). With `ntfy` set, Alertmanager on loopback sends what fires to that ntfy topic
 # (config/alertmanager.yml). Without it nothing is sent anywhere.
 let
   cfg = config.homelab.monitoring.alerts;
@@ -19,6 +19,8 @@ let
   ruleFiles = [ ./config/alerts.yml ] ++ lib.optional collector.ceph cephRules;
 
   alertmanagerPort = 9093;
+  alertmanagerPrefix = "/alertmanager";
+  alertmanager = "http://127.0.0.1:${toString alertmanagerPort}";
   vmalertPort = 8880;
   passwordFile = "/run/credentials/alertmanager.service/ntfy-password";
 
@@ -77,8 +79,30 @@ in
   }
 
     (lib.mkIf (cfg.ntfy != null) {
-      homelab.monitoring.alerts.notifier = lib.mkDefault "http://127.0.0.1:${toString alertmanagerPort}";
-      homelab.monitoring.metrics.scrape.alertmanager.port = alertmanagerPort;
+      homelab.monitoring.alerts.notifier = lib.mkDefault "http://127.0.0.1:${toString alertmanagerPort}${alertmanagerPrefix}";
+      homelab.monitoring.metrics.scrape.alertmanager = {
+        port = alertmanagerPort;
+        path = "${alertmanagerPrefix}/metrics";
+      };
+
+      # Its UI on the query port, behind the front door's sign-in: alerts, silences, status. A signed-in user can
+      # add and expire silences. Alerts come only from vmalert on loopback, nobody posts one from here.
+      services.nginx.virtualHosts.query.locations = {
+        "${alertmanagerPrefix}/" = {
+          proxyPass = alertmanager;
+          extraConfig = "limit_except GET { deny all; }";
+        };
+        # Only someone the front door signed in changes them, not home's plain access to this port ($grafana_user,
+        # grafana.nix).
+        "~ ^${alertmanagerPrefix}/api/v2/(silences|silence/[^/]+)$" = {
+          proxyPass = alertmanager;
+          extraConfig = ''
+            if ($request_method != GET) { set $silence_writer $grafana_user; }
+            if ($request_method = GET) { set $silence_writer reader; }
+            if ($silence_writer = "") { return 403; }
+          '';
+        };
+      };
 
       services.prometheus.alertmanager = {
         enable = true;
@@ -88,8 +112,12 @@ in
         configText = builtins.replaceStrings [ "@url@" "@heartbeatUrl@" "@passwordFile@" ]
           [ cfg.ntfy "${dirOf cfg.ntfy}/heartbeat" passwordFile ]
           (builtins.readFile ./config/alertmanager.yml);
-        # Alone, it gossips with peers on every address.
-        extraFlags = [ "--cluster.listen-address=" ];
+        # Alone, it gossips with peers on every address. The external URL is the site's, its path the prefix for
+        # every route (UI, API, /metrics): the query port serves it there.
+        extraFlags = [
+          "--cluster.listen-address="
+          "--web.external-url=${lib.removeSuffix "/" config.homelab.monitoring.grafana.url}${alertmanagerPrefix}/"
+        ];
       };
 
       # amtool, for silences (README.md).

@@ -2,12 +2,13 @@
 
 # The collector: VictoriaLogs (every host's journal, default.nix) and VictoriaMetrics (every host's metrics,
 # metrics.nix), with Grafana (grafana.nix) and vmalert (alerts.nix) on top. All of them listen on loopback. nginx
-# puts only the write paths on the insert port (every sender) and only Grafana and VictoriaLogs' queries on 9427, so
-# senders can add lines and samples but never read, delete or manage them. Who reaches which port is the router's call
+# puts only the write paths on the insert port (every sender) and only reads on 9427 (Grafana, the UIs of VictoriaLogs,
+# VictoriaMetrics, vmalert and Alertmanager), so senders can add lines and samples but never read, delete or manage them. Who reaches which port is the router's call
 # (README.md). The router itself sends syslog to VictoriaLogs directly, UDP 5514, which only takes it from the router's
 # address. The query side is published (homelab.publish) for a front door with sign-in.
 let
   cfg = config.homelab.monitoring.collector;
+  metrics = "http://127.0.0.1:${toString cfg.metricsPort}";
   inherit (lib) mkOption types;
 in
 {
@@ -48,7 +49,10 @@ in
     queryPort = mkOption {
       type = types.port;
       default = 9427;
-      description = "Port that serves Grafana and VictoriaLogs' web UI (/select/vmui).";
+      description = ''
+        Port that serves Grafana (/), VictoriaLogs' UI (/select/vmui/), VictoriaMetrics' UI (/metrics/vmui/, with
+        vmalert's at /metrics/vmalert/) and Alertmanager's (/alertmanager/).
+      '';
     };
   };
 
@@ -94,6 +98,22 @@ in
           listen = [{ addr = "0.0.0.0"; port = cfg.queryPort; }];
           locations = {
             "/select/".proxyPass = "http://127.0.0.1:${toString cfg.logsPort}";
+            # VictoriaMetrics' UI, vmui, and only what it reads: queries (it POSTs query_range), labels, series,
+            # export, the status pages, its relabeling and WITH tools. Writes, imports, deletes, snapshots and
+            # /internal/ stay out. vmui asks its API at /metrics/prometheus/.
+            "~ ^/metrics/(vmui/|prometheus/vmui/|(prometheus/)?api/v1/(query|query_range|query_exemplars|labels|label/[^/]+/values|series|series/count|export|metadata|status/(tsdb|top_queries|active_queries|metric_names_stats|buildinfo))$|(prometheus/)?(metric-relabel-debug|expand-with-exprs)$)" = {
+              proxyPass = metrics;
+              extraConfig = "rewrite ^/metrics(/.*)$ $1 break;";
+            };
+            # vmalert's own pages and API, through VictoriaMetrics' -vmalert.proxyURL. Read only.
+            "~ ^/metrics/(prometheus/)?vmalert/" = {
+              proxyPass = metrics;
+              extraConfig = ''
+                limit_except GET { deny all; }
+                rewrite ^/metrics(/.*)$ $1 break;
+              '';
+            };
+            "/metrics/".return = "403";
             "/" = {
               proxyPass = "http://127.0.0.1:${toString config.services.grafana.settings.server.http_port}";
               proxyWebsockets = true;

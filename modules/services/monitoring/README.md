@@ -67,7 +67,7 @@ Everything listens on loopback. nginx on the VM puts two ports on labs:
 | Port | Paths | For |
 |---|---|---|
 | `9428` | `/insert/` (VictoriaLogs), `/api/v1/write` and `/opentelemetry/v1/metrics` (VictoriaMetrics) | every sender. It can add lines and samples, never read or delete them |
-| `9427` | `/` (Grafana), `/select/` (VictoriaLogs' queries and its UI at `/select/vmui`) | the edge's front door, home |
+| `9427` | `/` (Grafana), `/select/` (VictoriaLogs), `/metrics/` (VictoriaMetrics and vmalert, reads only), `/alertmanager/` (reads; silences from a front door's user only). The UIs are in the table below | the edge's front door, home |
 | `5514` UDP | syslog | the router only |
 
 A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can still flood or
@@ -104,6 +104,18 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 Grafana doesn't save changes over them. To change one of ours, edit it in Grafana, export it as JSON (Share,
 Export) and replace the file. To move Node Exporter Full to a new revision, change `rev` and `hash` in
 `grafana.nix`. Ceph's follow the Ceph in nixpkgs.
+
+Each part has its own UI on the site too, behind the same sign-in:
+
+| UI | Path | Shows |
+|---|---|---|
+| VictoriaLogs | `/select/vmui/` | log queries in LogsQL, the live tail |
+| VictoriaMetrics (vmui) | `/metrics/vmui/` | queries, raw samples, cardinality, top and active queries, relabeling, and vmalert's rules and notifiers (Alerting) |
+| vmalert | `/metrics/vmalert/` | each rule group, the alerts that fire and their last check |
+| Alertmanager | `/alertmanager/` | alerts as Alertmanager groups them, silences: add, edit, expire |
+
+The VictoriaMetrics paths pass only what its UI reads. Writes, imports, deletes, snapshots and `/internal/` get 403.
+Alertmanager takes silences only from a user the front door signed in, never alerts.
 
 Explore queries VictoriaMetrics in PromQL/[MetricsQL](https://docs.victoriametrics.com/victoriametrics/metricsql/)
 and VictoriaLogs in [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/):
@@ -176,10 +188,10 @@ Alertmanager on the VM (`127.0.0.1:9093`, `config/alertmanager.yml`) sends what 
 | Account | `alertmanager`, password `ntfy-password` in `hosts/virtual/monitoring/secrets.yaml` |
 | Way out | `10.0.0.1:443` only, router rule `labs: monitoring to ntfy` |
 
-To silence an alert for a time, on the VM:
+To silence an alert for a time, use Silences at `/alertmanager/` on the site, or on the VM:
 
 ```sh
-amtool --alertmanager.url=http://127.0.0.1:9093 silence add alertname=HostRebooted --duration=2h --comment=maintenance
+amtool --alertmanager.url=http://127.0.0.1:9093/alertmanager silence add alertname=HostRebooted --duration=2h --comment=maintenance
 ```
 
 Without `alerts.ntfy`, there is no Alertmanager and nothing goes out.
