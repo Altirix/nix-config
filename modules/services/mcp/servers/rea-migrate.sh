@@ -42,7 +42,10 @@ for dir in "$root"/*/; do
   case $code in
     2??) echo "project made" ;;
     409) echo "project exists, kept" ;;
-    *) echo "cannot make project $project (HTTP $code), its folder stays" >&2; continue ;;
+    *)
+      echo "cannot make project $project (HTTP $code), its folder stays" >&2
+      continue
+      ;;
   esac
 
   failed=0
@@ -51,7 +54,10 @@ for dir in "$root"/*/; do
     code=$(call -X PUT --data-binary "@$sample" "$portal/projects/$project/samples/$(jq -rn --arg n "$name" '$n|@uri')")
     case $code in
       2??) echo "sample $name" ;;
-      *) echo "cannot upload $name (HTTP $code)" >&2; failed=1 ;;
+      *)
+        echo "cannot upload $name (HTTP $code)" >&2
+        failed=1
+        ;;
     esac
   done < <(find "$dir/samples" -maxdepth 1 -type f -print0)
 
