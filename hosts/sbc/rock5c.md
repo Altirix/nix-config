@@ -1,6 +1,6 @@
 # Printers (ROCK 5C / 5C Lite)
 
-`hosts/sbc/alluvium` and `hosts/sbc/basidium` are Klipper hosts on ROCK 5C Lites (RK3582). With
+`hosts/sbc/silt` and `hosts/sbc/loam` are Klipper hosts on ROCK 5C Lites (RK3582). With
 `homelab.hardware.rock5c.unlocked`, U-Boot only fails what the chip's OTP marks bad, not the
 vendor's fixed 2x A76 / no GPU. Usually most of the chip comes back, rarely all of it.
 
@@ -10,8 +10,8 @@ U-Boot to the eMMC's raw sectors. Erase an old loader in SPI flash first if `/de
 the board boots SPI before eMMC:
 
 ```sh
-nix run github:nix-community/nixos-anywhere -- --flake .#alluvium --build-on remote --copy-host-keys root@<ip>
-ssh admin@alluvium sudo rock5c-install-uboot /dev/mmcblk0   # the eMMC, check lsblk
+nix run github:nix-community/nixos-anywhere -- --flake .#silt --build-on remote --copy-host-keys root@<ip>
+ssh admin@silt sudo rock5c-install-uboot /dev/mmcblk0   # the eMMC, check lsblk
 ```
 
 Add the host key to `.sops.yaml` as in the top-level README.
@@ -39,7 +39,7 @@ done
 
 Set `gpuShaderMask` to `0x50005` without the core that faults.
 
-Mainsail is on `http://alluvium.local`. `printer.cfg` only seeds
+Mainsail is on `http://silt.local`. `printer.cfg` only seeds
 `/var/lib/moonraker/config/printer.cfg` on first start, edit the live copy from Mainsail.
 
 The on-board AIC8800D80 (USB Wi-Fi 6 / BT 5.4) has no mainline driver, `homelab.hardware.rock5c.wifi`

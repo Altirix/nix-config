@@ -43,7 +43,7 @@ Last update: 2026-12-13.
 ## Not tested, verify on the router
 
 1. The commands of the README's Set up. They are from the manual, not from a router.
-2. REST with a group that has only `read`, `write`, `rest-api`: read, add, change, remove (`DELETE`) and move.
+2. REST with a group that has only `read`, `write`, `api`, `rest-api`: read, add, change, remove (`DELETE`) and move.
 3. The provider's requests against RouterOS 7.24. The stand-in was written from the provider's own requests.
 4. `place-before` on a real `PUT`, and the move. The tool reads the router after each apply and fails when an item
    is still in the wrong place.

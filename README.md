@@ -51,6 +51,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
+| [modules/desktop/README.md](modules/desktop/README.md) | the main PC: install, Secure Boot, switching between NixOS and Windows, the Windows VM |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
 | [docs/scope-usability.md](docs/scope-usability.md) | what host-driven config covers |
 

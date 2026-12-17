@@ -24,6 +24,13 @@
       url = "github:mrzenc/fastapi-dls-nixos";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Secure Boot for the desktops (modules/system/secure-boot.nix). Anti-cheat on the Windows side of a dual boot needs
+    # Secure Boot on, so NixOS boots signed too. pre-commit is only its dev tooling, "" drops it.
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.pre-commit.follows = "";
+    };
     # KiCad master, REA, the MCP servers (modules/packages.nix), Balance and its module (modules/services/balance), built
     # and cached by that repo's CI. Its own nixpkgs, not this one: a host only gets the cached builds while it asks for
     # the same derivations.

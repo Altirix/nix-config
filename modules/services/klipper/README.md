@@ -4,7 +4,7 @@ Klipper, Moonraker and Mainsail on a printer SBC. Mainsail is the web UI. Moonra
 
 | Item | Value |
 |---|---|
-| Hosts | `alluvium`, `basidium` (`hosts/sbc`, [hosts/sbc/rock5c.md](../../../hosts/sbc/rock5c.md)) |
+| Hosts | `silt`, `loam` (`hosts/sbc`, [hosts/sbc/rock5c.md](../../../hosts/sbc/rock5c.md)) |
 | Enabled by | `modules/printer.nix`. Each host imports it and sets `printerConfig`. |
 | Address | `http://<host>.local`, port 80 |
 | Live config | `/var/lib/moonraker/config/printer.cfg` |
