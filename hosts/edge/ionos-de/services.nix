@@ -105,7 +105,8 @@ in
       from = [ "balance" ];
     };
 
-    # modules/services/monitoring: Grafana, and VictoriaLogs' own UI at /select/vmui.
+    # modules/services/monitoring: Grafana, and the UIs of VictoriaLogs (/select/vmui/), VictoriaMetrics (/metrics/vmui/),
+    # vmalert (/metrics/vmalert/) and Alertmanager (/alertmanager/).
     monitoring = {
       domains = [ "monitoring.peacocks.me" ];
       https = true;

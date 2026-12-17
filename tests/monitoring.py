@@ -5,12 +5,13 @@ import tempfile
 
 # tests/monitoring.nix: a collector and one sender.
 
-def grafana(path, user=None, node=None):
-    """Status and body of a request to Grafana through nginx on the collector."""
+def grafana(path, user=None, node=None, method="GET", data=None):
+    """Status and body of a request to the query port on the collector: Grafana, and the UIs under it."""
     node = node or sender
     host = "127.0.0.1" if node is collector else "collector"
     header = f"-H 'X-Forwarded-User: {user}'" if user else ""
-    out = node.succeed(f"curl -sS -o /tmp/body -w '%{{http_code}}' {header} 'http://{host}:9427{path}'")
+    body = f"-H 'Content-Type: application/json' --data-raw '{data}'" if data is not None else ""
+    out = node.succeed(f"curl -sS -X {method} -o /tmp/body -w '%{{http_code}}' {header} {body} 'http://{host}:9427{path}'")
     return int(out), node.succeed("cat /tmp/body")
 
 
@@ -133,7 +134,7 @@ with subtest("ntfy: only the phone reads, only Alertmanager publishes"):
 
 with subtest("ntfy: an alert sent to Alertmanager reaches the phone's topic"):
     collector.succeed(
-        "curl -sf -H 'Content-Type: application/json' http://127.0.0.1:9093/api/v2/alerts"
+        "curl -sf -H 'Content-Type: application/json' http://127.0.0.1:9093/alertmanager/api/v2/alerts"
         " -d '[{\"labels\": {\"alertname\": \"MonitoringTest\", \"instance\": \"sender\"},"
         " \"annotations\": {\"summary\": \"from the test\"}}]'"
     )
@@ -189,6 +190,38 @@ with subtest("Grafana: no user without a front door, whatever the header says"):
     assert status == 401, status
     status, _ = grafana("/api/user", user="alice", node=collector)
     assert status == 401, status
+
+with subtest("the UIs on the query port: they read, and only a front door's user silences"):
+    # As the edge reaches them: VictoriaMetrics' vmui and its API, vmalert's rules through it, Alertmanager's.
+    status, body = grafana("/metrics/vmui/", user="alice")
+    assert status == 200 and "<html" in body.lower(), status
+    status, body = grafana("/metrics/prometheus/api/v1/query_range?query=up&start=-5m&step=60", user="alice", method="POST")
+    assert status == 200 and '"result":[{' in body, (status, body)
+    status, body = grafana("/metrics/prometheus/vmalert/api/v1/rules", user="alice")
+    assert status == 200 and "Watchdog" in body, (status, body)
+    status, body = grafana("/alertmanager/api/v2/status", user="alice")
+    assert status == 200 and "versionInfo" in body, (status, body)
+    # Nothing that writes, deletes or manages gets through, whoever asks.
+    for method, path in (("GET", "/metrics/api/v1/admin/tsdb/delete_series?match[]=up"),
+                         ("POST", "/metrics/api/v1/import"), ("GET", "/metrics/internal/force_flush"),
+                         ("GET", "/metrics/snapshot/create"), ("POST", "/alertmanager/api/v2/alerts")):
+        status, body = grafana(path, user="alice", method=method, data="[]" if method == "POST" else None)
+        assert status == 403, (method, path, status, body)
+    status, body = grafana("/metrics/prometheus/api/v1/query?query=count(up)", user="alice")
+    assert '"result":[{' in body, body
+    # A silence: the front door's user adds and expires it. The same request from anywhere else is refused.
+    silence = json.dumps({"matchers": [{"name": "alertname", "value": "Test", "isRegex": False, "isEqual": True}],
+                          "startsAt": "2026-01-01T00:00:00Z", "endsAt": "2099-01-01T00:00:00Z",
+                          "createdBy": "alice", "comment": "test"})
+    status, body = grafana("/alertmanager/api/v2/silences", user="alice", method="POST", data=silence)
+    assert status == 200, (status, body)
+    sid = json.loads(body)["silenceID"]
+    status, body = grafana("/alertmanager/api/v2/silences", user="alice", node=collector, method="POST", data=silence)
+    assert status == 403, (status, body)
+    status, body = grafana(f"/alertmanager/api/v2/silence/{sid}", user="alice", node=collector, method="DELETE")
+    assert status == 403, (status, body)
+    status, body = grafana(f"/alertmanager/api/v2/silence/{sid}", user="alice", method="DELETE")
+    assert status == 200, (status, body)
 
 with subtest("Grafana: the provisioned datasources and dashboards"):
     status, body = grafana("/api/datasources", user="alice")
