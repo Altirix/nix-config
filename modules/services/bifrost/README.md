@@ -4,7 +4,7 @@ Bifrost is the gateway for LLMs in the lab. It gives one API in front of the mod
 Anthropic API (`/anthropic/v1/messages`) and the OpenAI API (`/v1/chat/completions`). Each client has its own
 virtual key. Each key can have a budget, a rate limit and a model list.
 
-Claude Code and Open WebUI use it. It runs on `hosts/virtual/llm` (`llm.labs.internal`, `10.100.2.15`).
+Claude Code, the agents on dev and Open WebUI use it. It runs on `hosts/virtual/llm` (`llm.labs.internal`, `10.100.2.15`).
 
 ## How it works
 

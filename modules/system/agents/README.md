@@ -1,7 +1,7 @@
 # agents
 
-This module sets up coding agents (Claude Code) on a workstation. Today only the WSL distro uses it
-(`homelab.agents.enable` in `hosts/wsl/wsl`). It uses the shared setup from Altirix/agent-config, and the
+This module sets up coding agents (Claude Code) on a workstation. The WSL distro and dev use it
+(`homelab.agents.enable` in `hosts/wsl/wsl` and `hosts/virtual/dev`). It uses the shared setup from Altirix/agent-config, and the
 `delegate-mcp` and `narsil-mcp` servers from Altirix/nix-packages.
 
 ## What it installs
