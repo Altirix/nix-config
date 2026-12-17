@@ -13,6 +13,9 @@ let
       readinessAddr = "off";
       # Its Prometheus metrics, scraped by vmagent (modules/services/monitoring).
       statsAddr = "127.0.0.1:${toString statsPort}";
+      # Every series names the client, as nginx put it in X-Web-User (token client or signed-in user, `mcp-probe` for
+      # the probe). The values are the lab's clients, a short list.
+      metrics.fields.add.client = ''request.headers["x-web-user"]'';
       logging.format = "json";
     };
     # MCP messages are buffered whole to read them, results run to megabytes (REA's decompiles, browser screenshots).

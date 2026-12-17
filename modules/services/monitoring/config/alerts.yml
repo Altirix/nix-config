@@ -136,6 +136,28 @@ groups:
           summary: "{{ $labels.target }}'s certificate ends in {{ $value | humanize }} days"
 
   # postgres.nix, on every host that runs PostgreSQL.
+  # The MCP probe on the edge (modules/services/web/probe.nix) opens a session on each audited endpoint every 5 minutes,
+  # through agentgateway, and writes the result to node_exporter's textfile directory.
+  - name: mcp
+    interval: 1m
+    rules:
+      # Three runs in a row: one slow start of a server is no alert.
+      - alert: McpTargetDown
+        expr: mcp_probe_up == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MCP {{ $labels.target }} ({{ $labels.site }}) does not answer initialize and tools/list"
+
+      # The file keeps its last values when the probe stops. Three missed runs: timer off, unit failing or hung.
+      - alert: McpProbeStale
+        expr: time() - mcp_probe_last_run_timestamp_seconds > 900
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: the MCP probe last ran {{ $value | humanizeDuration }} ago"
+
   - name: postgres
     interval: 1m
     rules:

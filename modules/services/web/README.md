@@ -193,7 +193,7 @@ To revoke a token, remove the client from `tokens` and remove its secret. To rot
 | 443 | all | nginx, when a site has `https` |
 | 4180 and up | 127.0.0.1 | oauth2-proxy, one for each `sso` site, and one for all `oauth` sites |
 | 15100 | 127.0.0.1 | agentgateway, for `audit` sites |
-| 15020 | 127.0.0.1 | agentgateway statistics |
+| 15020 | 127.0.0.1 | agentgateway statistics, for vmagent. Each series has the label `client` (X-Web-User) |
 
 ## Probe
 
@@ -222,6 +222,9 @@ that name.
 | `/var/lib/mcp-probe/mcp.prom` | The last results, always |
 | `<textfileDir>/mcp-probe.prom` | A copy for node_exporter, on hosts that set `homelab.monitoring.metrics.textfileDir` |
 | Journal, `mcp-probe.service` | One line for each target: up with the tool count, or down with the error |
+
+The MCP dashboard shows them, and `McpTargetDown` and `McpProbeStale` alert on them
+([monitoring README](../monitoring/README.md#alerts)).
 
 Run it now: `systemctl start mcp-probe`.
 

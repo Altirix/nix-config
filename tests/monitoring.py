@@ -78,6 +78,7 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
     names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
     names += ("RouterUnreachable", "GpuHot", "AlertmanagerNotificationsFailing", "VmagentBacklog")
+    names += ("McpTargetDown", "McpProbeStale")
     for name in names:
         assert name in rules, rules
 
@@ -191,6 +192,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
     status, body = grafana("/api/search?type=dash-db", user="alice")
     uids = ("homelab-hosts", "homelab-logs", "homelab-energy", "homelab-sites", "homelab-router", "homelab-edge")
+    uids += ("homelab-mcp", "homelab-llm")
     for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
     for folder in ("Homelab", "Ceph", "Monitoring"):
@@ -253,6 +255,61 @@ with subtest("Edge traffic: each panel's query reads the edge's access lines"):
     assert sites == {"ntfy.test", "hass.test"}, answers["Sites"]
     failed = [json.loads(line) for line in answers["Failed requests (5xx)"].splitlines()]
     assert len(failed) == 1 and '"status": 502' in failed[0]["_msg"], answers["Failed requests (5xx)"]
+
+with subtest("MCP and LLM: each panel's query and each MCP alert reads what the exporters write"):
+    # Two scrapes of each recorded /metrics, 2 and 1 minutes ago: counters and histograms grow, gauges stay, and the
+    # probe's last run is the scrape's own time, as the probe writes it.
+    now = int(collector.succeed("date +%s"))
+    lines = []
+    for name in ("agentgateway.prom", "bifrost.prom", "mcp-probe.prom"):
+        for line in open(f"{FIXTURES}/{name}"):
+            if line.startswith("#") or not line.strip():
+                continue
+            series, value = line.rsplit(" ", 1)
+            metric = series.split("{")[0]
+            for scrape, ago in enumerate((120, 60), start=1):
+                if metric.endswith("_timestamp_seconds"):
+                    v = now - ago
+                elif metric.endswith(("_total", "_bucket", "_count", "_sum")):
+                    v = float(value) * scrape
+                else:
+                    v = float(value)
+                lines.append(f"{series} {v} {(now - ago) * 1000}")
+    collector.succeed(
+        "curl -sf --data-binary @- http://127.0.0.1:8428/api/v1/import/prometheus <<'EOF'\n" + "\n".join(lines) + "\nEOF"
+    )
+    collector.succeed("curl -sf http://127.0.0.1:8428/internal/force_flush")
+
+    def promql(expr):
+        """The query with the dashboard's ranges filled in, quoted for curl."""
+        return shlex.quote(expr.replace("$__range", "1h").replace("$__rate_interval", "5m"))
+
+    def query(expr):
+        """VictoriaMetrics' answer now."""
+        body = collector.succeed(f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={promql(expr)}")
+        return json.loads(body)["data"]["result"]
+
+    for uid in ("homelab-mcp", "homelab-llm"):
+        status, body = grafana(f"/api/dashboards/uid/{uid}", user="alice")
+        assert status == 200, (uid, status, body)
+        for panel in json.loads(body)["dashboard"]["panels"]:
+            for target in panel.get("targets", []):
+                # Without the fallback to 0, the panel has to find the series itself.
+                expr = target["expr"].removesuffix(" or vector(0)")
+                collector.wait_until_succeeds(
+                    f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={promql(expr)}"
+                    " | jq -e '.data.result | length > 0'",
+                    timeout=60,
+                )
+
+    # The rules as vmalert runs them: the endpoint that doesn't answer is down, the probe that just ran isn't stale.
+    rules = json.loads(collector.succeed("curl -sf http://127.0.0.1:8428/api/v1/rules"))
+    exprs = {r["name"]: r["query"] for g in rules["data"]["groups"] if g["name"] == "mcp" for r in g["rules"]}
+    down = query(exprs["McpTargetDown"])
+    probed = query("mcp_probe_up")
+    assert {r["metric"]["target"] for r in down} == {r["metric"]["target"] for r in probed if r["value"][1] == "0"}, down
+    assert down and len(down) < len(probed), (down, probed)
+    assert query(exprs["McpProbeStale"]) == [], exprs
 
 with subtest("Grafana's secret key is made once and kept"):
     key = collector.succeed("cat /var/lib/grafana/secret-key")

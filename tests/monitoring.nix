@@ -109,5 +109,7 @@ in
   testScript = ''
     PHONE = "phone:${passwords.phone}"
     ALERTMANAGER = "alertmanager:${passwords.alertmanager}"
+    # What agentgateway, Bifrost and the MCP probe wrote in local runs, for the MCP and LLM dashboards.
+    FIXTURES = "${./monitoring-fixtures}"
   '' + builtins.readFile ./monitoring.py;
 }

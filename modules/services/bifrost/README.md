@@ -25,7 +25,7 @@ Claude Code and Open WebUI use it. It runs on `hosts/virtual/llm` (`llm.labs.int
 | Claude Code | `/anthropic/v1/messages` | `ANTHROPIC_BASE_URL=http://llm.labs.internal:4000/anthropic` |
 | Open WebUI, delegate-mcp | `/v1/chat/completions`, `/v1/responses`, `/v1/embeddings`, `/v1/models` | Base URL `http://llm.labs.internal:4000/v1` |
 | OpenAI SDK with the OpenAI integration | `/openai/v1/...` | Same as `/v1`, other path style |
-| Anyone | Everything else: 404 from nginx | Admin UI, `/api`, `/metrics`, `/mcp`, files, batches |
+| Anyone | Everything else: 404 from nginx | Admin UI, `/api`, `/metrics`, `/mcp`, files, batches. `/metrics` is open on localhost only, for vmagent |
 
 Models are named `<provider>/<model>`, for example `openrouter/qwen/qwen3-coder`. `GET /v1/models` lists the models
 that the key may use.
@@ -211,7 +211,7 @@ Bifrost has these ways to send data out. All are off:
 | --- | --- | --- |
 | Price list and model parameters from `getbifrost.ai`, at start and every 24 hours | On | `framework.pricing` points at an empty local file |
 | MCP catalog from `getbifrost.ai` | On | `mcp_library_sync_interval = 0` |
-| Plugin `telemetry` (Prometheus `/metrics`, local only) | On | `enabled = false`, `/metrics` is 404 |
+| Plugin `telemetry` (Prometheus `/metrics`, local only) | On | On, no push gateway. vmagent reads `/metrics` on localhost ([monitoring](../monitoring/README.md)) |
 | Plugins `maxim`, `otel`, `semantic_cache` | Off unless listed | Not listed |
 | Request and response content in the log | On | `disable_content_logging = true` |
 | Provider key from the client (`x-bf-direct-key`) | Off | `allow_direct_keys = false` |

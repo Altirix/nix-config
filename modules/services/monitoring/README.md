@@ -32,7 +32,9 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | The vGPU host's card: use, memory, temperature, power, clocks (`services/vgpu`) | nvidia_gpu_exporter on loopback, vmagent | VictoriaMetrics |
 | The router: interface traffic and errors, CPU, uptime, health gauges (temperatures, voltages, fans), DHCP leases, tracked connections | snmp_exporter on the VM, SNMPv3 to `10.100.0.1` ([Router](#router-mikrotik)) | VictoriaMetrics |
 | The edge's https sites: up or down, HTTP status, certificate end, response time | blackbox exporter on the edge, vmagent ([Site checks](#site-checks)) | VictoriaMetrics |
-| agentgateway on the edge: requests and tool calls per route | its stats port, vmagent | VictoriaMetrics |
+| agentgateway on the edge: requests and tool calls per route, target, tool and client (`client`: nginx's X-Web-User), latency, rate-limited and refused requests | its stats port, vmagent | VictoriaMetrics |
+| The MCP probe on the edge: each audited endpoint up, its tool count, the probe's time ([web README](../web/README.md)) | a file in node_exporter's textfile collector every 5 minutes | VictoriaMetrics |
+| Bifrost on `llm`: requests, tokens, cost and refusals (402 budget, 429 rate limit) per virtual key, upstream latency and errors per provider and model | its `/metrics` on localhost, vmagent ([bifrost README](../bifrost/README.md#telemetry)) | VictoriaMetrics |
 | MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
 | The edge's nginx access log: one JSON line per request (site, client, user, path, status, size, time) | the journal (`nginx_access`, [web README](../web/README.md#logs)) | VictoriaLogs |
 | Claude Code's events and metrics | OTLP ([MCP usage](../mcp/README.md#usage)) | VictoriaLogs, VictoriaMetrics |
@@ -94,6 +96,8 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | NVIDIA GPU | the vGPU card: use, memory, temperature, power, clocks | nvidia_gpu_exporter's source (`docs/grafana`) |
 | Homelab | Router | up, uptime, DHCP leases, connections, traffic and errors per interface, CPU, health gauges | `config/dashboards/router.json` |
 | Homelab | Edge traffic | every request through the edge: requests, clients, refused and failed per site, top clients, the most refused clients, failing and slowest paths, user agents, the 5xx lines. Filter by site and client | `config/dashboards/edge.json` |
+| Homelab | MCP | tool calls per target, tool and client, failed calls by outcome, latency per route, rate-limited and refused clients, and the probe: each endpoint up, its tools, the probe's time and last run. The probe's own calls are left out of the use panels | `config/dashboards/mcp.json` |
+| Homelab | LLM | Bifrost per virtual key: requests, tokens, cost (as the provider reports it) per key and model, refusals (402, 429), then upstream latency per model, provider errors and each provider key's health | `config/dashboards/llm.json` |
 | Homelab | Sites | each https site: up, status, certificate days left, response time, and up over time | `config/dashboards/sites.json` |
 | Homelab | Energy | Octopus electricity and gas: unit rate, standing charge, use and cost per day, your tariff against each Tariff Comparison (per day and over 30 days), Home Mini demand | `config/dashboards/energy.json` |
 | Monitoring | VictoriaMetrics - single-node, VictoriaMetrics - vmagent, VictoriaMetrics - vmalert, VictoriaLogs - single-node, ntfy App | the monitoring stack itself: ingestion, disk, slow queries, each host's scrapes and what it holds back, rule runs, ntfy's messages | the projects' own (`dashboards/`, ntfy's `examples/grafana-dashboard`), from the source of what runs |
@@ -151,6 +155,8 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `PostgresDeadlocks` | more than 5 deadlocks in a database in an hour |
 | `PostgresExporterErrors` | the exporter fails to read some statistics for 15 minutes |
 | `SiteDown` | a site fails its check for 5 minutes |
+| `McpTargetDown` | the MCP probe finds an endpoint down 3 runs in a row (15 minutes) |
+| `McpProbeStale` | the MCP probe last ran more than 15 minutes ago: timer off, unit failing or hung |
 | `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago (or never) |
 | `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |
 | `OOMKill` | the kernel killed a process for lack of memory in the last 10 minutes |
