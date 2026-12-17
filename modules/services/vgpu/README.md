@@ -7,7 +7,7 @@ a mediated slice of it. FastAPI-DLS on `hosts/virtual/dls` (`10.100.0.12`) licen
 |---|---|---|
 | `host.nix` | `modules/compute.nix` | The host driver. Adds `iommu=pt`. |
 | `guest.nix` | `modules/virtual.nix` | The GRID guest driver and its license token. |
-| `common.nix` | both | The release, the driver, and the kernel (`linuxPackages_6_12` by default). vGPU targets the RHEL 10 kernel. A `postPatch` lets the host driver build on 6.12.120 and later (`irq_bypass_register_producer` takes the eventfd). The build stops if a release changes those lines. |
+| `common.nix` | both | The release, the driver, and the kernel (`linuxPackages_6_12` by default). vGPU targets the RHEL 10 kernel. A `postPatch` lets the host driver build on 6.12.120 and later (`irq_bypass_register_producer` takes the eventfd). The build stops if a release changes those lines. A `postInstall` signs the modules with kmodigest: nixpkgs needs a `.ko.cer` for each module. |
 | `releases.nix` | `common.nix` | Releases newer than vgpu4nixos has. |
 
 | Where | State |

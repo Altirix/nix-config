@@ -32,7 +32,18 @@ let
     inherit zipFilename;
     vgpuPatcher = null;
     postPatch = lib.optionalString (!guest) hostKernelFixes;
+    postInstall = signModules;
   };
+
+  # nixpkgs signs each kernel module with kmodigest, and the module set (aggregateModules) reads a `<module>.ko.cer`
+  # for every external module. vgpu4nixos copies the .ko files itself and writes no certificate, so the system build
+  # stops at `cat: misc/nvidia.ko.cer: No such file or directory`. Sign them here, after nuke-refs, as kbuild's
+  # modules_install does.
+  signModules = ''
+    for m in "$bin"/lib/modules/*/misc/*.ko; do
+      ${lib.getExe pkgs.buildPackages.kmodigest} "$m"
+    done
+  '';
 
   # Linux 6.12.120 backported half of 6.17's irqbypass rework: `producer.token` became `eventfd`, and
   # irq_bypass_register_producer takes (producer, eventfd). The driver knows only the old call and 6.17's
