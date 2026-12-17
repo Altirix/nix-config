@@ -7,5 +7,7 @@
     args = lib.mkDefault (lib.optionals (config.time.timeZone != null)
       [ "--local-timezone" config.time.timeZone ]);
     port = lib.mkDefault 8106;
+    # Quick calls: the front door gives up on one after 2 minutes.
+    timeout = lib.mkDefault "2m";
   };
 }

@@ -21,6 +21,8 @@ in
     homelab.mcp.servers.searxng = {
       command = lib.mkDefault (lib.getExe homelabPackages.mcp-searxng);
       port = lib.mkDefault 8113;
+      # Quick calls: the front door gives up on one after 2 minutes.
+      timeout = lib.mkDefault "2m";
       localPorts = [ port ];
       environment = {
         SEARXNG_URL = "http://127.0.0.1:${toString port}";

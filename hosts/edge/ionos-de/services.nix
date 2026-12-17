@@ -1,7 +1,7 @@
 # This host's sites: static ones from the old box (copy /var/www/<site>/public over after install), and the lab's
 # services it fronts (`from`). Each service's README has its secrets and router rules, every domain's A record points
 # here before the first deploy (ACME).
-{ config, nodes, ... }:
+{ config, lib, nodes, ... }:
 
 let
   mcpWeb = nodes.mcp-web.config;
@@ -20,6 +20,9 @@ in
     enable = true;
     domain = "cache.peacocks.me";
   };
+
+  # Every 5 minutes, each audited MCP endpoint lists its tools (modules/services/web/README.md, Probe).
+  homelab.web.probe.enable = true;
 
   homelab.web.sites = {
     blog = {
@@ -41,8 +44,21 @@ in
       domains = [ "mcp.peacocks.me" ];
       https = true;
       from = [ "mcp" "mcp-web" "rea" ];
-      tokens = [ "cloud" ];
       audit = true;
+      # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
+      # the web with tools that push to git: a page an agent reads must not steer a push.
+      profiles = {
+        web = [ "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
+        hw = [ "/kicad/*" "/jlcpcb/mcp" "/fdfdb/mcp" ]
+          ++ lib.optional nodes.mcp.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
+        rea = [ "/rea/*" ];
+        docs = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
+      };
+      tokens = {
+        cloud = [ "web" "hw" "rea" "docs" ];
+        # A narrower client, boards and parts without the web. Its secret mcp-token-bench goes in first.
+        # bench = [ "hw" "docs" ];
+      };
     };
 
     # The playwrights' displays (modules/services/mcp/README.md, Solving a challenge), signed in through Kanidm: they
@@ -91,6 +107,15 @@ in
       from = [ "paperless" ];
       sso.title = "Paperless";
     };
+
+    # modules/services/open-webui. Bifrost on the same VM stays on labs, its clients bring keys.
+    # Off until secrets/sso.yaml has ionos-de-chat (its README, Set up), the policy check needs the key.
+    # chat = {
+    #   domains = [ "chat.peacocks.me" ];
+    #   https = true;
+    #   from = [ "llm" ];
+    #   sso.title = "Chat";
+    # };
 
     # modules/services/partdb
     partdb = {

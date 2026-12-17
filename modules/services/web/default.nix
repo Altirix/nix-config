@@ -15,8 +15,9 @@ let
 
   accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
 
-  # nginx variable holding the client a site's token belongs to.
+  # nginx variable holding the client a site's token belongs to, and whether its profiles reach the location.
   clientVar = name: "web_client_${lib.replaceStrings [ "-" ] [ "_" ] name}";
+  scopeVar = name: "web_scope_${lib.replaceStrings [ "-" ] [ "_" ] name}";
 
   # config/<file> with @name@ placeholders filled in.
   snippet = file: vars: builtins.replaceStrings (map (n: "@${n}@") (lib.attrNames vars)) (lib.attrValues vars)
@@ -32,12 +33,13 @@ let
   };
 
   inherit (import ./sites.nix { inherit config lib nodes; })
-    sites fromProblems tokenSites tokenSecret https oauth ssoSites tokens proxies proxyAddress;
+    sites fromProblems tokenSites tokenSecret tokenClients tokenProblems scoped reaching https oauth ssoSites tokens
+    proxies proxyAddress;
 
   logsUser = oauth || ssoSites != { } || tokens;
 in
 {
-  imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ];
+  imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ./probe.nix ];
 
   config = lib.mkIf cfg.enable {
     assertions = lib.mapAttrsToList
@@ -55,7 +57,12 @@ in
         assertion = fromProblems name s == [ ];
         message = lib.concatStringsSep "\n" (fromProblems name s);
       })
-      cfg.sites;
+      cfg.sites ++ lib.mapAttrsToList
+      (name: s: {
+        assertion = tokenProblems name s == [ ];
+        message = lib.concatStringsSep "\n" (tokenProblems name s);
+      })
+      tokenSites;
 
     # No account email: Let's Encrypt no longer sends expiry mail, and it would end up in the nix store.
     security.acme.acceptTerms = lib.mkIf https true;
@@ -100,8 +107,15 @@ in
                 proxyPass = if gateway then "http://agentgateway" else "http://${upstreamName name prefix}${(parse url).path}";
                 extraConfig = proxied.extraConfig + ssoCheck s
                   + lib.optionalString (s.tokens != null) (snippet "token-check.conf" { client = clientVar name; })
+                  + lib.optionalString (scoped s) (snippet "token-scope.conf" { inherit prefix; scope = scopeVar name; })
                   + lib.optionalString s.oauth (snippet "oauth-check.conf" { inherit prefix; })
-                  + snippet "proxy-location.conf" { inherit prefix; path = if gateway then prefix else (parse url).path; }
+                  + snippet "proxy-location.conf" {
+                  inherit prefix;
+                  path = if gateway then prefix else (parse url).path;
+                  inherit (s.limits.${prefix}) timeout;
+                }
+                  + lib.optionalString (s.limits.${prefix}.maxBodySize != null)
+                  "client_max_body_size ${s.limits.${prefix}.maxBodySize};\n"
                   # Sites without tokens, oauth or sso have no $web_user, nor anyone to name.
                   + lib.optionalString (gateway && (s.tokens != null || s.oauth || s.sso != null))
                   "proxy_set_header X-Web-User $web_user;\n";
@@ -150,7 +164,16 @@ in
       '' + lib.concatStrings (lib.mapAttrsToList
         (name: _:
           snippet "token-map.conf" { client = clientVar name; tokens = config.sops.templates."${name}-tokens".path; })
-        tokenSites);
+        tokenSites)
+      + lib.concatStrings (lib.mapAttrsToList
+        (name: s: snippet "token-scope-map.conf" {
+          client = clientVar name;
+          scope = scopeVar name;
+          allowed = lib.concatStrings (lib.concatMap
+            (prefix: map (client: "    \"${client} ${prefix}\" 1;\n") (reaching s prefix))
+            (lib.attrNames s.locations));
+        })
+        (lib.filterAttrs (_: s: scoped s && s.locations != { }) tokenSites));
 
       # A "Bearer <64 hex>" key is past the 64 byte default bucket, nginx refuses to start.
       mapHashBucketSize = lib.mkIf tokens 128;
@@ -159,7 +182,7 @@ in
     # From the host's secrets.yaml (sops.defaultSopsFile), only this host can read them.
     sops.secrets = lib.mkMerge (lib.mapAttrsToList
       (name: s:
-        lib.genAttrs (map (tokenSecret name) s.tokens) (key: { inherit key; }))
+        lib.genAttrs (map (tokenSecret name) (tokenClients s)) (key: { inherit key; }))
       tokenSites);
 
     sops.templates = lib.mapAttrs'
@@ -168,7 +191,7 @@ in
           (client: ''
             "Bearer ${config.sops.placeholder.${tokenSecret name client}}" ${client};
           '')
-          s.tokens;
+          (tokenClients s);
         owner = "nginx";
         reloadUnits = [ "nginx.service" ];
       })

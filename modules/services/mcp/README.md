@@ -111,6 +111,10 @@ token. It runs code a caller hands it but reaches nothing (no secrets, the route
 snapshot reset), so a leaked token lands in a dead-end sandbox. That rests on `labs: rea opens nothing`
 being live, and covering IPv6 too if labs carries it.
 
+Each client reaches only the endpoints of its profiles (`profiles` on the site: `web`, `hw`, `rea` and `docs`,
+[web/README.md](../web/README.md), Profiles). Others answer 403, at nginx and at agentgateway. `cloud` has all
+four. To add a client, see [web/README.md](../web/README.md), Add a client.
+
 Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add a
 token per client named in the site's `tokens` (`openssl rand -hex 32`), add the router rules (Altirix/Mikrotik), deploy `mcp`, then
 `ionos-de`. ionos-de doesn't build with the tokens missing.
@@ -216,6 +220,9 @@ Four views, all in VictoriaLogs (`modules/services/logs`):
   ```
 
 Claude's connectors (claude.ai, the apps) only show up in the access log and agentgateway's, they export nothing.
+
+Up or down: every 5 minutes the edge lists the tools of each endpoint of `mcp.peacocks.me` through agentgateway
+(`mcp_probe_up`, `mcp_probe_tools`, `mcp_probe_seconds`; [web/README.md](../web/README.md), Probe).
 
 ## Parts: jlcpcb (8116), digikey (8117)
 
@@ -619,6 +626,26 @@ Maxio, JMicron, Innostor, YEESTOR, ChipsBank, Alcor, FirstChip and SandForce too
 reads them into one index at build time, so a table whose format changed fails the build. Part numbers keep each
 table's spelling (package and mode suffixes), so searches match on substrings and IDs on shared prefixes. Bump
 `rev` and `hash` in `nix-packages mcp/fdfdb.nix` for new tables.
+
+## memory (8107)
+
+A knowledge graph for agents, in `/var/lib/mcp-memory`. The server rewrites the whole file on each change, with no
+lock. Two agents that write at the same time can lose a change. A crash during a write can break the file.
+
+To keep lines of work apart, give each its own namespace: its own server, port and file.
+
+| Graph | Server | File | Path at the edge |
+|---|---|---|---|
+| Default | `memory` | `memory.jsonl` | `/memory/mcp` |
+| Namespace `<ns>` | `memory-<ns>` | `<ns>.jsonl` | `/memory/<ns>/mcp` |
+
+```nix
+homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
+```
+
+All of them run as `mcp-memory`. The backup takes the whole folder. A new namespace needs its port in the router's
+`labs: edge to mcp` rule, and `nix build .#mcp-json && install -m 644 result .mcp.json` when it is public. The edge's
+`docs` profile has `/memory/*`, so it covers new namespaces.
 
 ## context7 (8104)
 
