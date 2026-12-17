@@ -1,6 +1,6 @@
 # Google Tomato (MT8195)
 
-`colluvium` is the headless Acer Chromebook Spin 513 CP513-2H / Google Tomato
+`talus` is the headless Acer Chromebook Spin 513 CP513-2H / Google Tomato
 mainboard, keeping stock Google firmware and Depthcharge. The board module is
 [`modules/hardware/tomato.nix`](../../modules/hardware/tomato.nix); booting,
 installing, updates and recovery are common to all Chromebook boards and covered
@@ -13,10 +13,10 @@ and suspend are outside this setup.
 ## Build the installer
 
 ```sh
-nix build .#colluvium-installer-image
+nix build .#talus-installer-image
 ```
 
-It carries the prebuilt `colluvium` system and `colluvium-recovery`. Write and boot it
+It carries the prebuilt `talus` system and `tomato-recovery`. Write and boot it
 as described in the Chromebook README, then check early hardware over SSH:
 
 ```sh
@@ -63,14 +63,14 @@ machine, outside the repository, so it can be authorised before the installer is
 built and Colluvium decrypts on its first boot:
 
 ```sh
-ssh-keygen -t ed25519 -N '' -C colluvium -f colluvium_host_key
+ssh-keygen -t ed25519 -N '' -C talus -f talus_host_key
 ```
 
 ```sh
-nix run nixpkgs#ssh-to-age -- < colluvium_host_key.pub
+nix run nixpkgs#ssh-to-age -- < talus_host_key.pub
 ```
 
-Add that public `age1...` recipient to `.sops.yaml` as `host_colluvium` and to its
+Add that public `age1...` recipient to `.sops.yaml` as `host_talus` and to its
 `sbc` group, then re-encrypt with an existing authorised identity:
 
 ```sh
@@ -82,7 +82,7 @@ Build and boot the installer, copy the private key to it, and install with it.
 matches:
 
 ```sh
-scp colluvium_host_key admin@<installer-ip>:/tmp/host_key
+scp talus_host_key admin@<installer-ip>:/tmp/host_key
 ```
 
 ```sh

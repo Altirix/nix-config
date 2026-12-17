@@ -11,13 +11,18 @@ edge.nix                 public-facing hosts: wireguard, egress NAT, port forwar
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
+desktop.nix              desktops: Hyprland, Secure Boot, hibernation, not on labs
+desktop/                 the desktop blocks: login and session, Hyprland config, dual boot with Windows (swap-to-windows,
+                         Windows partitions, the Windows VM and its guards)
 system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
-                         deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool)
+                         deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool),
+                         secure-boot (lanzaboote), hibernate (and what must pass first), unfree (allowed names)
 hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches from Armbian, extlinux, panthor shader mask, AIC8800 wifi)
                          chromebook/ (stock-firmware Depthcharge boot: signed A/B + recovery kernel slots, installer images)
                          tomato.nix + tomato/ (Google Tomato MT8195 board on chromebook/, radio kill-line overlay)
                          firmware-subset.nix (a few blobs out of linux-firmware)
-disks/                   disko.nix (homelab.storage -> disko.devices), zfs.nix
+                         nvidia.nix (a local NVIDIA GPU: open modules, Wayland, hibernation)
+disks/                   disko.nix (homelab.storage -> disko.devices, LUKS and swap for an ext4 or btrfs root), zfs.nix
 networking/              lan (VLAN trunk), mesh, frr, wifi (wpa_supplicant, SSID/PSK from sops),
                          labs (an incus VM's address on VLAN 100, pinned by the hypervisors), labs-mesh (its static address on the overlay),
                          router/ (homelab-router: the hosts' DNS names and edge rules on the router with OpenTofu, its export for agents)
@@ -38,6 +43,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
 ```
 
 Details: [networking/README.md](networking/README.md), [disks/README.md](disks/README.md),
+[desktop/README.md](desktop/README.md),
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
 [backup](services/backup/README.md), [balance](services/balance/README.md), [cache](services/cache/README.md),
 [home-assistant](services/home-assistant/README.md), [incus](services/incus/README.md),

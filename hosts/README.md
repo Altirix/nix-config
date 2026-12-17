@@ -7,7 +7,7 @@ Every `hosts/<group>/<name>/default.nix` is a host. A host with an empty `defaul
 | Module | From |
 |---|---|
 | `modules/default.nix` | every host |
-| `modules/<group>.nix` | the group directory: `compute`, `edge`, `virtual`, `sbc`, `wsl` |
+| `modules/<group>.nix` | the group directory: `compute`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
 | `hardware-configuration.nix`, `storage.nix`, `networking.nix` | the host directory, if the file exists |
 | `secrets.yaml` | the host directory, if the file exists (`sops.defaultSopsFile`) |
 
@@ -25,8 +25,8 @@ edge/ionos-de/             public-facing VPS
                            and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
                            cache.peacocks.me (attic, modules/services/cache/README.md)
   secrets.yaml             its own secrets (auth and mcp have one too, the hypervisors and SBCs share secrets/)
-sbc/{alluvium,basidium}/   Klipper on ROCK 5C Lites, see sbc/rock5c.md
-sbc/colluvium/             headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
+sbc/{silt,loam}/           Klipper on ROCK 5C Lites, see sbc/rock5c.md
+sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
@@ -39,7 +39,25 @@ virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.pe
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 virtual/rea/               REA per project and session, dynamic analysis, no egress, reset from a snapshot (see modules/services/mcp/README.md)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
+desktop/onyx/              the main PC (RTX 3080)
+desktop/quartz/            the second PC (RTX 4060)
+desktop/ruby/              the laptop (Ryzen 5 4600H)
+                           onyx and quartz dual boot Windows from their own NVMe, ruby is NixOS only.
+                           The desktops share modules/desktop.nix: Hyprland, Secure Boot, LUKS, hibernation (see
+                           modules/desktop/README.md). Not deployed by homelab-deploy, rebuild each on itself
 ```
+
+## Names
+
+| Group | Theme | Hosts |
+|---|---|---|
+| `compute` | galaxies | andromeda, bode, centaurus |
+| `sbc` | soil | silt, loam, talus |
+| `virtual` | the service they run | auth, logs, mcp ... |
+| `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC), quartz (RTX 4060 PC), ruby (Ryzen 5 4600H laptop) |
+
+Free stone names for new clients: agate, beryl, cobalt, diamond, emerald, flint, garnet, halite, iolite, jade, kyanite,
+lapis, mica, nickel, pyrite, spinel, topaz, umber, vesuvian, wolfram, xenotime, yooperlite, zircon.
 
 The template is for a VM (`modules/virtual.nix`: one ext4 disk, a pinned labs address). `modules/compute.nix`
 is only for the three hypervisors; their `storage.nix`/`networking.nix` show zfs

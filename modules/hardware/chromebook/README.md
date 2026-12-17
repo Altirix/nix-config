@@ -165,8 +165,8 @@ After a fallback, `cgpt show` lists the failed slot with priority 3, `tries=0` a
 
 ## Recovery
 
-Recovery is a separate NixOS system (`nixosConfigurations.<host>-recovery`) on
-its own root partition, so a broken NixOS root does not affect it. It has the
+Recovery is a separate NixOS system (`nixosConfigurations.<board>-recovery`, e.g.
+`tomato-recovery`) on its own root partition, so a broken NixOS root does not affect it. It has the
 installer's tools, wired DHCP and key-only SSH as `admin`. It generates its own SSH
 host key on first boot (expect a host-key warning) and cannot decrypt the host's
 SOPS secrets.
@@ -208,7 +208,7 @@ To refresh recovery itself, install it from the running host (not from recovery,
 whose root is mounted):
 
 ```sh
-nix build .#packages.aarch64-linux.<host>-recovery
+nix build .#packages.aarch64-linux.<board>-recovery
 ```
 
 ```sh
@@ -229,8 +229,9 @@ Keep the installer USB for when recovery fails too.
    in `modules/default.nix`.
 2. Add a host that enables the board (the root filesystem comes from this module).
    `installers/chromebook` finds every host with `homelab.hardware.chromebook`
-   enabled and builds `<host>-installer`, `<host>-recovery` and
-   `<host>-installer-image`, using the host's settings for its board.
+   enabled and builds `<host>-installer` and `<host>-installer-image`, using the
+   host's settings for its board, and one `<board>-recovery` for each board, with
+   the board's default settings.
 
 ## Validation
 

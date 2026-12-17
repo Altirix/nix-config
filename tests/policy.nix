@@ -11,6 +11,10 @@ let
   hosts = removeAttrs self.nixosConfigurations live;
   liveHosts = lib.getAttrs live self.nixosConfigurations;
 
+  # A desktop's login user, with its password file decrypted by sops-nix at boot.
+  desktopLogin = c: u: c.homelab.desktop.enable && u.name == c.homelab.desktop.user && u.name != "root"
+    && lib.hasPrefix "/run/secrets" (toString u.hashedPasswordFile);
+
   # Per-host rules: what must hold, given the host's config.
   ssh = {
     "ssh is enabled" = c: c.services.openssh.enable;
@@ -23,9 +27,10 @@ let
     "admin has authorized keys" = c: c.users.users.admin.openssh.authorizedKeys.keyFiles != [ ];
     "the firewall is on" = c: c.networking.firewall.enable;
     "users are declarative" = c: !c.users.mutableUsers;
-    # README: login is key-only, there is no root or console password.
+    # README: login is key-only, there is no root or console password. The one exception is a desktop's screen login
+    # (modules/desktop): its user may have a hash from sops, never one in the Nix store.
     "no user has a password" = c: lib.all
-      (u: lib.all (attr: u.${attr} == null)
+      (u: lib.all (attr: u.${attr} == null || (attr == "hashedPasswordFile" && desktopLogin c u))
         [ "password" "hashedPassword" "hashedPasswordFile" "initialPassword" "initialHashedPassword" ])
       (lib.attrValues c.users.users);
     # Unfree packages only through a host's narrow allowUnfreePredicate.
