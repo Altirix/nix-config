@@ -1,5 +1,6 @@
 import json
 import shlex
+import tempfile
 
 
 # tests/monitoring.nix: a collector and one sender.
@@ -275,9 +276,11 @@ with subtest("MCP and LLM: each panel's query and each MCP alert reads what the 
                 else:
                     v = float(value)
                 lines.append(f"{series} {v} {(now - ago) * 1000}")
-    collector.succeed(
-        "curl -sf --data-binary @- http://127.0.0.1:8428/api/v1/import/prometheus <<'EOF'\n" + "\n".join(lines) + "\nEOF"
-    )
+    # As a file: inline, the lines are too long for one command.
+    with tempfile.NamedTemporaryFile("w", suffix=".prom", delete=False) as recorded:
+        recorded.write("\n".join(lines) + "\n")
+    collector.copy_from_host(recorded.name, "/tmp/recorded.prom")
+    collector.succeed("curl -sf --data-binary @/tmp/recorded.prom http://127.0.0.1:8428/api/v1/import/prometheus")
     collector.succeed("curl -sf http://127.0.0.1:8428/internal/force_flush")
 
     def promql(expr):
