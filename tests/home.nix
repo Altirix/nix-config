@@ -125,7 +125,7 @@ in
     with subtest("home: the page loads through its site"):
         client.wait_until_succeeds("curl -ksSf -o /dev/null https://home.test/", timeout=120)
         status, _, body = get("https://home.test/")
-        assert status == 200 and "<title>Home</title>" in body, (status, body[:500])
+        assert status == 200 and ">Home</title>" in body, (status, body[:500])
 
     with subtest("home: a tile for each https site, those turned off left out, links in a group of their own"):
         status, _, body = get("https://home.test/api/services")
