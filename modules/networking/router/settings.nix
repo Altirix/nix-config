@@ -31,7 +31,7 @@
   dns = {
     # Instances that are not hosts of this flake (`otherAddresses` in modules/compute.nix).
     extra = {
-      "win11.labs.internal" = "10.100.3.10";
+      "win.labs.internal" = "10.100.3.10";
     };
   };
 
