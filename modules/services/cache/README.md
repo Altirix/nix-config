@@ -5,6 +5,8 @@ An [attic](https://github.com/zhaofengli/attic) binary cache on `hosts/edge/iono
 and pulls from it (`.github/workflows/release.yml`), and so does Altirix/nix-packages' CI, so KiCad, Ghidra and REA are
 built once there and this repo's checks pull them.
 
+- Unfree packages are not pushed: the cache is public, and their licenses do not allow sharing them. The push leaves
+  out every package named in the flake's `lib.unfree` (`homelab.unfree.allow`), and its download.
 - attic signs every path it serves with the cache's own key, and checks its own tokens. A public cache needs no
   token to pull, pushing always does. The site in front only adds TLS.
 - Paths nobody pushed or fetched for `homelab.cache.retention` (2 weeks) are collected every 12 hours. That and the

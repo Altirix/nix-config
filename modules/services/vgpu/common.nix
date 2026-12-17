@@ -9,6 +9,9 @@ let
   releases = import ./releases.nix;
 in
 {
+  # homelab.unfree.allow below.
+  imports = [ ../../system/unfree.nix ];
+
   options.homelab.vgpu = {
     enable = lib.mkEnableOption "NVIDIA vGPU ${if guest then "guest" else "host"} driver";
 
@@ -25,7 +28,7 @@ in
       release = releases.${cfg.release} // { name = cfg.release; };
     };
 
-    # The drivers, and the GRID zip they are built from (NVIDIA-GRID-..., requireFile marks what it asks for unfree).
-    nixpkgs.config.allowUnfreePredicate = pkg: lib.hasPrefix "nvidia" (lib.toLower (lib.getName pkg));
+    # The drivers, and the GRID zip the host's is built from (requireFile marks what it asks for unfree).
+    homelab.unfree.allow = [ "nvidia-vgpu" "NVIDIA-GRID-Linux-KVM" ];
   };
 }

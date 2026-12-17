@@ -10,6 +10,9 @@ let
   buildTools = pkgs.buildPackages.callPackage ./tools.nix { inherit (cfg) dtbs; };
 in
 {
+  # homelab.unfree.allow below.
+  imports = [ ../../system/unfree.nix ];
+
   options.homelab.hardware.chromebook = {
     enable = lib.mkEnableOption "booting NixOS from stock Chromebook firmware (Depthcharge)";
     board = lib.mkOption {
@@ -39,7 +42,7 @@ in
     ];
     # Headless installs use USB Ethernet; some RTL8152/8153/8156 adapters need
     # firmware. Keep only their blobs, not the complete firmware collection.
-    nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "linux-firmware";
+    homelab.unfree.allow = [ "linux-firmware" ];
     hardware.firmware = [ (import ../firmware-subset.nix { inherit pkgs; } "usb-ethernet-firmware" [ "rtl_nic" ]) ];
 
     boot.loader = {

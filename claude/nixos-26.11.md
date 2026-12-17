@@ -41,7 +41,7 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 | Area | Change |
 |---|---|
 | nginx | 1.30.8. HTTP/2 is on again. |
-| vGPU | `requireFile` marks the GRID zip unfree. The unfree rule in `modules/services/vgpu/common.nix` lets it through. |
+| vGPU | `requireFile` marks the GRID zip unfree. `modules/services/vgpu/common.nix` allows it by name (`NVIDIA-GRID-Linux-KVM`, with the driver `nvidia-vgpu`). |
 | avahi | The publish options have new names (`modules/sbc.nix`). |
 | Part-DB | 2.20. The module makes its share directory, the workaround is gone. |
 | Paperless | 3.5. The override that skipped a test is gone. The package builds with its tests. |

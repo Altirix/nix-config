@@ -23,7 +23,7 @@ Three client machines on one base (modules/desktop.nix). onyx also has Windows o
 | No VM of NixOS from Windows | NixOS is usually hibernated. The existing `hosts/wsl/wsl` is the NixOS on Windows. |
 | No shared local partition | Both OSes hibernate or hold it. Files go through git, Syncthing or the homelab. |
 | Login user is `admin` with a sops password | The policy check allows `hashedPasswordFile` under `/run/secrets*` only for `homelab.desktop.user` on a desktop. |
-| `homelab.unfree.allow` | `allowUnfreePredicate` takes one definition. NVIDIA and Steam both add names. Existing modules that set the predicate directly are unchanged. |
+| `homelab.unfree.allow` | `allowUnfreePredicate` takes one definition. NVIDIA and Steam both add names. Since December 2026 every module uses it, the policy check refuses a predicate of a module's own (the CI cache push leaves `lib.unfree` out). |
 | LVM volume group `system` | The name `root` gives `/dev/root/...`, which clashes with the kernel's `/dev/root`. |
 | Laptop with dual boot: `windows-release-suspend` | A failed release fails all of suspend-then-hibernate, so a shut lid with the VM running would leave the laptop awake. OnFailure suspends instead. swap-to-windows runs the release binary directly, so its refusal does not suspend. |
 | `systemctl hibernate` returns at once | So `swap-to-windows` cannot clear BootNext on failure. `windows-release` has `OnFailure=windows-bootnext-clear`. |

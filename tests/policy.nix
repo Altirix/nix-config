@@ -46,6 +46,15 @@ let
         && hosts.${to}.config.homelab.labs.address or null != null);
   };
 
+  # Unfree packages only by name, through homelab.unfree.allow (modules/system/unfree.nix): CI's cache push leaves out
+  # exactly the names in the flake's lib.unfree, so a package a module lets through with a predicate of its own would
+  # reach the public cache.
+  ownUnfreePredicates = lib.concatLists (lib.mapAttrsToList
+    (name: system: map (d: "${name}: allowUnfreePredicate set in ${d.file}, use homelab.unfree.allow")
+      (lib.filter (d: d.value ? allowUnfreePredicate && !lib.hasSuffix "/modules/system/unfree.nix" d.file)
+        system.options.nixpkgs.config.definitionsWithLocations))
+    self.nixosConfigurations);
+
   failing = rules: configs: lib.concatLists (lib.mapAttrsToList
     (name: system: map (rule: "${name}: ${rule}")
       (lib.attrNames (lib.filterAttrs (_: holds: !(holds system.config)) rules)))
@@ -114,7 +123,7 @@ let
           (lib.optionAttrSetToDocList system.options.homelab)))
     (lib.attrValues hosts));
 
-  violations = failing hostRules hosts ++ failing ssh liveHosts ++ missingSecrets ++ rootServices ++ undocumented
+  violations = failing hostRules hosts ++ failing ssh liveHosts ++ ownUnfreePredicates ++ missingSecrets ++ rootServices ++ undocumented
     # ZFS refuses pools written under another hostId.
     ++ unique "the hostId" (c: c.networking.hostId)
     ++ unique "the labs address" (c: c.homelab.labs.address or null)
