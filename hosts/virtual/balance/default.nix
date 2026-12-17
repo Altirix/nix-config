@@ -11,6 +11,8 @@
   homelab.balance = {
     enable = true;
     url = "https://balance.peacocks.me";
+    # Spend and rate limits are on the Balance workspace of the Claude Console.
+    scan.enable = true;
   };
 
   # One public group with sample data, "Try the demo" on the start page: anyone can open it and change it, the worker

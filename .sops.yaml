@@ -31,6 +31,7 @@ keys:
   - &host_inventree age19z9y3yav7p0kyc80w4zdasyvx73cmcduk3dm3gd3tdz82an29egsv6prmm # Inventree
   - &host_mcp_web age1nqyu5mcy883sapn5ljhvaeqqcwp8hnaxwgsxkczts9l77emdt5uq03g6yz # MCP web (fetch, searxng, playwright)
   - &host_llm age1c6uvsumza4l4trvjea3t8uvuzw5jpqgf8y6xlaz76sdfu4ut8fjqzem5p6  # Bifrost, Open WebUI (modules/services/bifrost/README.md)
+  - &host_balance AGE_KEY_OF_BALANCE # Balance. TODO(owner): ssh-keyscan -t ed25519 balance.labs.internal | ssh-to-age
 
 # Groups
 groups:
@@ -79,6 +80,12 @@ creation_rules:
       - age:
         - *admin
         - *host_monitoring
+
+  - path_regex: ^hosts[\\/]virtual[\\/]balance[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_balance
 
   # Shared Secrets
 

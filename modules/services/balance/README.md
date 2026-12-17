@@ -85,10 +85,26 @@ group.
 
 ## Receipt scan
 
-The server scan is off. The app reads receipts on the device.
+The server scan is on. It uses the Claude API, so receipt photos leave the lab. Without the scan, the app reads
+receipts on the device.
 
-The server has one reader: `anthropic`, the hosted Claude API. To turn it on, set `services.balance.scan`. The photos
-then leave the lab. Put the key in the `secrets.yaml` of the host.
+| Item | Where |
+|---|---|
+| Switch | `homelab.balance.scan.enable`. `scan.model` picks the model, Balance's default when null. |
+| Key | `balance-anthropic-api-key` in `hosts/virtual/balance/secrets.yaml` |
+| Spend and rate limits | The `Balance` workspace of the Claude Console. Auto-reload of credits stays off. |
+| Scans per group and per hour | Balance's `limits.json` (`scan` section), defaults |
+
+To make or replace the key:
+
+1. Create a key in the `Balance` workspace of the Claude Console.
+2. Put it in the host's secrets:
+
+   ```sh
+   sops hosts/virtual/balance/secrets.yaml
+   ```
+
+3. Deploy `balance`. Delete the old key in the Console.
 
 ## Backups
 

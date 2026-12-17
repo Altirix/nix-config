@@ -35,6 +35,17 @@ in
         reaches the site.
       '';
     };
+    scan = {
+      enable = lib.mkEnableOption ''
+        the server receipt scan with the Claude API. The photos leave the lab. The key is `balance-anthropic-api-key`
+        in the host's secrets.yaml, from the `Balance` workspace of the Claude Console
+      '';
+      model = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "The model. null: Balance's default.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -46,7 +57,16 @@ in
       https = false;
       # The front door, then Caddy: the API takes the client's address from the second entry from the right.
       trustedProxyHops = 2;
+      scan = lib.mkIf cfg.scan.enable {
+        provider = "anthropic";
+        anthropic = {
+          apiKeyFile = config.sops.secrets.balance-anthropic-api-key.path;
+          inherit (cfg.scan) model;
+        };
+      };
     };
+
+    sops.secrets.balance-anthropic-api-key = lib.mkIf cfg.scan.enable { owner = config.services.balance.user; };
 
     homelab.publish = {
       upstream.port = 80;
