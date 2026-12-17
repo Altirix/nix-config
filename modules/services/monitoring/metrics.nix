@@ -34,12 +34,14 @@ in
     };
 
     textfileDir = mkOption {
-      type = types.str;
-      default = "/var/lib/node-exporter-textfile";
+      type = types.nullOr types.str;
+      # Made whenever metrics are on, with or without `shipTo`: a job's file waits there for node_exporter.
+      default = if cfg.metrics.enable then "/var/lib/node-exporter-textfile" else null;
+      defaultText = lib.literalMD "`/var/lib/node-exporter-textfile`, or null with `metrics.enable` off";
       readOnly = true;
       description = ''
         Directory of node_exporter's textfile collector. A job writes <name>.prom here (whole, then renamed) to report
-        a value, such as when a backup last finished.
+        a value, such as when a backup last finished. null with `metrics.enable` off.
       '';
     };
 
@@ -89,58 +91,62 @@ in
     };
   };
 
-  config = lib.mkIf (cfg.shipTo != null && cfg.metrics.enable) {
-    services.prometheus.exporters.node = {
-      enable = true;
-      listenAddress = "127.0.0.1";
-      # Failed units are the lab's main signal (alerts.yml).
-      enabledCollectors = [ "systemd" ];
-      extraFlags = [ "--collector.textfile.directory=${cfg.metrics.textfileDir}" ];
-    };
-    systemd.tmpfiles.rules = [ "d ${cfg.metrics.textfileDir} 0755 root root -" ];
-
-    services.prometheus.exporters.smartctl = lib.mkIf cfg.metrics.smart {
-      enable = true;
-      listenAddress = "127.0.0.1";
-    };
-
-    homelab.monitoring.metrics.scrape = {
-      node = {
-        port = nodePort;
-        # A unit has five state series, only active and failed are read (dashboards, alerts.yml).
-        metricRelabel = [{
-          source_labels = [ "__name__" "state" ];
-          regex = "node_systemd_unit_state;(activating|deactivating|inactive)";
-          action = "drop";
-        }];
+  config = lib.mkMerge [
+    (lib.mkIf cfg.metrics.enable {
+      systemd.tmpfiles.rules = [ "d ${cfg.metrics.textfileDir} 0755 root root -" ];
+    })
+    (lib.mkIf (cfg.shipTo != null && cfg.metrics.enable) {
+      services.prometheus.exporters.node = {
+        enable = true;
+        listenAddress = "127.0.0.1";
+        # Failed units are the lab's main signal (alerts.yml).
+        enabledCollectors = [ "systemd" ];
+        extraFlags = [ "--collector.textfile.directory=${cfg.metrics.textfileDir}" ];
       };
-      smartctl = lib.mkIf cfg.metrics.smart { port = smartPort; };
-      # Its own: what it scrapes, what it holds back while the collector is away (the vmagent dashboard).
-      vmagent.port = vmagentPort;
-    };
 
-    services.vmagent = {
-      enable = true;
-      remoteWrite.url = "${cfg.insertUrl}/api/v1/write";
-      extraArgs = [
-        "-httpListenAddr=127.0.0.1:${toString vmagentPort}"
-        # What it keeps while the collector is away, so a long outage can't fill a small disk.
-        "-remoteWrite.maxDiskUsagePerURL=1GB"
-      ];
-      prometheusConfig = {
-        global.scrape_interval = cfg.metrics.interval;
-        scrape_configs = lib.mapAttrsToList
-          (job: t: {
-            job_name = job;
-            metrics_path = t.path;
-            static_configs = [{
-              targets = [ "127.0.0.1:${toString t.port}" ];
-              labels = { instance = host; } // t.labels;
-            }];
-            honor_labels = t.honorLabels;
-          } // lib.optionalAttrs (t.metricRelabel != [ ]) { metric_relabel_configs = t.metricRelabel; })
-          cfg.metrics.scrape ++ cfg.metrics.extraScrapeConfigs;
+      services.prometheus.exporters.smartctl = lib.mkIf cfg.metrics.smart {
+        enable = true;
+        listenAddress = "127.0.0.1";
       };
-    };
-  };
+
+      homelab.monitoring.metrics.scrape = {
+        node = {
+          port = nodePort;
+          # A unit has five state series, only active and failed are read (dashboards, alerts.yml).
+          metricRelabel = [{
+            source_labels = [ "__name__" "state" ];
+            regex = "node_systemd_unit_state;(activating|deactivating|inactive)";
+            action = "drop";
+          }];
+        };
+        smartctl = lib.mkIf cfg.metrics.smart { port = smartPort; };
+        # Its own: what it scrapes, what it holds back while the collector is away (the vmagent dashboard).
+        vmagent.port = vmagentPort;
+      };
+
+      services.vmagent = {
+        enable = true;
+        remoteWrite.url = "${cfg.insertUrl}/api/v1/write";
+        extraArgs = [
+          "-httpListenAddr=127.0.0.1:${toString vmagentPort}"
+          # What it keeps while the collector is away, so a long outage can't fill a small disk.
+          "-remoteWrite.maxDiskUsagePerURL=1GB"
+        ];
+        prometheusConfig = {
+          global.scrape_interval = cfg.metrics.interval;
+          scrape_configs = lib.mapAttrsToList
+            (job: t: {
+              job_name = job;
+              metrics_path = t.path;
+              static_configs = [{
+                targets = [ "127.0.0.1:${toString t.port}" ];
+                labels = { instance = host; } // t.labels;
+              }];
+              honor_labels = t.honorLabels;
+            } // lib.optionalAttrs (t.metricRelabel != [ ]) { metric_relabel_configs = t.metricRelabel; })
+            cfg.metrics.scrape ++ cfg.metrics.extraScrapeConfigs;
+        };
+      };
+    })
+  ];
 }
