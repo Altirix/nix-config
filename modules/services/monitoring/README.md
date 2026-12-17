@@ -193,8 +193,10 @@ Without `alerts.ntfy`, there is no Alertmanager and nothing goes out.
 ## Router (MikroTik)
 
 On the router (Altirix/Mikrotik), by address: `labs: logs in` (the edge, mgmt, home and labs to `9428`),
-`labs: rea ships logs` (ahead of `labs: rea opens nothing`), `labs: home reads logs` and `labs: edge reads logs`
-(`9427`). Metrics use the same ports, so the rules stay as they are. `labs: monitoring to ntfy` (`10.100.0.11` to
+`labs: rea ships logs` (ahead of `labs: rea opens nothing`) and `labs: home reads logs` (`9427`). The edge reads
+through `nix-config: labs: edge to monitoring`, which `homelab-router apply` makes from the edge's `monitoring` site,
+with the name `monitoring.labs.internal` ([router README](../../networking/router/README.md)). Metrics use the same
+ports, so the rules stay as they are. `labs: monitoring to ntfy` (`10.100.0.11` to
 `10.0.0.1`, TCP `443`) is the VM's one way out, for alerts. Anyone on home can read every log (MCP calls'
 arguments included) at `/select/`: narrow `labs: home reads logs` to the machines that need it if that's too wide.
 
@@ -225,8 +227,8 @@ Remove or disable the `public` community if it is there (`/snmp community print`
 ## Set up
 
 1. Deploy the hypervisors so they pin `10.100.0.11` (the VM has no network until then), then install the VM
-   ([hosts/README.md](../../../hosts/README.md#add-a-vm)). Add the router rules (Altirix/Mikrotik) and the name
-   `monitoring.labs.internal`.
+   ([hosts/README.md](../../../hosts/README.md#add-a-vm)). Add the router rules (Altirix/Mikrotik), then run
+   `homelab-router apply` for the name `monitoring.labs.internal` and the edge's rule.
 2. Give it two data volumes. Neither database starts without its volume:
 
    ```sh
