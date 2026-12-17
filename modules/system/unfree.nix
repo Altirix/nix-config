@@ -1,8 +1,8 @@
 { config, lib, ... }:
 
-# Unfree packages by name, for hosts where more than one block needs some (the desktops: the NVIDIA driver and Steam).
-# allowUnfreePredicate takes one definition only, so blocks add names here instead. allowUnfree stays off (the
-# policy check).
+# Unfree packages by name. Every block that needs one adds its name here, never a predicate of its own (the policy
+# check): allowUnfreePredicate takes one definition only, and the flake's lib.unfree lists these names so CI keeps
+# them out of the public cache (.github/scripts/cache-push.sh). allowUnfree stays off (the policy check too).
 let
   cfg = config.homelab.unfree;
 in

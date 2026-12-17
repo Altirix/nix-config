@@ -103,6 +103,11 @@
         };
       };
 
+      # Every unfree package name some system allows (homelab.unfree.allow, modules/system/unfree.nix). CI's cache push
+      # leaves these packages and their downloads out: the cache is public (.github/scripts/cache-push.sh).
+      lib.unfree = lib.sort lib.lessThan (lib.unique (lib.concatMap (c: c.config.homelab.unfree.allow)
+        (lib.attrValues self.nixosConfigurations)));
+
       # `nix fmt`, the lint check fails on anything it would change.
       formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixpkgs-fmt;
 

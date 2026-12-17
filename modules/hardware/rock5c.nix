@@ -46,6 +46,9 @@ let
   maliFirmware = import ./firmware-subset.nix { inherit pkgs; } "mali-csffw" [ "arm/mali" ];
 in
 {
+  # homelab.unfree.allow below.
+  imports = [ ../system/unfree.nix ];
+
   options.homelab.hardware.rock5c = {
     enable = lib.mkEnableOption "Radxa ROCK 5C / 5C Lite support";
 
@@ -86,8 +89,7 @@ in
   config = lib.mkIf cfg.enable (lib.mkMerge [{
     nixpkgs.hostPlatform = lib.mkDefault "aarch64-linux";
     # rkbin for U-Boot's DDR init, linux-firmware for the Mali CSF firmware, the AIC8800 blobs.
-    nixpkgs.config.allowUnfreePredicate = pkg: lib.elem (lib.getName pkg)
-      ([ "rkbin" "linux-firmware" ] ++ lib.optional cfg.wifi "aic8800-firmware");
+    homelab.unfree.allow = [ "rkbin" "linux-firmware" ] ++ lib.optional cfg.wifi "aic8800-firmware";
 
     # U-Boot reads extlinux.conf from the ESP, it has no EFI variables to touch.
     boot.loader.grub.enable = false;
