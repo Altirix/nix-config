@@ -90,9 +90,3 @@ creation_rules:
         - *admin
         - *host_auth
         - *host_ionos_de
-
-  # The router's REST user (modules/networking/router): only the deploy box reads it, no host does.
-  - path_regex: ^secrets[\\/]router\.yaml$
-    key_groups:
-      - age:
-        - *admin

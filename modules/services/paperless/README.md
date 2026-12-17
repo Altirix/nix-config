@@ -9,13 +9,12 @@ removed.
 
 ## Router (MikroTik)
 
-`nix-config: labs: edge to paperless` (80) and `labs: mcp to paperless` (8000) on the router. `homelab-router apply` makes the
-first ([modules/networking/router/README.md](../../networking/router/README.md)), the second is in Altirix/Mikrotik.
+`labs: edge to paperless` (80) and `labs: mcp to paperless` (8000) on the router (Altirix/Mikrotik).
 
 ## Set up
 
 1. Point an A record for `docs.peacocks.me` at the VPS. Deploy the hypervisors, install the VM
-   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), run `homelab-router apply` and add `labs: mcp to paperless` (Altirix/Mikrotik).
+   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), add the router rules (Altirix/Mikrotik).
 2. Give its sign-in client a secret, then deploy `auth` (it makes the client, `ionos-de-paperless`) and `ionos-de`:
 
    ```sh

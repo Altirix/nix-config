@@ -19,8 +19,7 @@ hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches fr
                          firmware-subset.nix (a few blobs out of linux-firmware)
 disks/                   disko.nix (homelab.storage -> disko.devices), zfs.nix
 networking/              lan (VLAN trunk), mesh, frr, wifi (wpa_supplicant, SSID/PSK from sops),
-                         labs (an incus VM's address on VLAN 100, pinned by the hypervisors), labs-mesh (its static address on the overlay),
-                         router/ (homelab-router: the hosts' DNS names and edge rules on the router with OpenTofu, its export for agents)
+                         labs (an incus VM's address on VLAN 100, pinned by the hypervisors), labs-mesh (its static address on the overlay)
 services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+ egress NAT, port forwards),
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, bearer tokens
                          or Kanidm sign-in), klipper/ (config/mainsail.cfg),

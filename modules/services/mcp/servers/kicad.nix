@@ -213,7 +213,7 @@ in
         message = "kicad: project names are lowercase letters, digits and dashes";
       }
       {
-        # The router's `nix-config: labs: edge to mcp` only lets these through.
+        # The router's `labs: edge to mcp` only lets these through.
         assertion = lib.all (p: p.port >= 9200 && p.port <= 9299) (lib.attrValues cfg.projects);
         message = "kicad: project ports are in 9200-9299, the router's range for them";
       }

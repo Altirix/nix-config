@@ -22,7 +22,6 @@
     "rea-scratch-cli": { "type": "http", "url": "https://mcp.peacocks.me/rea/scratch/cli/mcp" },
     "rea-sm2262": { "type": "http", "url": "https://mcp.peacocks.me/rea/sm2262/mcp" },
     "rea-sm2262-cli": { "type": "http", "url": "https://mcp.peacocks.me/rea/sm2262/cli/mcp" },
-    "router": { "type": "http", "url": "https://mcp.peacocks.me/router/mcp" },
     "searxng": { "type": "http", "url": "https://mcp.peacocks.me/searxng/mcp" },
     "time": { "type": "http", "url": "https://mcp.peacocks.me/time/mcp" }
   }

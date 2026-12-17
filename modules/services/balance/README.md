@@ -63,14 +63,14 @@ Caddy serves plain HTTP and gets no certificate. `tests/balance.nix` tests this 
 
 ## Router (MikroTik)
 
-The router needs `nix-config: labs: edge to balance` (port 80). `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
+Add `labs: edge to balance` (port 80) on the router (Altirix/Mikrotik).
 
 The worker gets exchange rates from `api.frankfurter.dev` one time each day. The apps zone can already reach it.
 
 ## Set up
 
 1. Point an A record for `balance.peacocks.me` at the VPS.
-2. Deploy the hypervisors. Install the VM ([hosts/README.md](../../../hosts/README.md#add-a-vm)). Run `homelab-router apply`.
+2. Deploy the hypervisors. Install the VM ([hosts/README.md](../../../hosts/README.md#add-a-vm)). Add the router rule.
 3. Deploy `ionos-de`. ACME gets the certificate.
 4. Make a group. The first `--member` is the creator. The command prints the group link one time:
 

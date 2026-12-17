@@ -46,9 +46,6 @@ the bridge hands out no addresses so each VM sets a static one in `10.254.0.0/24
 
 ## Router (MikroTik)
 
-The router's config, its policy and its rules live in [Altirix/Mikrotik](https://github.com/Altirix/Mikrotik): the
-export, and a patch per change. Every zone's policy is there.
-
-Two parts follow the hosts and are not written by hand: each host's DNS name, and the `nix-config: labs: edge to <host>` rules.
-`homelab-router apply` puts them on the router, removes the ones that no host asks for, and changes nothing else. It also copies the router's export to the
-`mcp` VM, where agents read it. See [router/README.md](router/README.md).
+The router's config, its rules and names live in [Altirix/Mikrotik](https://github.com/Altirix/Mikrotik): the
+export, and a patch per change. Every zone's policy and every rule a service README names (`labs: edge to ...`) is
+there.
