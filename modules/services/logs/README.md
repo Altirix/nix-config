@@ -29,13 +29,14 @@ hostname:MikroTik app_name:c2-hit                                  # the router:
 ## Router (MikroTik)
 
 On the router (Altirix/Mikrotik): `labs: logs in` (the edge, mgmt, home and labs), `labs: rea ships logs`
-(ahead of `labs: rea opens nothing`), `labs: home reads logs` and `labs: edge reads logs`. Anyone on home can read every log (MCP calls' arguments
+(ahead of `labs: rea opens nothing`), `labs: home reads logs`. The edge reads through `nix-config: labs: edge to logs`, which `homelab-router apply` makes
+([modules/networking/router/README.md](../../networking/router/README.md)). Anyone on home can read every log (MCP calls' arguments
 included), narrow `labs: home reads logs` to the machines that need it if that's too wide.
 
 ## Set up
 
 1. Deploy the hypervisors so they pin `10.100.0.11` (the VM has no network until then), then install the VM
-   ([hosts/README.md](../../README.md#add-a-vm)). Add the router rules (Altirix/Mikrotik).
+   ([hosts/README.md](../../README.md#add-a-vm)). Add the router rules (Altirix/Mikrotik) and run `homelab-router apply`.
 2. Give it a data volume (VictoriaLogs won't start without it):
 
    ```sh

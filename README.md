@@ -20,7 +20,8 @@ flake.nix      discovers hosts/<group>/<name>/default.nix, adds modules/default.
 modules/       building blocks and host types
 hosts/         one directory per machine, grouped by type
 installers/    live installer and recovery systems (installers/chromebook: per board)
-secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by two hosts (paperless.yaml, sso.yaml)
+secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by two hosts (paperless.yaml, sso.yaml),
+               and the router's REST user for the deploy box (router.yaml)
 docs/          design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 claude/        working notes for AI assistant sessions, not for humans
@@ -34,6 +35,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [hosts/README.md](hosts/README.md) | the hosts, adding one, installing a VM |
 | [modules/README.md](modules/README.md) | what each module does |
 | [modules/networking/README.md](modules/networking/README.md) | labs (VLAN 100), address pinning, labs-mesh, where the router's config lives |
+| [modules/networking/router/README.md](modules/networking/router/README.md) | `homelab-router`: the hosts' names and rules on the router, its export for agents |
 | [modules/services/incus/README.md](modules/services/incus/README.md) | ssh into VMs, Windows VMs, vGPU |
 | [modules/services/mcp/README.md](modules/services/mcp/README.md) | MCP servers for agents, presets, who can reach them |
 | [modules/services/sso/README.md](modules/services/sso/README.md) | Kanidm: the server, sign-in in front of a site, people and groups |
@@ -70,6 +72,7 @@ Branch protection requires one job, `checks-passed`. It fails when any other job
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
+| `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 

@@ -18,6 +18,8 @@
     # (modules/services/mcp/README.md, Parts), the host doesn't build with it on and them missing.
     jlcpcb = { enable = true; public = true; };
     digikey = { enable = false; public = true; };
+    # The router's config, read-only: a copy of its export (modules/networking/router/README.md).
+    router = { enable = true; public = true; };
   };
 
   # A KiCad MCP server per project (modules/services/mcp/servers/kicad.nix), at mcp.peacocks.me/kicad/<project>/mcp.

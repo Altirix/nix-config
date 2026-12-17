@@ -8,12 +8,12 @@ user.
 
 ## Router (MikroTik)
 
-`labs: edge to inventree` on the router (Altirix/Mikrotik).
+`nix-config: labs: edge to inventree` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
 
 ## Set up
 
 1. Point an A record for `inventree.peacocks.me` at the VPS. Deploy the hypervisors, install the VM
-   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), add the router rule (Altirix/Mikrotik).
+   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), run `homelab-router apply` (the router rule and the VM's name).
 2. Give its sign-in client a secret, then deploy `auth` (it makes the client, `ionos-de-inventree`) and `ionos-de`:
 
    ```sh

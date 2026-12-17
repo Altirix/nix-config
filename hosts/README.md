@@ -85,6 +85,13 @@ Then detach the ISO, so it boots its own disk:
 incus config device remove <name> install
 ```
 
+The router gives it that name, and lets the edge reach the ports it publishes, after
+([modules/networking/router/README.md](../modules/networking/router/README.md)):
+
+```sh
+homelab-router apply
+```
+
 From then on it deploys like every VM, at `<name>.labs.internal` (README.md, Install and deploy):
 
 ```sh

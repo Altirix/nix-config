@@ -43,6 +43,7 @@ let
     fdfdb = "search_part_number";
     paperless = "search_documents";
     digikey = "search_products";
+    router = "export_info";
     kicad-t = "kicad_create_new_project";
   };
 
@@ -163,6 +164,11 @@ in
           ],
           "playwright-chromium": [("browser_navigate", {"url": "http://client/"}, "mcp-test")],
           "playwright-firefox": [("browser_navigate", {"url": "http://client/"}, "mcp-test")],
+          # The export `homelab-router snapshot` would copy there, written below.
+          "router": [
+              ("export_info", {}, "/ip dns static"),
+              ("export_search", {"pattern": "test\\.example"}, "192.0.2.1"),
+          ],
           # Its own SearXNG on loopback answers, with every engine it can ask.
           "searxng": [("searxng_instance_info", {}, '"available": true')],
       }
@@ -191,6 +197,10 @@ in
       start_all()
       client.wait_for_unit("nginx.service")
       client.wait_for_open_port(80)
+
+      # The router's export, as admin leaves it there over ssh.
+      mcp.wait_until_succeeds("test -d /var/lib/router-export")
+      mcp.succeed("runuser -u admin -- sh -c 'printf \"# test\\n/ip dns static\\nadd address=192.0.2.1 name=test.example\\n\" > /var/lib/router-export/router.rsc'")
 
       for name in servers:
           with subtest(name):

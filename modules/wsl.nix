@@ -1,4 +1,4 @@
-{ config, inputs, lib, pkgs, ... }:
+{ config, inputs, lib, nodes, pkgs, ... }:
 
 # NixOS-WSL distros: Windows owns the kernel, boot, disks and network, NixOS only the userland.
 # The WSL distro is where deploys run from (README.md, Install and deploy) and takes Windows' identity: its
@@ -87,8 +87,10 @@ in
     # What deploying and installing the other hosts takes, nixos-rebuild comes with NixOS. homelab-deploy switches
     # and checks hosts (README.md, Install and deploy). openssl makes the secrets the READMEs generate (openssl rand).
     # gh sets the repos' CI secrets and variables and runs their workflows (modules/services/cache/README.md).
+    # homelab-router puts the hosts' names and rules on the router (modules/networking/router/README.md).
     environment.systemPackages = with pkgs; [
       (callPackage ./system/deploy/package.nix { })
+      (callPackage ./networking/router/package.nix { inherit nodes; })
       nixos-anywhere
       sops
       age
