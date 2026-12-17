@@ -1,6 +1,7 @@
 """Pair with a T3 Code server as its web app does, then ask for its config over the websocket.
 
-usage: t3-pair.py BASE_URL TOKEN    (BASE_URL like https://code.example.com, TOKEN from `t3 auth pairing create`)
+usage: t3-pair.py BASE_URL TOKEN    (BASE_URL like https://code.example.com, TOKEN from `t3 auth pairing create`,
+                                    or - to skip pairing and only try the websocket)
 Prints the environment id from the config snapshot. Exits non-zero if pairing or the websocket fails.
 """
 import json
@@ -19,13 +20,16 @@ tls = ssl.create_default_context()
 tls.check_hostname = False
 tls.verify_mode = ssl.CERT_NONE
 
+NO_PAIRING = "-"
+
 jar = CookieJar()
-opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), urllib.request.HTTPSHandler(context=tls))
-body = json.dumps({"credential": token}).encode()
-# The scheme is checked above.
-request = urllib.request.Request(f"{base}/api/auth/browser-session", data=body, headers={"content-type": "application/json"})  # noqa: S310
-with opener.open(request) as response:
-    assert json.load(response)["authenticated"], "pairing refused"
+if token != NO_PAIRING:
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), urllib.request.HTTPSHandler(context=tls))
+    body = json.dumps({"credential": token}).encode()
+    # The scheme is checked above.
+    request = urllib.request.Request(f"{base}/api/auth/browser-session", data=body, headers={"content-type": "application/json"})  # noqa: S310
+    with opener.open(request) as response:
+        assert json.load(response)["authenticated"], "pairing refused"
 cookie = "; ".join(f"{c.name}={c.value}" for c in jar)
 
 ws_url = base.replace("http", "ws", 1) + "/ws?clientSurface=web&orchestrationProtocol=2"

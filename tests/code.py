@@ -1,9 +1,6 @@
 import re
 
 url = f"https://{site}"
-ws_upgrade = ("-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' "
-              "-H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='")
-
 def token():
     out = dev.succeed("sudo -u code t3 auth pairing create --base-dir /home/code/.t3")
     m = re.search(r"^Token: (\S+)$", out, re.M)
@@ -23,8 +20,9 @@ with subtest("T3 Code listens on 127.0.0.1 only, nginx on port 80"):
 
 with subtest("a browser that has not paired gets nothing"):
     client.wait_until_succeeds(f"curl -fksS {url}/api/auth/session | jq -e '.authenticated == false'", timeout=300)
-    code = client.succeed(f"curl -ksS -o /dev/null -w '%{{http_code}}' {ws_upgrade} '{url}/ws?clientSurface=web'")
-    assert code.strip() == "401", code
+    # No session: the websocket refuses it.
+    out = client.fail(f"t3-pair {url} - 2>&1")
+    assert "HTTP 401" in out, out
     # A made-up token pairs nothing.
     client.fail(f"t3-pair {url} AAAAAAAAAAAA")
 
