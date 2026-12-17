@@ -107,6 +107,7 @@ Do this once. The router needs these items:
 |---|---|
 | A certificate authority, and a certificate that it signed for `10.10.0.1` | The service `www-ssl` uses the certificate |
 | Service `www-ssl` | On, and only from home (`10.10.0.0/24`) |
+| A firewall rule in the chain `input` | Accepts ssh (22) and `www-ssl` (443) from `VLAN 10 HomeNet`. Without it the router drops both, because HomeNet is not in the list `LAN` |
 | A group for this tool | Policies `read`, `write` and `rest-api` only |
 | A user in that group | Allowed from home only, with a password from `openssl rand -hex 32` |
 
@@ -120,7 +121,8 @@ These commands were not run on the router yet. Run them one at a time, and look 
    openssl rand -hex 32
    ```
 
-2. On the router, make the certificates, the service, the group and the user. Put the password in the last command:
+2. On the router, make the certificates, the service, the firewall rule, the group and the user. Put the password in
+   the `/user add` command:
 
    ```routeros
    /certificate add name=router-ca common-name=router-ca key-usage=key-cert-sign,crl-sign days-valid=3650
@@ -128,6 +130,7 @@ These commands were not run on the router yet. Run them one at a time, and look 
    /certificate add name=router-rest common-name=10.10.0.1 subject-alt-name=IP:10.10.0.1 key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
    /certificate sign router-rest ca=router-ca
    /ip service set www-ssl certificate=router-rest available-from=10.10.0.0/24 disabled=no
+   /ip firewall filter add chain=input action=accept protocol=tcp dst-port=22,443 in-interface="VLAN 10 HomeNet" comment="home: ssh and REST to the router" place-before=[find comment="VLAN10 WinBox"]
    /user group add name=nix-config policy=read,write,rest-api
    /user add name=nix-config group=nix-config address=10.10.0.0/24 password=<the password>
    /certificate export-certificate router-ca file-name=router-ca type=pem
