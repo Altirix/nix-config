@@ -12,6 +12,7 @@ in
   rea = vmTest (import ./rea.nix self);
   cache = vmTest ./cache.nix;
   web = vmTest (import ./web.nix self);
+  home = vmTest (import ./home.nix self);
   deploy = vmTest ./deploy.nix;
   backup = vmTest (import ./backup.nix self);
   monitoring = vmTest (import ./monitoring.nix self);

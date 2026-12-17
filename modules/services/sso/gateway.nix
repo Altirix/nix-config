@@ -17,6 +17,15 @@ in
       type = lib.types.str;
       description = "The host that runs the SSO server.";
     };
+    landing = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = if config.homelab.home.enable or false then "https://${config.homelab.home.domain}/" else null;
+      defaultText = lib.literalMD "this host's start page (`homelab.home`) when it has one, else null";
+      description = ''
+        Where a browser goes once it is signed in, in place of Kanidm's own list of apps (`/ui/apps`). Its profile and
+        the sign-ins of the sites are as before. null keeps the list.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -31,7 +40,18 @@ in
       from = [ cfg.server ];
     };
 
-    services.nginx.virtualHosts.${site}.extraConfig = builtins.readFile ./config/well-known.conf;
+    services.nginx.virtualHosts.${site} = {
+      extraConfig = builtins.readFile ./config/well-known.conf;
+      # Kanidm sends a browser to its list of apps after signing in, and when it opens the sign-in page signed in. A
+      # page load is redirected, a click in Kanidm's own pages (htmx) is told where to go.
+      locations."= /ui/apps".extraConfig = lib.mkIf (cfg.landing != null) ''
+        if ($http_hx_request) {
+          add_header HX-Redirect ${cfg.landing} always;
+          return 204;
+        }
+        return 302 ${cfg.landing};
+      '';
+    };
 
     homelab.web.sso = {
       issuer = "https://${domain}/oauth2/openid/";

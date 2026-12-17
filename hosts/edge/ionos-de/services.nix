@@ -45,6 +45,44 @@ in
     domain = "status.peacocks.me";
   };
 
+  # modules/services/home, the site below: a tile for each https site. Signing in at auth.peacocks.me lands there.
+  homelab.home = {
+    enable = true;
+    domain = "home.peacocks.me";
+    tiles = {
+      # Kanidm's own pages: the account, its passkeys and password.
+      sso-auth = {
+        title = "Account";
+        description = "Kanidm: passkeys, password";
+        url = "https://auth.peacocks.me/ui/profile";
+      };
+      balance = {
+        title = "Balance";
+        description = "Bill splitting";
+      };
+      browser.description = "The MCP playwrights' screens";
+      chat.description = "Open WebUI";
+      inventree.description = "Parts and stock";
+      ntfy.description = "Phone alerts";
+      paperless.description = "Documents";
+      partdb.description = "Parts";
+      status = {
+        title = "Status";
+        description = "Up or down, public";
+      };
+      monitoring.description = "Grafana";
+      monitoring.links = {
+        VictoriaLogs = "select/vmui/";
+        VictoriaMetrics = "metrics/vmui/";
+        vmalert = "metrics/vmalert/";
+        Alertmanager = "alertmanager/";
+      };
+      # Bearer tokens only, nothing for a browser.
+      mcp.enable = false;
+      cache.enable = false;
+    };
+  };
+
   homelab.web.sites = {
     blog = {
       root = "/var/www/blog/public";
@@ -163,6 +201,14 @@ in
       domains = [ config.homelab.status.domain ];
       https = true;
       locations."/" = "http://127.0.0.1:${toString config.homelab.status.port}/";
+    };
+
+    # modules/services/home
+    home = {
+      domains = [ config.homelab.home.domain ];
+      https = true;
+      sso.title = "Home";
+      upstream = "http://127.0.0.1:${toString config.homelab.home.port}";
     };
 
     ntfy = {
