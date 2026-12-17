@@ -13,7 +13,7 @@ in
 {
   name = "code";
 
-  # The module allows its unfree agents (claude-code, antigravity-cli) with nixpkgs.config.
+  # The module allows its unfree agents (claude-code, antigravity-cli) with nixpkgs.config (homelab.unfree.allow).
   node.pkgsReadOnly = false;
 
   nodes = {

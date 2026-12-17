@@ -9,7 +9,7 @@ let
   home = config.users.users.${cfg.user}.home;
 in
 {
-  imports = [ ../web/publish.nix ../backup ];
+  imports = [ ../web/publish.nix ../backup ../../system/unfree.nix ];
 
   options.homelab.code = {
     enable = lib.mkEnableOption "T3 Code and the coding agents";
@@ -41,8 +41,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # Their licenses are unfree, nothing else on the host is.
-    nixpkgs.config.allowUnfreePredicate = pkg: lib.elem (lib.getName pkg) [ "claude-code" "antigravity-cli" ];
+    # Their licenses are unfree, nothing else on the host is. CI keeps them out of its public cache.
+    homelab.unfree.allow = [ "claude-code" "antigravity-cli" ];
 
     users.users.${cfg.user} = {
       isNormalUser = true;
