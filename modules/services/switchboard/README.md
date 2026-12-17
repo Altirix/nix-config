@@ -1,0 +1,70 @@
+# switchboard
+
+[Switchboard](https://github.com/Altirix/switchboard) gives one MCP address per project to many agents. Each
+session gets its own server process, its own workspace and its own git branch.
+
+| Item | Value |
+|---|---|
+| Lab settings | `homelab.switchboard` (this directory) |
+| Package and module | `services.switchboard` from [Altirix/nix-packages](https://github.com/Altirix/nix-packages). Upstream `docs/` has all settings. |
+| Users | REA ([mcp/README.md](../mcp/README.md), rea). KiCad waits for runner sidecars (0.4). |
+
+## Parts
+
+| Part | Where | What it does |
+|---|---|---|
+| Gateway | The VM that runs the servers (`homelab.switchboard.gateway`, set by the kind's module) | MCP on 8400, the relay API on 8401, the portal on 8402 |
+| Runner | The same VM | Starts each session in a transient unit, as `switchboard-server`, with a tmpfs state folder |
+| Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project |
+
+The gateway's VM reaches nothing. The relay's VM opens the connection to the gateway, so the gateway needs no
+egress and holds no GitHub key.
+
+## Access
+
+| Address | Sign-in | Who |
+|---|---|---|
+| `https://mcp.peacocks.me/<prefix>/<project>/mcp` | A bearer token per client (edge site `mcp`) | Agents |
+| `https://switchboard.peacocks.me/<host>/` | Kanidm (edge site `switchboard`) | The owner |
+
+The edge sets `X-MCP-Client` (the token's client) and `X-Forwarded-User` (the Kanidm user). The gateway and the
+portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on
+the VM. An nftables table stops the sessions' user from reaching the three ports over loopback.
+
+## Projects
+
+Projects are data in the portal, not nix. Add, change and remove them there. No deploy is needed.
+
+1. Open `https://switchboard.peacocks.me/<host>/projects/new`. Give the name, the kind and the repo
+   (`git@github.com:<owner>/<repo>.git`).
+2. Open the project's page. Copy the deploy key that the relay made.
+3. In GitHub, add it to the repo's deploy keys, with write access.
+
+## Secrets
+
+The gateway and the relay share one secret per gateway, in `secrets/switchboard-<host>.yaml` (recipients in
+`.sops.yaml`: admin, the gateway's host, the relay's host). The key is `switchboard-relay-<host>`, 16 characters
+or more:
+
+```sh
+openssl rand -hex 32
+sops secrets/switchboard-rea.yaml
+```
+
+The deploy keys are only in `/var/lib/switchboard-relay/keys` on the relay's VM (backed up).
+
+## Router
+
+`homelab-router apply` makes the edge's rule (8400, 8402) from the sites. The relay's rule is by hand, in
+Altirix/Mikrotik, for each gateway:
+
+```routeros
+/ip firewall filter
+add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp to rea relay" place-before=[find comment="labs: only home and tunnel in"]
+```
+
+## Data
+
+The gateway's `stateDir` holds the projects, the samples and the sessions' unpushed work. It is in
+`homelab.backup.paths`. Before a reset, drain the host in the portal (`/<host>/drain`), so each session saves its
+work first.
