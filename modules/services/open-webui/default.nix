@@ -11,7 +11,7 @@ let
   fill = file: builtins.replaceStrings [ "@emailDomain@" ] [ cfg.emailDomain ] (builtins.readFile ./config/${file});
 in
 {
-  imports = [ ../web/publish.nix ../backup ];
+  imports = [ ../web/publish.nix ../backup ../../system/unfree.nix ];
 
   options.homelab.open-webui = {
     enable = lib.mkEnableOption "Open WebUI";
@@ -70,7 +70,7 @@ in
 
   config = lib.mkIf cfg.enable {
     # Its license (openWebUI, branding clause) is unfree, nothing else on the host is.
-    nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "open-webui";
+    homelab.unfree.allow = [ "open-webui" ];
 
     services.open-webui = {
       enable = true;
