@@ -14,7 +14,7 @@
     people.altirix = {
       displayName = "Altirix";
       # mcp_users too once MCP switches to OAuth, until then its clients would only be dead tiles.
-      groups = [ "web_users" ];
+      groups = [ "web_users" "switchboard_admins" ];
     };
   };
 }

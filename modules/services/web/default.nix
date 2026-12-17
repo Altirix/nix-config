@@ -123,8 +123,8 @@ in
                   # The client's name for MCP servers that read it (Switchboard), from its token or sign-in. Cleared
                   # where nobody signs in, so a caller never names itself.
                   + (if s.tokens != null || s.oauth || s.sso != null
-                  then "proxy_set_header X-MCP-Client $web_user;\n"
-                  else "proxy_set_header X-MCP-Client \"\";\n");
+                then "proxy_set_header X-MCP-Client $web_user;\n"
+                else "proxy_set_header X-MCP-Client \"\";\n");
               })
             s.locations
           // lib.optionalAttrs s.oauth (lib.mapAttrs'

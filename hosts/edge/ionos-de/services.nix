@@ -143,7 +143,8 @@ in
       {
         domains = [ "switchboard.peacocks.me" ];
         https = true;
-        sso.title = "Switchboard";
+        # Projects, samples and drains: the owner only.
+        sso = { title = "Switchboard"; groups = [ "switchboard_admins" ]; };
         upstream = "http://${rea.homelab.labs.address}:${toString rea.homelab.switchboard.gateway.portalPort}";
         maxBodySize = rea.homelab.publish.maxBodySize;
       };
