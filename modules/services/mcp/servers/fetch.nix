@@ -7,6 +7,8 @@
   homelab.mcp.servers.fetch = {
     command = lib.mkDefault (lib.getExe pkgs.mcp-server-fetch);
     port = lib.mkDefault 8105;
+    # Quick calls: the front door gives up on one after 2 minutes.
+    timeout = lib.mkDefault "2m";
     # readabilipy strips nav and footers with Readability.js when node is on PATH.
     path = lib.mkDefault [ pkgs.nodejs ];
   };

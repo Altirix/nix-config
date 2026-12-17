@@ -1,16 +1,31 @@
 self:
 { lib, pkgs, ... }:
 
-# The MCP servers hosts/virtual/mcp and mcp-web enable, run by the real module on one VM, each initialized and its
+# Every MCP server hosts/virtual/mcp and mcp-web enable, run by the real module on one VM, each initialized and its
 # tools listed over streamable HTTP from `client`. Who reaches which port is the router's call, not tested here.
 # The VMs have no internet, so tools are only called where they stay on the test network.
 let
-  # paperless and digikey need the host's sops key for their tokens, which the test VM doesn't have. The host's KiCad
-  # projects follow GitHub, the test has one of its own (kicad-t) following a local repo.
-  skip = name: name == "paperless" || name == "digikey" || lib.hasPrefix "kicad-" name;
+  # The host's KiCad projects follow GitHub, the test has one of its own (kicad-t) following a local repo.
+  skip = name: lib.hasPrefix "kicad-" name;
   servers = host: lib.filterAttrs (name: s: s.enable && !skip name)
     self.nixosConfigurations.${host}.config.homelab.mcp.servers;
   enabled = lib.attrNames (servers "mcp" // servers "mcp-web") ++ [ "kicad-t" ];
+  # And a memory namespace of the test's own, beside the default graph.
+  checked = enabled ++ lib.optional (lib.elem "memory" enabled) "memory-t";
+
+  # Servers whose keys are the host's sops secrets, which the test VM can't decrypt: stand-ins instead. They start
+  # and list their tools without reaching their API (no internet here).
+  standIns = lib.filterAttrs (name: _: lib.elem name enabled) {
+    paperless = {
+      PAPERLESS_URL = "http://192.0.2.1:8000";
+      PAPERLESS_PUBLIC_URL = "https://paperless.example";
+      PAPERLESS_API_KEY = "test";
+    };
+    digikey = {
+      DIGIKEY_CLIENT_ID = "test";
+      DIGIKEY_CLIENT_SECRET = "test";
+    };
+  };
 
   # A tool each server must list.
   tools = {
@@ -19,12 +34,15 @@ let
     fetch = "fetch";
     time = "get_current_time";
     memory = "read_graph";
+    memory-t = "read_graph";
     playwright-chromium = "browser_navigate";
     playwright-firefox = "browser_navigate";
     searxng = "searxng_web_search";
     # Its catalog can't be downloaded here, the server still starts and lists its tools.
     jlcpcb = "jlcpcb_search_components";
     fdfdb = "search_part_number";
+    paperless = "search_documents";
+    digikey = "search_products";
     router = "export_info";
     kicad-t = "kicad_create_new_project";
   };
@@ -54,7 +72,17 @@ in
       homelab.mcp.servers = lib.genAttrs enabled (_: { enable = true; }) // {
         # The page it fetches is on the test network, a private address the server refuses by default.
         fetch = { enable = true; args = [ "--allow-private-ips" ]; };
-      };
+      } // lib.mapAttrs
+        (_: env: {
+          enable = true;
+          environment = lib.mkForce env;
+          environmentFile = lib.mkForce null;
+        })
+        standIns;
+      # The stand-ins' presets declare their sops secrets and templates, from files the test doesn't have.
+      sops.secrets = lib.mkForce { };
+      sops.templates = lib.mkForce { };
+      homelab.mcp.memory.namespaces = lib.optionalAttrs (lib.elem "memory" enabled) { t.port = 8130; };
 
       # A project kept in step with a repo on the VM, which its pushes write to. The source has a commit before the
       # clone, as a GitHub repo must.
@@ -108,7 +136,7 @@ in
     ''
       import json, shlex
 
-      servers = json.loads(${builtins.toJSON (builtins.toJSON (lib.genAttrs enabled (name: {
+      servers = json.loads(${builtins.toJSON (builtins.toJSON (lib.genAttrs checked (name: {
         port = nodes.mcp.homelab.mcp.servers.${name}.port;
         tool = tools.${name};
       })))})
@@ -122,6 +150,12 @@ in
               ("create_entities", {"entities": [{"name": "nixos-test", "entityType": "test",
                                                  "observations": ["written by the VM test"]}]}, "nixos-test"),
               ("read_graph", {}, "written by the VM test"),
+          ],
+          "memory-t": [
+              ("create_entities", {"entities": [{"name": "namespace-test", "entityType": "test",
+                                                 "observations": ["in namespace t"]}]}, "namespace-test"),
+              # Its own graph: the default one's entity isn't there.
+              ("read_graph", {}, "in namespace t"),
           ],
           "fetch": [("fetch", {"url": "http://client/"}, "Hello from client")],
           "fdfdb": [
@@ -150,6 +184,7 @@ in
           out = session(name, [["tools/list", {}]], retry=True)
           tools = [t["name"] for t in out["results"][0]["tools"]]
           print(f"{name}: {out['serverInfo']}, {len(tools)} tools")
+          assert out["serverInfo"].get("name"), out["serverInfo"]
           assert servers[name]["tool"] in tools, tools
 
           if name in calls:
@@ -423,7 +458,13 @@ in
           mcp.fail("grep -q '@/tmp/.X11-unix/' /proc/net/unix")
 
       if "memory" in servers:
-          with subtest("memory graph in the state dir"):
-              mcp.succeed("grep -q nixos-test /var/lib/mcp-memory/memory.jsonl")
+          with subtest("memory graphs in the state dir, one file each"):
+              mcp.succeed(
+                  "grep -q nixos-test /var/lib/mcp-memory/memory.jsonl",
+                  "grep -q namespace-test /var/lib/mcp-memory/t.jsonl",
+                  "! grep -q namespace-test /var/lib/mcp-memory/memory.jsonl",
+                  "! grep -q nixos-test /var/lib/mcp-memory/t.jsonl",
+                  "test $(stat -c %U /var/lib/mcp-memory/t.jsonl) = mcp-memory",
+              )
     '';
 }

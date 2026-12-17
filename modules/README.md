@@ -16,6 +16,7 @@ desktop/                 the desktop blocks: login and session, Hyprland config,
                          Windows partitions, the Windows VM and its guards)
 system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
                          deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool),
+                         agents/ (homelab.agents: agent-config hook, skills and delegate-mcp for Claude Code on a workstation),
                          secure-boot (lanzaboote), hibernate (and what must pass first), unfree (allowed names)
 hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches from Armbian, extlinux, panthor shader mask, AIC8800 wifi)
                          chromebook/ (stock-firmware Depthcharge boot: signed A/B + recovery kernel slots, installer images)
@@ -35,6 +36,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
                          inventree/ (InvenTree), paperless/ (Paperless-ngx), home-assistant/ (Home Assistant),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
+                         bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
                          cache/ (attic binary cache, CI's, on the edge),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
@@ -42,10 +44,10 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          PowerShell that runs inside Windows VMs
 ```
 
-Details: [networking/README.md](networking/README.md), [disks/README.md](disks/README.md),
+Details: [networking/README.md](networking/README.md), [system/agents/README.md](system/agents/README.md), [disks/README.md](disks/README.md),
 [desktop/README.md](desktop/README.md),
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
-[backup](services/backup/README.md), [balance](services/balance/README.md), [cache](services/cache/README.md),
+[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md),
 [home-assistant](services/home-assistant/README.md), [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [logs](services/logs/README.md), [mcp](services/mcp/README.md),
 [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).

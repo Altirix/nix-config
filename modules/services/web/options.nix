@@ -4,6 +4,7 @@
 let
   inherit (lib) mkOption types;
   inherit (import ./sites.nix { inherit config lib nodes; }) ssoClient ssoSites;
+  inherit (import ./limits.nix { inherit lib; }) limits;
 
   site = types.submodule {
     options = {
@@ -43,13 +44,26 @@ let
         '';
       };
       tokens = mkOption {
-        type = types.nullOr (types.listOf types.str);
+        type = types.nullOr (types.either (types.listOf types.str) (types.attrsOf (types.listOf types.str)));
         default = null;
+        example = { laptop = [ "docs" ]; agent = [ "web" "docs" ]; };
         description = ''
           Clients with a bearer token each, read from <site>-token-<client> in the secrets.yaml of the host. Tokens
           are hex, because nginx matches them case-insensitively. `locations` answer 401 without a token. The upstream
           never sees the token, and the access log names the client. Remove a client and its secret to revoke it.
           Edit the secret to rotate it. null checks no tokens.
+
+          A list of clients gives each client every location. An attribute set gives each client the locations of
+          its `profiles`, by name: other locations answer 403. On `audit` sites agentgateway also refuses them.
+        '';
+      };
+      profiles = mkOption {
+        type = types.attrsOf (types.listOf types.str);
+        default = { };
+        example = { web = [ "/fetch/mcp" "/playwright-*/mcp" ]; };
+        description = ''
+          Named groups of `locations` prefixes, for `tokens` clients. An item is a prefix, or a pattern where `*`
+          matches any characters, `/` included. Each item must match a location.
         '';
       };
       oauth = mkOption {
@@ -109,6 +123,16 @@ let
         description = ''
           Tools that agentgateway refuses and leaves out of the tool list, MCP prefix to tools (`audit` sites). What
           `from` hosts publish is added.
+        '';
+      };
+
+      limits = mkOption {
+        type = types.attrsOf (types.submodule { options = limits; });
+        default = { };
+        example = { "/fetch/mcp".timeout = "1m"; };
+        description = ''
+          Limits of single `locations`, prefix to { timeout; maxBodySize; requestsPerMinute; }. They take the place
+          of what the `from` hosts publish for the prefix.
         '';
       };
 

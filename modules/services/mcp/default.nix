@@ -15,9 +15,18 @@ let
   cfg = config.homelab.mcp;
   inherit (lib) mkOption types;
 
-  server = types.submodule {
+  server = types.submodule ({ name, ... }: {
     options = {
       enable = lib.mkEnableOption "this MCP server";
+
+      user = mkOption {
+        type = types.strMatching "mcp-[a-z0-9-]+";
+        default = "mcp-${name}";
+        description = ''
+          System user and group of the server, and its state directory /var/lib/<user>. Servers that share state
+          share a user (the memory namespaces). The egress log names the user.
+        '';
+      };
 
       command = mkOption {
         type = types.str;
@@ -97,6 +106,27 @@ let
           Clients that reach the server directly (the LAN) still have them.
         '';
       };
+      timeout = mkOption {
+        type = types.strMatching "[0-9]+[smh]";
+        default = "1h";
+        description = ''
+          How long the front door waits for an answer, and for each part of a streamed one, when the server is
+          public. Long for servers whose tools take long (KiCad, REA), minutes for quick ones.
+        '';
+      };
+      maxBodySize = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "The largest request the front door takes for the server, e.g. \"16m\". null uses the site's.";
+      };
+      requestsPerMinute = mkOption {
+        type = types.nullOr types.ints.positive;
+        default = 120;
+        description = ''
+          Requests each client of the front door may make to the server in a minute (agentgateway, a JSON-RPC error
+          past it). null: no limit.
+        '';
+      };
       publishAt = mkOption {
         type = types.nullOr types.str;
         default = null;
@@ -106,10 +136,12 @@ let
         '';
       };
     };
-  };
+  });
 
   enabled = lib.filterAttrs (_: s: s.enable) cfg.servers;
   ports = map (s: s.port);
+  # The servers' users, each once.
+  users = lib.unique (map (s: s.user) (lib.attrValues enabled));
 
   presets = lib.attrNames (lib.filterAttrs (name: type: type == "regular" && lib.hasSuffix ".nix" name)
     (builtins.readDir ./servers));
@@ -155,7 +187,7 @@ in
         wants = [ "network-online.target" ];
         inherit (s) path;
         # mcp-proxy only hands the server the environment with --pass-environment.
-        environment = { HOME = "/var/lib/mcp-${name}"; } // s.environment;
+        environment = { HOME = "/var/lib/${s.user}"; } // s.environment;
         serviceConfig = {
           ExecStart = utils.escapeSystemdExecArgs (if s.transport == "stdio"
           then proxy ++ [ (toString s.port) "--pass-environment" "--" s.command ] ++ s.args
@@ -165,21 +197,19 @@ in
           RestartSec = 5;
 
           # Each server is its own user (named in the egress log) with a private home for caches and state.
-          User = "mcp-${name}";
-          Group = "mcp-${name}";
-          StateDirectory = "mcp-${name}";
-          WorkingDirectory = "/var/lib/mcp-${name}";
+          User = s.user;
+          Group = s.user;
+          StateDirectory = s.user;
+          WorkingDirectory = "/var/lib/${s.user}";
         } // import ./hardening.nix;
       })
       enabled;
 
-    users.users = lib.mapAttrs'
-      (name: _: lib.nameValuePair "mcp-${name}" {
-        isSystemUser = true;
-        group = "mcp-${name}";
-      })
-      enabled;
-    users.groups = lib.mapAttrs' (name: _: lib.nameValuePair "mcp-${name}" { }) enabled;
+    users.users = lib.genAttrs users (user: {
+      isSystemUser = true;
+      group = user;
+    });
+    users.groups = lib.genAttrs users (_: { });
 
     networking.firewall.allowedTCPPorts = ports (lib.attrValues enabled);
 
@@ -188,11 +218,12 @@ in
       family = "inet";
       content = builtins.replaceStrings [ "@servers@" "@users@" "@backends@" "@ephemeral@" ]
         [
-          (lib.concatMapStrings (name: builtins.replaceStrings [ "@name@" ] [ name ] (builtins.readFile ./config/egress-server.nft))
-            (lib.attrNames enabled))
-          (lib.concatMapStringsSep ", " (name: ''"mcp-${name}"'') (lib.attrNames enabled))
+          (lib.concatMapStrings
+            (user: builtins.replaceStrings [ "@name@" ] [ (lib.removePrefix "mcp-" user) ] (builtins.readFile ./config/egress-server.nft))
+            users)
+          (lib.concatMapStringsSep ", " (user: ''"${user}"'') users)
           (
-            let local = lib.concatLists (lib.mapAttrsToList (name: s: map (port: ''"mcp-${name}" . ${toString port}'') s.localPorts) enabled);
+            let local = lib.concatLists (lib.mapAttrsToList (_: s: map (port: ''"${s.user}" . ${toString port}'') s.localPorts) enabled);
             in lib.optionalString (local != [ ]) "elements = { ${lib.concatStringsSep ", " local} }"
           )
           "${toString ephemeral.from}-${toString ephemeral.to}"
@@ -212,6 +243,7 @@ in
         path = s.endpoint;
         mcp = true;
         deny = s.edgeDeny;
+        inherit (s) timeout maxBodySize requestsPerMinute;
       })
       (lib.filterAttrs (_: s: s.public) enabled);
   };

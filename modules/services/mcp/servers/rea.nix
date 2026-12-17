@@ -159,7 +159,14 @@ in
         locations = { "/rea/".port = cfg.port; } // lib.listToAttrs (lib.concatMap
           (p: map
             (mcp:
-              lib.nameValuePair "/rea/${p}/${mcp}" { inherit (cfg) port; path = "/${p}/${mcp}"; mcp = true; })
+              lib.nameValuePair "/rea/${p}/${mcp}" {
+                inherit (cfg) port;
+                path = "/${p}/${mcp}";
+                mcp = true;
+                # Decompiles and firmware unpacks take long. As many requests as the lab's other MCP servers.
+                timeout = "1h";
+                requestsPerMinute = 120;
+              })
             [ "mcp" "cli/mcp" ])
           projects);
         maxBodySize = "1g";

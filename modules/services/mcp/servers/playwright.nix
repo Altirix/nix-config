@@ -98,6 +98,8 @@ let
           ]);
           transport = lib.mkDefault "http";
           port = lib.mkDefault defaults.port;
+          # A page load or a wait for a selector can take minutes, not hours.
+          timeout = lib.mkDefault "10m";
           # Published (mcp.peacocks.me), the edge refuses what reaches past the browser: Node in the server
           # (browser_run_code), files off the VM (browser_file_upload) and downloads into it (browser_install).
           edgeDeny = lib.mkDefault [ "browser_run_code" "browser_file_upload" "browser_install" ];
