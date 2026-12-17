@@ -48,7 +48,7 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 | Home Assistant | 2026.11. It reads the `http` settings from YAML one time, then keeps them in its storage. |
 | context7 | 4.7. It refuses clients without a key unless `MCP_AUTH_ENFORCEMENT=observe` (set in the preset). |
 | fetch | 2.5. It refuses private addresses unless `--allow-private-ips` (only the `mcp` check sets it). |
-| vgpu4nixos | Prints warnings (nested `nativeBuildInputs`, `xorg.*` names). Its pin is the head of its repository. |
+| vgpu | Moved from vgpu4nixos to nix-packages' `vgpu/` (December 2026), which builds without those warnings. |
 
 ## Not tested
 

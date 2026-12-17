@@ -8,7 +8,7 @@ let
 in
 {
   imports = [
-    inputs.vgpu4nixos.nixosModules.guest
+    inputs.nix-packages.nixosModules.vgpu-guest
     (import ./common.nix true)
   ];
 
@@ -30,15 +30,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # Only selects the driver, no X server is enabled.
-    services.xserver.videoDrivers = [ "nvidia" ];
-    # Built headless (common.nix).
-    hardware.nvidia.nvidiaSettings = false;
-
-    hardware.nvidia.vgpu.griddUnlock = lib.mkIf (cfg.license.rootCa != null) {
-      enable = true;
-      rootCaFile = cfg.license.rootCa;
-    };
+    hardware.nvidia.vgpu.griddUnlock.rootCaFile = cfg.license.rootCa;
 
     # 1 = NVIDIA vGPU
     environment.etc."nvidia/gridd.conf".text = ''
