@@ -1,0 +1,160 @@
+self:
+{ lib, pkgs, ... }:
+
+# modules/services/home and the sso gateway's landing as ionos-de runs them, reached from `client`: the start page has
+# a tile for each https site but those turned off, a site's links in a group of its own, and is reached only through
+# its site. Kanidm's list of apps sends the browser to the start page, its other pages pass through. `auth` stands in
+# for Kanidm.
+let
+  names = [ "home.test" "auth.test" "app.test" "hidden.test" ];
+in
+{
+  name = "home";
+
+  nodes = {
+    edge = { config, ... }: {
+      imports = [
+        self.inputs.sops-nix.nixosModules.sops
+        ../modules/services/monitoring
+        ../modules/services/web
+        ../modules/services/sso/gateway.nix
+        ../modules/services/home
+      ];
+      # As on the real host: modules/packages.nix.
+      _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
+      virtualisation.memorySize = 2048;
+
+      homelab.sso.gateway = {
+        enable = true;
+        server = "auth";
+      };
+
+      homelab.home = {
+        enable = true;
+        domain = "home.test";
+        tiles = {
+          app.links = {
+            Logs = "logs/";
+            Elsewhere = "https://elsewhere.test/";
+          };
+          hidden.enable = false;
+        };
+      };
+
+      # sso needs https: ACME can't reach Let's Encrypt here, nginx serves the placeholder certificate it makes first.
+      homelab.web.sites = {
+        # No sign-in here, the web test covers it.
+        home = {
+          domains = [ "home.test" ];
+          https = true;
+          upstream = "http://127.0.0.1:${toString config.homelab.home.port}";
+        };
+        app = {
+          domains = [ "app.test" ];
+          https = true;
+          root = "/var/empty";
+        };
+        hidden = {
+          domains = [ "hidden.test" ];
+          https = true;
+          root = "/var/empty";
+        };
+        # Plain HTTP, no tile.
+        plain = {
+          domains = [ "plain.test" ];
+          root = "/var/empty";
+        };
+      };
+    };
+
+    # Kanidm's pages, as plain text. Only the options the gateway reads.
+    auth = { config, ... }: {
+      imports = [
+        ../modules/services/web/publish.nix
+        {
+          options.homelab = {
+            labs.address = lib.mkOption { type = lib.types.str; };
+            sso.server = lib.mkOption { type = lib.types.attrs; };
+          };
+        }
+      ];
+      homelab.labs.address = config.networking.primaryIPAddress;
+      homelab.sso.server = {
+        domain = "auth.test";
+        gateways = [ "edge" ];
+        secretsFile = "/dev/null";
+      };
+      homelab.publish.upstream.port = 8080;
+
+      services.nginx = {
+        enable = true;
+        virtualHosts.kanidm = {
+          listen = [{ addr = "0.0.0.0"; port = 8080; }];
+          locations."/".return = "200 kanidm";
+        };
+      };
+      networking.firewall.allowedTCPPorts = [ 8080 ];
+    };
+
+    client = { nodes, ... }: {
+      environment.systemPackages = [ pkgs.curl ];
+      networking.hosts.${nodes.edge.networking.primaryIPAddress} = names;
+    };
+  };
+
+  testScript = { nodes, ... }: ''
+    import json
+
+    port = ${toString nodes.edge.homelab.home.port}
+
+    def get(url, *args):
+        """Status, headers and body of one request from the client."""
+        flags = " ".join(args)
+        status = client.succeed(f"curl -ksS -D /tmp/headers -o /tmp/body -w '%{{http_code}}' {flags} '{url}'")
+        return int(status), client.succeed("cat /tmp/headers").lower(), client.succeed("cat /tmp/body")
+
+    start_all()
+    auth.wait_for_open_port(8080)
+    edge.wait_for_unit("nginx.service")
+    edge.wait_for_unit("homepage-dashboard.service")
+    edge.wait_for_open_port(port, "127.0.0.1")
+    edge.wait_for_open_port(443)
+
+    with subtest("home: the page loads through its site"):
+        client.wait_until_succeeds("curl -ksSf -o /dev/null https://home.test/", timeout=120)
+        status, _, body = get("https://home.test/")
+        assert status == 200 and "<title>Home</title>" in body, (status, body[:500])
+
+    with subtest("home: a tile for each https site, those turned off left out, links in a group of their own"):
+        status, _, body = get("https://home.test/api/services")
+        assert status == 200, (status, body)
+        groups = {g["name"]: {s["name"]: s["href"] for s in g["services"]} for g in json.loads(body)}
+        print(groups)
+        assert groups["Sites"] == {"sso-auth": "https://auth.test/"}, groups
+        assert groups["app"] == {
+            "app": "https://app.test/",
+            "Logs": "https://app.test/logs/",
+            "Elsewhere": "https://elsewhere.test/",
+        }, groups
+        assert set(groups) == {"Sites", "app"}, groups
+
+    with subtest("home: Homepage answers only on loopback, and only for its site's name"):
+        client.fail(f"curl -sS --max-time 5 http://${nodes.edge.networking.primaryIPAddress}:{port}/")
+        status = edge.succeed(f"curl -sS -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/")
+        assert status != "200", status
+
+    with subtest("landing: Kanidm's list of apps sends the browser home"):
+        status, headers, _ = get("https://auth.test/ui/apps")
+        assert status == 302 and "location: https://home.test/" in headers, (status, headers)
+        # Kanidm's own links (htmx) are told where to go instead.
+        status, headers, _ = get("https://auth.test/ui/apps", "-H 'HX-Request: true'")
+        assert status == 204 and "hx-redirect: https://home.test/" in headers, (status, headers)
+
+    with subtest("landing: Kanidm's other pages pass through"):
+        for path in ("/ui/profile", "/ui/apps/x", "/ui/login"):
+            status, _, body = get(f"https://auth.test{path}")
+            assert status == 200 and body.strip() == "kanidm", (path, status, body)
+            auth.succeed(f"grep -qF 'GET {path} ' /var/log/nginx/access.log")
+        auth.fail("grep -qF 'GET /ui/apps ' /var/log/nginx/access.log")
+  '';
+}

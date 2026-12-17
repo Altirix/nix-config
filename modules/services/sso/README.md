@@ -18,6 +18,10 @@ Kanidm, SSO for the lab, in two halves:
 | `mcp-cli` | Claude Code, public (PKCE, no secret) | any `http://localhost:<port>/...` |
 | `<gateway>-<site>` (`ionos-de-monitoring`, `ionos-de-partdb`) | that site's oauth2-proxy on the edge, browser sign-in, confidential | `https://<site>/oauth2/callback` |
 
+After sign-in Kanidm shows its list of apps (`/ui/apps`). The gateway sends the browser to `landing` instead, the
+host's start page ([home README](../home/README.md)) when it has one, so the list only shows on a host without one.
+Its other pages (`/ui/profile`) are as before.
+
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
 `sso.groups` (`web_users` unless it says), and only signs them in. `mcp` and `mcp-cli` only hand tokens to members
 of `mcp_users`; nobody is in it until MCP switches, their tiles would lead nowhere. MCP

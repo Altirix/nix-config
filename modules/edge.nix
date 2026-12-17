@@ -9,6 +9,7 @@
     ./services/cache
     ./services/ntfy
     ./services/status
+    ./services/home
     ./services/backup
   ];
 
