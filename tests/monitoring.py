@@ -1,0 +1,330 @@
+import json
+import shlex
+import tempfile
+
+
+# tests/monitoring.nix: a collector and one sender.
+
+def grafana(path, user=None, node=None):
+    """Status and body of a request to Grafana through nginx on the collector."""
+    node = node or sender
+    host = "127.0.0.1" if node is collector else "collector"
+    header = f"-H 'X-Forwarded-User: {user}'" if user else ""
+    out = node.succeed(f"curl -sS -o /tmp/body -w '%{{http_code}}' {header} 'http://{host}:9427{path}'")
+    return int(out), node.succeed("cat /tmp/body")
+
+
+start_all()
+for unit in ("victorialogs", "victoriametrics", "vmalert", "grafana", "nginx", "alertmanager"):
+    collector.wait_for_unit(f"{unit}.service")
+collector.wait_for_open_port(9427)
+collector.wait_for_open_port(9428)
+sender.wait_for_unit("vmagent.service")
+sender.wait_for_unit("prometheus-node-exporter.service")
+sender.wait_for_unit("ntfy-sh.service")
+sender.wait_for_open_port(2586)
+
+
+def ntfy(account=None):
+    """Status and body of reading the alerts topic as an account, PHONE or ALERTMANAGER (user:password)."""
+    auth = f"-u '{account}'" if account else ""
+    out = sender.succeed(
+        f"curl -sS -o /tmp/ntfy -w '%{{http_code}}' {auth} 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+    )
+    return int(out), sender.succeed("cat /tmp/ntfy")
+
+
+with subtest("the sender's journal reaches VictoriaLogs"):
+    sender.succeed("logger -t monitoring-test hello-from-sender")
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:9427/select/logsql/query"
+        " --data-urlencode 'query=_HOSTNAME:sender SYSLOG_IDENTIFIER:\"monitoring-test\"'"
+        " | grep -q hello-from-sender",
+        timeout=180,
+    )
+
+with subtest("the sender's metrics reach VictoriaMetrics, named after the host"):
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode 'query=up{job=\"node\",instance=\"sender\"}'"
+        " | jq -e '.data.result[0].value[1] == \"1\"'",
+        timeout=300,
+    )
+    # Only active and failed of a unit's states are kept (metrics.nix).
+    states = collector.succeed(
+        "curl -sf http://127.0.0.1:8428/api/v1/query"
+        " --data-urlencode 'query=count by (state) (node_systemd_unit_state{instance=\"sender\"})'"
+        " | jq -r '.data.result[].metric.state' | sort"
+    ).split()
+    assert states == ["active", "failed"], states
+
+with subtest("a failed unit shows as failed"):
+    sender.fail("systemd-run --wait --unit=monitoring-test-fail false")
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode"
+        " 'query=node_systemd_unit_state{instance=\"sender\",name=\"monitoring-test-fail.service\",state=\"failed\"}'"
+        " | jq -e '.data.result[0].value[1] == \"1\"'",
+        timeout=300,
+    )
+
+with subtest("a sender can write, never read"):
+    for path in ("/select/logsql/query?query=*", "/api/v1/query?query=up", "/api/v1/export", "/internal/force_merge"):
+        status = sender.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' 'http://collector:9428{path}'")
+        assert status == "404", (path, status)
+
+with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
+    rules = collector.succeed(
+        "curl -sf http://127.0.0.1:8428/api/v1/rules | jq -r '.data.groups[].rules[].name' | sort"
+    ).split()
+    # Ours and Ceph's own (collector.ceph).
+    names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
+    names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
+    names += ("RouterUnreachable", "GpuHot", "AlertmanagerNotificationsFailing", "VmagentBacklog")
+    names += ("McpTargetDown", "McpProbeStale")
+    for name in names:
+        assert name in rules, rules
+
+with subtest("the monitoring stack reports on itself"):
+    for job, instance in (("vmagent", "sender"), ("victoriametrics", "collector"), ("victorialogs", "collector"),
+                          ("vmalert", "collector"), ("alertmanager", "collector")):
+        collector.wait_until_succeeds(
+            "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode"
+            f" 'query=up{{job=\"{job}\",instance=\"{instance}\"}}' | jq -e '.data.result[0].value[1] == \"1\"'",
+            timeout=180,
+        )
+
+with subtest("site checks: a site that answers passes, one that doesn't fails"):
+    for target, success in (("http://127.0.0.1:2586/v1/health", "1"), ("http://127.0.0.1:1/", "0")):
+        collector.wait_until_succeeds(
+            "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode"
+            f" 'query=probe_success{{job=\"probe\",instance=\"sender\",target=\"{target}\"}}'"
+            f" | jq -e '.data.result[0].value[1] == \"{success}\"'",
+            timeout=300,
+        )
+
+with subtest("status page: a site that answers is up, one that doesn't is down, on loopback only"):
+    for name, success in (("ntfy", "true"), ("nothing", "false")):
+        sender.wait_until_succeeds(
+            "curl -sf http://127.0.0.1:8085/api/v1/endpoints/statuses"
+            f" | jq -e '.[] | select(.name == \"{name}\") | .results[-1].success == {success}'",
+            timeout=300,
+        )
+    sender.succeed("curl -sf http://127.0.0.1:8085/ | grep -qi '<html'")
+    sender.succeed("ss -Htln 'sport = :8085' | grep -q '127.0.0.1:8085'")
+    sender.fail("ss -Htln 'sport = :8085' | grep -vq '127.0.0.1:8085'")
+
+with subtest("PostgreSQL reports, and its exporter reads statistics, never a table"):
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query"
+        " --data-urlencode 'query=pg_up{job=\"postgres\",instance=\"sender\"}'"
+        " | jq -e '.data.result[0].value[1] == \"1\"'",
+        timeout=300,
+    )
+    sender.succeed("sudo -u postgres psql -c 'CREATE TABLE secret (x int)'")
+    sender.fail("sudo -u postgres-exporter psql -d postgres -c 'SELECT * FROM secret'")
+
+with subtest("ntfy: only the phone reads, only Alertmanager publishes"):
+    for account in (None, ALERTMANAGER):
+        status, _ = ntfy(account)
+        assert status in (401, 403), (account, status)
+    status, _ = ntfy(PHONE)
+    assert status == 200, status
+    sender.fail(f"curl -sf -u '{PHONE}' -d spoofed http://127.0.0.1:2586/alerts")
+    sender.fail("curl -sf -d spoofed http://127.0.0.1:2586/alerts")
+
+with subtest("ntfy: an alert sent to Alertmanager reaches the phone's topic"):
+    collector.succeed(
+        "curl -sf -H 'Content-Type: application/json' http://127.0.0.1:9093/api/v2/alerts"
+        " -d '[{\"labels\": {\"alertname\": \"MonitoringTest\", \"instance\": \"sender\"},"
+        " \"annotations\": {\"summary\": \"from the test\"}}]'"
+    )
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title | test(\"Alert: MonitoringTest\")) | .message | test(\"from the test\")'",
+        timeout=300,
+    )
+
+with subtest("watchdog: heartbeats arrive, their silence and return reach the phone"):
+    bearer = "Authorization: Bearer $(cat /var/lib/ntfy-watchdog-token/token)"
+    sender.wait_until_succeeds(
+        f"curl -sf -H \"{bearer}\" 'http://127.0.0.1:2586/heartbeat/json?poll=1&since=all'"
+        " | jq -e 'select(.title | test(\"Watchdog\"))'",
+        timeout=300,
+    )
+    # The unit as the timer runs it: heartbeats came within 15m, nothing is sent.
+    sender.succeed("systemctl start ntfy-watchdog.service")
+    status, body = ntfy(PHONE)
+    assert "Monitoring is silent" not in body, body
+    # The same script with a window no heartbeat falls in, then one they do.
+    script = "$(systemctl show -P ExecStart ntfy-watchdog.service | sed -n 's/.*path=\\([^ ;]*\\).*/\\1/p')"
+    run = (
+        "systemd-run --wait -p DynamicUser=yes -p StateDirectory=ntfy-watchdog"
+        " -p LoadCredential=token:/var/lib/ntfy-watchdog-token/token -E NTFY=http://127.0.0.1:2586"
+    )
+    sender.succeed(f"{run} -E SILENCE=1s {script}")
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title == \"Monitoring is silent\")'",
+        timeout=60,
+    )
+    sender.succeed(f"{run} -E SILENCE=1h {script}")
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title == \"Monitoring is back\")'",
+        timeout=60,
+    )
+
+# A fresh database runs its migrations first, minutes without KVM.
+collector.wait_for_open_port(3000, timeout=1200)
+
+with subtest("Grafana: a front door's user gets in, with the role"):
+    status, body = grafana("/api/user", user="alice")
+    assert status == 200 and '"login":"alice"' in body, (status, body)
+    status, body = grafana("/api/user/orgs", user="alice")
+    assert status == 200 and '"role":"Editor"' in body, (status, body)
+
+with subtest("Grafana: no user without a front door, whatever the header says"):
+    status, _ = grafana("/api/user")
+    assert status == 401, status
+    status, _ = grafana("/api/user", user="alice", node=collector)
+    assert status == 401, status
+
+with subtest("Grafana: the provisioned datasources and dashboards"):
+    status, body = grafana("/api/datasources", user="alice")
+    assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
+    status, body = grafana("/api/search?type=dash-db", user="alice")
+    uids = ("homelab-hosts", "homelab-logs", "homelab-sites", "homelab-router", "homelab-edge")
+    uids += ("homelab-mcp", "homelab-llm")
+    for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
+        assert f'"uid":"{uid}"' in body, (uid, status, body)
+    for folder in ("Homelab", "Ceph", "Monitoring"):
+        assert f'"folderTitle":"{folder}"' in body, (folder, body)
+    assert '"uid":"edtb0oxdq"' in body, body  # Ceph - Cluster, from Ceph's source
+    assert '"uid":"wGgaPlciz"' in body, body  # Postgres Overview, from postgres_exporter's source
+    assert '"uid":"bGY-LSB7k"' in body, body  # Incus, from Incus's source
+    assert '"uid":"vlvPlrgnk"' in body, body  # NVIDIA GPU, from nvidia_gpu_exporter's source
+    # VictoriaMetrics, vmagent, vmalert, VictoriaLogs and ntfy, from their sources.
+    for uid in ("wNf0q_kZk", "G7Z9GzMGz", "LzldHAVnz", "OqPIZTX4z", "TO6HgexVz"):
+        assert f'"uid":"{uid}"' in body, (uid, body)
+    # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
+    status, body = grafana(
+        "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"
+    )
+    assert status == 200 and '"sender"' in body, (status, body)
+    status, body = grafana("/api/datasources/uid/victorialogs/health", user="alice")
+    assert status == 200 and '"OK"' in body, (status, body)
+
+with subtest("Edge traffic: each panel's query reads the edge's access lines"):
+    # As services/web's access-log.conf writes them. The edge's own nginx is tested in tests/web.nix.
+    common = {"method": "GET", "bytes": 120, "duration": 0.012, "agent": "test"}
+    for line in (
+        {"site": "ntfy.test", "client": "192.0.2.7", "user": "phone", "path": "/alerts/json", "status": 200},
+        {"site": "ntfy.test", "client": "192.0.2.8", "path": "/wp-login.php", "status": 401},
+        {"site": "wiki.test", "client": "192.0.2.7", "user": "alice", "path": "/", "status": 502},
+    ):
+        sender.succeed(f"logger -t nginx_access {shlex.quote(json.dumps(common | line))}")
+    status, body = grafana("/api/dashboards/uid/homelab-edge", user="alice")
+    assert status == 200, (status, body)
+    targets = {p["title"]: p["targets"][0] for p in json.loads(body)["dashboard"]["panels"]}
+
+    def logsql(title):
+        """What VictoriaLogs answers to the panel's query, over the last hour, with the dashboard's defaults."""
+        target = targets[title]
+        query = target["expr"].replace("$site", ".*").replace("$client", ".*")
+        endpoint, args = {
+            "stats": ("stats_query", ""),
+            "statsRange": ("stats_query_range", '-d "start=$(($(date +%s) - 3600))" -d step=5m'),
+            "instant": ("query", '-d "start=$(($(date +%s) - 3600))"'),
+        }[target["queryType"]]
+        return collector.succeed(
+            f"curl -sf http://127.0.0.1:9427/select/logsql/{endpoint} {args}"
+            f" --data-urlencode {shlex.quote('query=' + query)}"
+        )
+
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:9427/select/logsql/query --data-urlencode 'query=SYSLOG_IDENTIFIER:nginx_access'"
+        " | grep -q wiki.test",
+        timeout=180,
+    )
+    # Every panel's query is valid LogsQL.
+    answers = {title: logsql(title) for title in targets}
+
+    def stat(title):
+        return json.loads(answers[title])["data"]["result"][0]["value"][1]
+
+    assert (stat("Requests"), stat("Clients"), stat("Refused"), stat("Server errors")) == ("3", "2", "1", "1"), answers
+    sites = {r["metric"]["site"] for r in json.loads(answers["Sites"])["data"]["result"]}
+    assert sites == {"ntfy.test", "wiki.test"}, answers["Sites"]
+    failed = [json.loads(line) for line in answers["Failed requests (5xx)"].splitlines()]
+    assert len(failed) == 1 and '"status": 502' in failed[0]["_msg"], answers["Failed requests (5xx)"]
+
+with subtest("MCP and LLM: each panel's query and each MCP alert reads what the exporters write"):
+    # Two scrapes of each recorded /metrics, 2 and 1 minutes ago: counters and histograms grow, gauges stay, and the
+    # probe's last run is the scrape's own time, as the probe writes it.
+    now = int(collector.succeed("date +%s"))
+    lines = []
+    for name in ("agentgateway.prom", "bifrost.prom", "mcp-probe.prom"):
+        for line in open(f"{FIXTURES}/{name}"):
+            if line.startswith("#") or not line.strip():
+                continue
+            series, value = line.rsplit(" ", 1)
+            metric = series.split("{")[0]
+            for scrape, ago in enumerate((120, 60), start=1):
+                if metric.endswith("_timestamp_seconds"):
+                    v = now - ago
+                elif metric.endswith(("_total", "_bucket", "_count", "_sum")):
+                    v = float(value) * scrape
+                else:
+                    v = float(value)
+                lines.append(f"{series} {v} {(now - ago) * 1000}")
+    # As a file: inline, the lines are too long for one command.
+    with tempfile.NamedTemporaryFile("w", suffix=".prom", delete=False) as recorded:
+        recorded.write("\n".join(lines) + "\n")
+    collector.copy_from_host(recorded.name, "/root/recorded.prom")
+    collector.succeed("curl -sf --data-binary @/root/recorded.prom http://127.0.0.1:8428/api/v1/import/prometheus")
+    collector.succeed("curl -sf http://127.0.0.1:8428/internal/force_flush")
+
+    def promql(expr):
+        """The query with the dashboard's ranges filled in, quoted for curl."""
+        return shlex.quote(expr.replace("$__range", "1h").replace("$__rate_interval", "5m"))
+
+    def query(expr):
+        """VictoriaMetrics' answer now."""
+        body = collector.succeed(f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={promql(expr)}")
+        return json.loads(body)["data"]["result"]
+
+    for uid in ("homelab-mcp", "homelab-llm"):
+        status, body = grafana(f"/api/dashboards/uid/{uid}", user="alice")
+        assert status == 200, (uid, status, body)
+        for panel in json.loads(body)["dashboard"]["panels"]:
+            for target in panel.get("targets", []):
+                # Without the fallback to 0, the panel has to find the series itself.
+                expr = target["expr"].removesuffix(" or vector(0)")
+                collector.wait_until_succeeds(
+                    f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={promql(expr)}"
+                    " | jq -e '.data.result | length > 0'",
+                    timeout=60,
+                )
+
+    # The rules as vmalert runs them: the endpoint that doesn't answer is down, the probe that just ran isn't stale.
+    rules = json.loads(collector.succeed("curl -sf http://127.0.0.1:8428/api/v1/rules"))
+    exprs = {r["name"]: r["query"] for g in rules["data"]["groups"] if g["name"] == "mcp" for r in g["rules"]}
+    down = query(exprs["McpTargetDown"])
+    probed = query("mcp_probe_up")
+    assert {r["metric"]["target"] for r in down} == {r["metric"]["target"] for r in probed if r["value"][1] == "0"}, down
+    assert down and len(down) < len(probed), (down, probed)
+    assert query(exprs["McpProbeStale"]) == [], exprs
+
+with subtest("Grafana's secret key is made once and kept"):
+    key = collector.succeed("cat /var/lib/grafana/secret-key")
+    assert len(key.strip()) == 64, key
+    collector.succeed("systemctl restart grafana")
+    collector.wait_for_unit("grafana.service")
+    assert collector.succeed("cat /var/lib/grafana/secret-key") == key
+
+with subtest("ntfy: vmalert's own alert, the failed unit, reaches the phone"):
+    # SystemdUnitFailed fires 5 minutes after the unit failed, Alertmanager waits 30 s to group it.
+    sender.wait_until_succeeds(
+        f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+        " | jq -e 'select(.title | test(\"Alert: SystemdUnitFailed\"))'",
+        timeout=900,
+    )

@@ -20,7 +20,7 @@ let
     "--upstream=static://202"
     "--email-domain=*"
     "--set-xauthrequest=true"
-    # Its request log would carry the callback's authorization codes into the journal and the logs VM, nginx logs
+    # Its request log would carry the callback's authorization codes into the journal and the monitoring VM, nginx logs
     # requests already (without /oauth2/, sso-server.conf). Sign-ins still log as auth lines.
     "--request-logging=false"
     "--reverse-proxy=true"

@@ -1,0 +1,125 @@
+{ config, lib, ... }:
+
+# The collector: VictoriaLogs (every host's journal, default.nix) and VictoriaMetrics (every host's metrics,
+# metrics.nix), with Grafana (grafana.nix) and vmalert (alerts.nix) on top. All of them listen on loopback. nginx
+# puts only the write paths on the insert port (every sender) and only Grafana and VictoriaLogs' queries on 9427, so
+# senders can add lines and samples but never read, delete or manage them. Who reaches which port is the router's call
+# (README.md). The router itself sends syslog to VictoriaLogs directly, UDP 5514, which only takes it from the router's
+# address. The query side is published (homelab.publish) for a front door with sign-in.
+let
+  cfg = config.homelab.monitoring.collector;
+  inherit (lib) mkOption types;
+in
+{
+  imports = [ ./. ../web/publish.nix ./grafana.nix ./alerts.nix ./router.nix ];
+
+  options.homelab.monitoring.collector = {
+    enable = lib.mkEnableOption "the collector: VictoriaLogs, VictoriaMetrics, Grafana and vmalert";
+
+    # No disk-usage limits: they would let a sender flood out old data, a full volume stops new data instead.
+    logs.retention = mkOption {
+      type = types.str;
+      default = "90d";
+      description = "How long VictoriaLogs keeps log lines, e.g. 90d (its -retentionPeriod). Older lines are deleted.";
+    };
+    metrics.retention = mkOption {
+      type = types.str;
+      default = "1y";
+      description = "How long VictoriaMetrics keeps samples, e.g. 1y (its -retentionPeriod). Older samples are deleted.";
+    };
+
+    # Its alerts and dashboards come with Ceph's source (monitoring/ceph-mixin), as old as the Ceph the hosts run.
+    ceph = lib.mkEnableOption ''
+      Ceph's own alerts and dashboards, for hosts that report Ceph (homelab.ceph.metrics)
+    '';
+
+    logsPort = mkOption {
+      type = types.port;
+      default = 9429;
+      readOnly = true;
+      description = "Port of VictoriaLogs on loopback.";
+    };
+    metricsPort = mkOption {
+      type = types.port;
+      default = 8428;
+      readOnly = true;
+      description = "Port of VictoriaMetrics on loopback.";
+    };
+    queryPort = mkOption {
+      type = types.port;
+      default = 9427;
+      description = "Port that serves Grafana and VictoriaLogs' web UI (/select/vmui).";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    services.victorialogs = {
+      enable = true;
+      listenAddress = "127.0.0.1:${toString cfg.logsPort}";
+      extraOptions = [
+        "-retentionPeriod=${cfg.logs.retention}"
+        "-syslog.listenAddr.udp=:5514"
+      ]
+      # RFC 3164 lines carry no zone, the router's clock is local time.
+      ++ lib.optional (config.time.timeZone != null) "-syslog.timezone=${config.time.timeZone}";
+    };
+
+    services.victoriametrics = {
+      enable = true;
+      listenAddress = "127.0.0.1:${toString cfg.metricsPort}";
+      retentionPeriod = cfg.metrics.retention;
+      # Grafana reads vmalert's rules and alerts through it (alerts.nix).
+      extraOptions = [ "-vmalert.proxyURL=http://${config.homelab.monitoring.alerts.listenAddress}" ];
+    };
+
+    services.nginx = {
+      enable = true;
+      recommendedProxySettings = true;
+      # Only a front door names the user, a header from anyone else is dropped (grafana.nix).
+      appendHttpConfig = config.homelab.monitoring.grafana.userMap;
+      virtualHosts = {
+        insert = {
+          listen = [{ addr = "0.0.0.0"; port = config.homelab.monitoring.insertPort; }];
+          locations = {
+            # journald, OTLP logs (agentgateway, Claude Code).
+            "/insert/".proxyPass = "http://127.0.0.1:${toString cfg.logsPort}";
+            # vmagent's remote write, OTLP metrics (Claude Code).
+            "= /api/v1/write".proxyPass = "http://127.0.0.1:${toString cfg.metricsPort}";
+            "= /opentelemetry/v1/metrics".proxyPass = "http://127.0.0.1:${toString cfg.metricsPort}";
+            "/".return = "404";
+          };
+          extraConfig = builtins.readFile ./config/insert.conf;
+        };
+        query = {
+          listen = [{ addr = "0.0.0.0"; port = cfg.queryPort; }];
+          locations = {
+            "/select/".proxyPass = "http://127.0.0.1:${toString cfg.logsPort}";
+            "/" = {
+              proxyPass = "http://127.0.0.1:${toString config.services.grafana.settings.server.http_port}";
+              proxyWebsockets = true;
+              extraConfig = builtins.readFile ./config/grafana-location.conf;
+            };
+          };
+          extraConfig = builtins.readFile ./config/query.conf;
+        };
+      };
+    };
+
+    # Their data is on volumes of their own (README.md), mounted by the host.
+    systemd.services.victorialogs.unitConfig.RequiresMountsFor = [ "/var/lib/private/victorialogs" ];
+    systemd.services.victoriametrics.unitConfig.RequiresMountsFor = [ "/var/lib/private/victoriametrics" ];
+
+    homelab.publish.upstream.port = cfg.queryPort;
+
+    # Their own metrics, for the Monitoring dashboards: ingestion, disk, slow queries.
+    homelab.monitoring.metrics.scrape = {
+      victoriametrics.port = cfg.metricsPort;
+      victorialogs.port = cfg.logsPort;
+    };
+
+    # Only on the labs bridge, the router decides who reaches it.
+    networking.firewall.allowedTCPPorts = [ cfg.queryPort config.homelab.monitoring.insertPort ];
+    # Tunnel peers reach labs' ports too, syslog has no nginx in front: the router only.
+    networking.firewall.extraInputRules = "ip saddr ${config.homelab.labs.gateway} udp dport 5514 accept";
+  };
+}

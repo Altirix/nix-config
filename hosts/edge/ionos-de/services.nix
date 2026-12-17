@@ -24,6 +24,27 @@ in
   # Every 5 minutes, each audited MCP endpoint lists its tools (modules/services/web/README.md, Probe).
   homelab.web.probe.enable = true;
 
+  # modules/services/ntfy, the site below: the monitoring VM's alerts, read on the phone.
+  homelab.ntfy = {
+    enable = true;
+    domain = "ntfy.peacocks.me";
+    users = {
+      phone.alerts = "ro";
+      alertmanager = {
+        alerts = "wo";
+        heartbeat = "wo";
+      };
+    };
+    # Tells the phone when the monitoring VM's heartbeats stop.
+    watchdog.enable = true;
+  };
+
+  # modules/services/status, the site below: every https site's up or down, for anyone.
+  homelab.status = {
+    enable = true;
+    domain = "status.peacocks.me";
+  };
+
   homelab.web.sites = {
     blog = {
       root = "/var/www/blog/public";
@@ -84,12 +105,12 @@ in
       from = [ "balance" ];
     };
 
-    # modules/services/logs
-    logs = {
-      domains = [ "logs.peacocks.me" ];
+    # modules/services/monitoring: Grafana, and VictoriaLogs' own UI at /select/vmui.
+    monitoring = {
+      domains = [ "monitoring.peacocks.me" ];
       https = true;
-      from = [ "logs" ];
-      sso.title = "Logs";
+      from = [ "monitoring" ];
+      sso.title = "Monitoring";
     };
 
     # modules/services/inventree, next to Part-DB to compare.
@@ -132,6 +153,21 @@ in
       https = true;
       upstream = "http://127.0.0.1:${toString config.homelab.cache.port}";
       maxBodySize = "0";
+    };
+
+    # modules/services/ntfy. ntfy checks its own accounts. `/` as a location: unbuffered with long timeouts, so the
+    # phone's open subscription passes straight through.
+    # modules/services/status. No sign-in: the page is public and read-only.
+    status = {
+      domains = [ config.homelab.status.domain ];
+      https = true;
+      locations."/" = "http://127.0.0.1:${toString config.homelab.status.port}/";
+    };
+
+    ntfy = {
+      domains = [ config.homelab.ntfy.domain ];
+      https = true;
+      locations."/" = "http://127.0.0.1:${toString config.homelab.ntfy.port}/";
     };
   };
 }

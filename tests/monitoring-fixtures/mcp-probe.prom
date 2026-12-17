@@ -1,0 +1,16 @@
+# modules/services/web/scripts/mcp-probe.py's output for one endpoint that answers and one that doesn't.
+# HELP mcp_probe_up Whether the endpoint answered initialize and tools/list.
+# TYPE mcp_probe_up gauge
+mcp_probe_up{site="mcp",target="time"} 1
+mcp_probe_up{site="mcp",target="gone"} 0
+# HELP mcp_probe_tools Number of tools the endpoint lists, 0 when it is down.
+# TYPE mcp_probe_tools gauge
+mcp_probe_tools{site="mcp",target="time"} 2
+mcp_probe_tools{site="mcp",target="gone"} 0
+# HELP mcp_probe_seconds Time the whole probe of the endpoint took.
+# TYPE mcp_probe_seconds gauge
+mcp_probe_seconds{site="mcp",target="time"} 1.073
+mcp_probe_seconds{site="mcp",target="gone"} 0.003
+# HELP mcp_probe_last_run_timestamp_seconds When the probe last finished.
+# TYPE mcp_probe_last_run_timestamp_seconds gauge
+mcp_probe_last_run_timestamp_seconds 1797492070

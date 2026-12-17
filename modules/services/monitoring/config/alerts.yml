@@ -1,0 +1,294 @@
+# vmalert's rules (alerts.nix), MetricsQL against VictoriaMetrics. Every host reports with instance=<hostname>
+# (metrics.nix). severity: critical is something to fix today, warning is something to look at.
+groups:
+  - name: hosts
+    interval: 1m
+    rules:
+      # Always firing, to prove the whole way out works: vmalert, Alertmanager, the tunnel, ntfy. Alertmanager sends it
+      # to the heartbeat topic every 5 minutes, and the edge tells the phone when it stops (services/ntfy, watchdog).
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Monitoring is working"
+
+      # Hosts push their metrics: a host that is off or cut off goes quiet, it doesn't report up == 0. Stays
+      # firing for a day after the last sample, then the host is gone from the window.
+      - alert: HostNotReporting
+        expr: lag(up{job="node"}[1d]) > 300
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }} has sent no metrics for {{ $value | humanizeDuration }}"
+
+      # The router has its own (RouterUnreachable).
+      - alert: ExporterDown
+        expr: up{job!="router"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: vmagent can't scrape {{ $labels.job }}"
+
+      # Failed services, timers' jobs (backups, ACME renewals), and a failed journal upload.
+      - alert: SystemdUnitFailed
+        expr: node_systemd_unit_state{state="failed"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.name }} failed"
+
+      - alert: HostRebooted
+        expr: time() - node_boot_time_seconds < 600
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} started {{ $value | humanizeDuration }} ago"
+
+      # Kanidm's tokens and passkeys depend on the clock.
+      - alert: ClockSkew
+        expr: abs(node_timex_offset_seconds) > 0.5 or node_timex_sync_status == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: the clock is off or not synchronised"
+
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanizePercentage }} of memory available"
+
+  - name: disks
+    interval: 1m
+    rules:
+      # The collector's volumes have no size limit on purpose (README.md): a full one stops new data.
+      - alert: DiskFull
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}
+            / node_filesystem_size_bytes < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free"
+
+      - alert: DiskFillingUp
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}
+            / node_filesystem_size_bytes < 0.15
+          and predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}[6h], 3 * 86400) < 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.mountpoint }} will be full within 3 days"
+
+      - alert: ZpoolNotOnline
+        expr: node_zfs_zpool_state{state!="online"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: zpool {{ $labels.zpool }} is {{ $labels.state }}"
+
+      # Hosts with homelab.monitoring.metrics.smart.
+      - alert: SmartFailing
+        expr: smartctl_device_smart_status != 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.device }} fails its SMART health check"
+
+      - alert: NvmeCriticalWarning
+        expr: smartctl_device_critical_warning > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.device }} reports a critical warning"
+
+  # The edge's site checks (probes.nix), target=<URL>.
+  - name: sites
+    interval: 1m
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="probe"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.target }} fails its check from {{ $labels.instance }}"
+
+      # ACME renews 30 days before the end: 14 days left means renewals have failed for two weeks.
+      - alert: CertificateExpiring
+        expr: (probe_ssl_earliest_cert_expiry{job="probe"} - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.target }}'s certificate ends in {{ $value | humanize }} days"
+
+  # postgres.nix, on every host that runs PostgreSQL.
+  # The MCP probe on the edge (modules/services/web/probe.nix) opens a session on each audited endpoint every 5 minutes,
+  # through agentgateway, and writes the result to node_exporter's textfile directory.
+  - name: mcp
+    interval: 1m
+    rules:
+      # Three runs in a row: one slow start of a server is no alert.
+      - alert: McpTargetDown
+        expr: mcp_probe_up == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MCP {{ $labels.target }} ({{ $labels.site }}) does not answer initialize and tools/list"
+
+      # The file keeps its last values when the probe stops. Three missed runs: timer off, unit failing or hung.
+      - alert: McpProbeStale
+        expr: time() - mcp_probe_last_run_timestamp_seconds > 900
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: the MCP probe last ran {{ $value | humanizeDuration }} ago"
+
+  - name: postgres
+    interval: 1m
+    rules:
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: the exporter can't reach PostgreSQL"
+
+      - alert: PostgresConnectionsHigh
+        expr: >
+          sum by (instance) (pg_stat_activity_count)
+          / on (instance) max by (instance) (pg_settings_max_connections) > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: PostgreSQL uses {{ $value | humanizePercentage }} of its connections"
+
+      - alert: PostgresDeadlocks
+        expr: increase(pg_stat_database_deadlocks[1h]) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanize }} deadlocks in {{ $labels.datname }} in the last hour"
+
+      - alert: PostgresExporterErrors
+        expr: pg_exporter_last_scrape_error > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: postgres_exporter fails to read some statistics"
+
+  # services/backup: each job records when it last succeeded (node_exporter's textfile collector). A failed run is
+  # SystemdUnitFailed, these catch the runs that never happen: timer off, host off for days, a hung job.
+  - name: backups
+    interval: 5m
+    rules:
+      # Nightly at 02:00 plus up to 2 hours.
+      - alert: BackupStale
+        expr: time() - restic_last_success_timestamp_seconds{restic_job="offsite"} > 36 * 3600
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: no backup for {{ $value | humanizeDuration }}"
+
+      # Weekly, Sunday 06:00.
+      - alert: BackupMaintenanceStale
+        expr: time() - restic_last_success_timestamp_seconds{restic_job="offsite-maintenance"} > 8 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: no prune and check of the backups for {{ $value | humanizeDuration }}"
+
+  - name: kernel
+    interval: 1m
+    rules:
+      # The kernel killed a process to free memory. MemoryLow may never fire: it takes seconds, not 15 minutes.
+      - alert: OOMKill
+        expr: increase(node_vmstat_oom_kill[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: the kernel killed {{ $value | humanize }} processes for lack of memory"
+
+  # services/vgpu: the vGPU host's card, through nvidia_gpu_exporter.
+  - name: gpu
+    interval: 1m
+    rules:
+      - alert: GpuHot
+        expr: nvidia_smi_temperature_gpu * on (instance, uuid) group_left (name) nvidia_smi_gpu_info > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: GPU {{ $labels.name }} at {{ $value }} °C"
+
+  # monitoring/router.nix: the MikroTik router over SNMPv3. HostDown does not cover it: it does not push.
+  - name: router
+    interval: 1m
+    rules:
+      - alert: RouterUnreachable
+        expr: up{job="router"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The monitoring VM gets no SNMP answer from the router"
+
+      - alert: RouterCpuHigh
+        expr: avg(hrProcessorLoad{job="router"}) > 80
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Router CPU at {{ $value | humanize }}% for 15 minutes"
+
+      - alert: RouterInterfaceErrors
+        expr: rate(ifInErrors{job="router"}[10m]) + rate(ifOutErrors{job="router"}[10m]) > 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Router interface {{ $labels.ifName }}: {{ $value | humanize }} errors per second"
+
+  # The monitoring stack itself. A stopped part is ExporterDown, a silent VM the ntfy watchdog.
+  - name: monitoring
+    interval: 1m
+    rules:
+      - alert: AlertmanagerNotificationsFailing
+        expr: increase(alertmanager_notifications_failed_total[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alertmanager can't send to {{ $labels.integration }}: alerts don't reach the phone"
+
+      - alert: VmalertRuleErrors
+        expr: increase(vmalert_alerting_rules_errors_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "vmalert can't evaluate {{ $labels.alertname }}: it can't fire"
+
+      # A host keeps up to 1 GB while the collector is away. Over half, it will start to lose metrics.
+      - alert: VmagentBacklog
+        expr: sum by (instance) (vmagent_remotewrite_pending_data_bytes) > 512 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: vmagent holds {{ $value | humanize1024 }}B it can't send"

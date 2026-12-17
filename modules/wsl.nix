@@ -102,8 +102,8 @@ in
     boot.loader.systemd-boot.enable = false;
     boot.loader.efi.canTouchEfiVariables = false;
 
-    # Behind Windows' NAT, not on labs: no address for the logs VM to take its journal from.
-    homelab.logs.shipTo = null;
+    # Behind Windows' NAT, not on labs: the monitoring VM can't take its journal or metrics from there.
+    homelab.monitoring.shipTo = null;
 
     # Only reachable from Windows itself, open nothing.
     networking.firewall.enable = true;

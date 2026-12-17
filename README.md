@@ -39,7 +39,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/incus/README.md](modules/services/incus/README.md) | ssh into VMs, Windows VMs, vGPU |
 | [modules/services/mcp/README.md](modules/services/mcp/README.md) | MCP servers for agents, presets, who can reach them |
 | [modules/services/sso/README.md](modules/services/sso/README.md) | Kanidm: the server, sign-in in front of a site, people and groups |
-| [modules/services/logs/README.md](modules/services/logs/README.md) | VictoriaLogs: who ships logs, how to read them |
+| [modules/services/monitoring/README.md](modules/services/monitoring/README.md) | logs, metrics, Grafana and alerts: what each host sends, how to read it |
 | [modules/services/balance/README.md](modules/services/balance/README.md) | Balance: set up, values, backups |
 | [modules/services/partdb/README.md](modules/services/partdb/README.md) | Part-DB |
 | [modules/services/inventree/README.md](modules/services/inventree/README.md) | InvenTree |
@@ -48,6 +48,8 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
+| [modules/services/status/README.md](modules/services/status/README.md) | the public status page: what it shows, how to leave a site out |
+| [modules/services/ntfy/README.md](modules/services/ntfy/README.md) | ntfy: the lab's alerts on the phone, and the watchdog for when they stop |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [modules/desktop/README.md](modules/desktop/README.md) | the main PC: install, Secure Boot, switching between NixOS and Windows, the Windows VM |
@@ -85,15 +87,16 @@ before the push, or on a branch against where it left `main`.
 
 | Check | Covers |
 |---|---|
-| `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
+| `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs and metrics reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
 | `lint` | nixpkgs-fmt (`nix fmt`), deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), shfmt (`.editorconfig`), ruff (`ruff.toml`), actionlint, zizmor, links between the docs, a README in each service module, every sops file covered by `.sops.yaml` and encrypted, no private keys, keys and tokens of a valid length (`tests/secret-formats.toml`), `.mcp.json` as `nix build .#mcp-json` makes it |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
 | `mcp`, `rea` | the MCP servers and REA in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
-| `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites |
+| `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
-| `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says |
+| `monitoring` | a host's journal and metrics reach the collector, a sender can only write, vmalert's rules, Grafana's user only from a front door, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
+| `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 
 Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`

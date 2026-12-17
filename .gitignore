@@ -1,2 +1,6 @@
 # Agent worktrees made by Claude Code sessions.
 .claude/worktrees/
+
+# nix build output links.
+result
+result-*

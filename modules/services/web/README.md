@@ -193,7 +193,7 @@ To revoke a token, remove the client from `tokens` and remove its secret. To rot
 | 443 | all | nginx, when a site has `https` |
 | 4180 and up | 127.0.0.1 | oauth2-proxy, one for each `sso` site, and one for all `oauth` sites |
 | 15100 | 127.0.0.1 | agentgateway, for `audit` sites |
-| 15020 | 127.0.0.1 | agentgateway statistics |
+| 15020 | 127.0.0.1 | agentgateway statistics, for vmagent. Each series has the label `client` (X-Web-User) |
 
 ## Probe
 
@@ -223,14 +223,32 @@ that name.
 | `<textfileDir>/mcp-probe.prom` | A copy for node_exporter, on hosts that set `homelab.monitoring.metrics.textfileDir` |
 | Journal, `mcp-probe.service` | One line for each target: up with the tool count, or down with the error |
 
+The MCP dashboard shows them, and `McpTargetDown` and `McpProbeStale` alert on them
+([monitoring README](../monitoring/README.md#alerts)).
+
 Run it now: `systemctl start mcp-probe`.
 
 ## Logs
 
-The access log goes to the journal as `nginx_access`, then to the logs VM ([logs/README.md](../logs/README.md)).
-On `tokens`, `oauth` and `sso` sites, each line names the client or the user.
+The access log goes to the journal as `nginx_access`, then to the monitoring VM ([monitoring/README.md](../monitoring/README.md)).
+Each line is one JSON object (`config/access-log.conf`):
 
-agentgateway logs each MCP tool call. The full call, with arguments and result, goes to the logs VM over OTLP. A
+| Field | Value |
+|---|---|
+| `site` | the Host header: the site's name, empty for scanners that send none |
+| `client` | the client's address |
+| `user` | on `tokens`, `oauth` and `sso` sites only: the token's client or the signed-in user, empty when refused |
+| `method`, `path` | the request. The path only: the query string can carry a credential and is never logged |
+| `status`, `bytes`, `duration` | the answer, its body size, seconds to answer |
+| `agent` | the User-Agent header |
+
+Grafana's Edge traffic dashboard reads them. In LogsQL, `| unpack_json from _msg` makes them fields:
+
+```
+SYSLOG_IDENTIFIER:nginx_access | unpack_json from _msg | filter status:>=500 | stats by (site) count()
+```
+
+agentgateway logs each MCP tool call. The full call, with arguments and result, goes to the monitoring VM over OTLP. A
 shorter line goes to the journal.
 
 ## Notes

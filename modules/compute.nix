@@ -102,6 +102,9 @@ in
 
       zfs.arcMax = 16 * 1024 * 1024 * 1024;
 
+      # Their own NVMe and SATA disks (modules/services/monitoring).
+      monitoring.metrics.smart = true;
+
       ceph = {
         enable = lib.mkDefault true;
         fsid = "420bd11d-4495-4048-b8b0-4a84afbc25cb";
@@ -115,10 +118,18 @@ in
 
         # andromeda (nodeId 1) gets osd.10, osd.11.
         osdIdBase = mesh.nodeId * 10;
+
+        # To the monitoring VM, with per-image metrics for incus' pool (storagePools below).
+        metrics = {
+          enable = true;
+          rbdPools = [ "incus" ];
+        };
       };
 
       incus = {
         enable = lib.mkDefault true;
+        # Each member's instances, with its own metrics (services/incus/README.md).
+        metrics = true;
 
         cluster = {
           address = mesh.routerIp;

@@ -7,7 +7,7 @@ compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, in
 compute/                 incus certificates
 storage.nix              HDD storage nodes (no host uses it yet)
 virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
-edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache module
+edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache, ntfy and status modules, site checks
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
@@ -33,11 +33,14 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
                          and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
-                         logs/ (journal shipping on every host, collector.nix: VictoriaLogs), partdb/ (Part-DB),
+                         monitoring/ (journal and metrics from every host, collector.nix: VictoriaLogs,
+                         VictoriaMetrics, Grafana, vmalert; probes.nix: site checks; postgres.nix: PostgreSQL metrics;
+                         router.nix: the router over SNMP), partdb/ (Part-DB),
                          inventree/ (InvenTree), paperless/ (Paperless-ngx),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
-                         cache/ (attic binary cache, CI's, on the edge),
+                         cache/ (attic binary cache, CI's, on the edge), ntfy/ (push to the phone, on the edge),
+                         status/ (the public status page, Gatus, on the edge),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the
@@ -49,5 +52,5 @@ Details: [networking/README.md](networking/README.md), [system/agents/README.md]
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
 [backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md),
 [incus](services/incus/README.md),
-[inventree](services/inventree/README.md), [logs](services/logs/README.md), [mcp](services/mcp/README.md),
-[paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).
+[inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
+[ntfy](services/ntfy/README.md), [status](services/status/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).

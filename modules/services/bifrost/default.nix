@@ -2,7 +2,7 @@
 
 # Bifrost, the lab's LLM gateway: one API (Anthropic /v1/messages and OpenAI compatible) in front of the model
 # providers. Claude Code and Open WebUI use it. Bifrost listens on localhost only, nginx publishes the inference
-# paths on `port` and nothing else (no admin UI, no management API, no metrics). Bifrost itself checks a virtual key
+# paths on `port` and nothing else (no admin UI, no management API, no metrics: vmagent reads those on localhost). Bifrost itself checks a virtual key
 # per client (`clients`), so a client can be capped (budget, rate limit) and revoked alone. The config is in Nix and
 # wins on every start (source_of_truth). Setting it up, the router rules: README.md.
 let
@@ -65,7 +65,9 @@ let
         enforce_auth_on_inference = true;
         # No x-bf-direct-key, no provider key from the client.
         allow_direct_keys = false;
-        whitelisted_routes = [ ];
+        # Prometheus /metrics without the setup token, for vmagent on this host. Bifrost listens on localhost only and
+        # nginx forwards inference paths alone, so nothing off the host reaches it. Inference still needs a key.
+        whitelisted_routes = [ "/metrics" ];
         # The log keeps who asked what model and what it cost, never the prompt or the reply.
         enable_logging = true;
         disable_content_logging = true;
@@ -79,9 +81,10 @@ let
       # SQLite in the state directory. Counters (budgets, rate limits) and the request log live there.
       config_store = { enabled = true; type = "sqlite"; config.path = "${cfg.stateDir}/config.db"; };
       logs_store = { enabled = true; type = "sqlite"; config.path = "${cfg.stateDir}/logs.db"; };
-      # Built-in plugins: telemetry is the local Prometheus /metrics endpoint, on by default. Off. maxim, otel and
-      # semantic_cache send data out and are off unless listed here, so they stay unlisted.
-      plugins = [{ name = "telemetry"; enabled = false; config = { }; }];
+      # Built-in plugins: telemetry is the local Prometheus /metrics endpoint (requests, tokens, cost, refusals per
+      # virtual key). Without a push gateway it sends nothing out. maxim, otel and semantic_cache send data out and
+      # are off unless listed here, so they stay unlisted.
+      plugins = [{ name = "telemetry"; enabled = true; config.metrics_enabled = true; }];
       inherit (cfg) providers;
       governance = {
         virtual_keys = lib.mapAttrsToList virtualKey cfg.clients;
@@ -95,7 +98,7 @@ let
   referenced = lib.unique (map lib.head
     (builtins.filter builtins.isList (builtins.split ''"env\.([A-Za-z0-9_]+)"'' (builtins.toJSON cfg.providers))));
 
-  # The access log is the journal (SYSLOG_IDENTIFIER=nginx_access), on to the logs VM. The client is named in
+  # The access log is the journal (SYSLOG_IDENTIFIER=nginx_access), on to the monitoring VM. The client is named in
   # Bifrost's own log, nginx does not see the key's owner.
   accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
   inference = {
@@ -152,7 +155,7 @@ in
     extraSettings = lib.mkOption {
       type = lib.types.attrs;
       default = { };
-      description = "More of config.json, merged over what this module writes (recursively). A list replaces the module's list whole: `plugins` here drops the module's telemetry opt-out.";
+      description = "More of config.json, merged over what this module writes (recursively). A list replaces the module's list whole: `plugins` here drops the module's telemetry setting.";
     };
     secretsFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
@@ -309,6 +312,9 @@ in
       inherit settings;
       environmentFile = lib.mkIf (cfg.secretsFile != null) config.sops.templates."bifrost-env".path;
     };
+
+    # Requests, tokens, cost and refusals (402 budget, 429 rate limit) per virtual key, on the LLM dashboard.
+    homelab.monitoring.metrics.scrape.bifrost.port = cfg.backendPort;
 
     # The committed secrets start as placeholders of the right length (README, Set up), which would be known keys.
     # Refuse to start until they are replaced. As root (+): the file is root's.

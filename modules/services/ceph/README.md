@@ -25,6 +25,8 @@ keeps the VM disks in it (the `ceph` storage pool, [incus/README.md](../incus/RE
 | `homelab.ceph.osdDevices` | `homelab.storage.ceph.devices` | One OSD for each device. |
 | `homelab.ceph.osdIdBase` | none | The first OSD id. `compute.nix` sets `nodeId * 10`. |
 | `homelab.ceph.keyringFile` | `homelab.secrets.groupFile` | The sops file with the two keyrings. |
+| `homelab.ceph.metrics.enable` | `false` | Turn on the mgr's prometheus module on `127.0.0.1:9283`, for the monitoring VM. `compute.nix` sets `true`. |
+| `homelab.ceph.metrics.rbdPools` | `[]` | Pools whose RBD images get metrics of their own. `compute.nix` sets incus' pool. |
 
 Each host must be in `monitors`. An assertion stops the build if it is not.
 
@@ -82,3 +84,18 @@ cluster before the next deploy ([README.md](../../../README.md)):
 ```sh
 ceph -s
 ```
+
+## Metrics
+
+With `metrics.enable`, `ceph-mgr-prometheus.service` sets the module's options for the whole cluster and turns it on
+(`scripts/ceph-mgr-prometheus.sh`). It retries until the mons have quorum, like the bootstraps.
+
+| Option (`mgr/prometheus/...`) | Value | Why |
+|---|---|---|
+| `server_addr` | `127.0.0.1` | Each host's vmagent scrapes its own mgr. Nothing listens on the mesh. |
+| `exclude_perf_counters` | `false` | OSD latency and ops come from the mgr. Without cephadm there is no ceph-exporter daemon. |
+| `rbd_stats_pools` | `metrics.rbdPools` | I/O and latency per VM disk. |
+
+Every hypervisor scrapes `127.0.0.1:9283` as job `ceph`. Only the active mgr returns metrics, a standby returns an
+empty page, so the cluster is counted once. The alerts and dashboards are on the monitoring VM
+([monitoring/README.md](../monitoring/README.md)).

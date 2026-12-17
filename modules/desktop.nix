@@ -33,6 +33,6 @@
   hardware.enableRedistributableFirmware = true;
   homelab.unfree.allow = [ "linux-firmware" "intel-ucode" "amd-ucode" ];
 
-  # Not on labs: no address the logs VM can take the journal from.
-  homelab.logs.shipTo = null;
+  # Not on labs: the monitoring VM can't take its journal or metrics from there.
+  homelab.monitoring.shipTo = null;
 }

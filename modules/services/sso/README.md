@@ -16,7 +16,7 @@ Kanidm, SSO for the lab, in two halves:
 |---|---|---|
 | `mcp` | Claude's connectors (claude.ai, the apps), confidential | `https://claude.ai/api/mcp/auth_callback` |
 | `mcp-cli` | Claude Code, public (PKCE, no secret) | any `http://localhost:<port>/...` |
-| `<gateway>-<site>` (`ionos-de-logs`, `ionos-de-partdb`) | that site's oauth2-proxy on the edge, browser sign-in, confidential | `https://<site>/oauth2/callback` |
+| `<gateway>-<site>` (`ionos-de-monitoring`, `ionos-de-partdb`) | that site's oauth2-proxy on the edge, browser sign-in, confidential | `https://<site>/oauth2/callback` |
 
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
 `sso.groups` (`web_users` unless it says), and only signs them in. `mcp` and `mcp-cli` only hand tokens to members
@@ -55,7 +55,7 @@ Only the edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-
 
    ```sh
    openssl rand -base64 32 | tr -- '+/' '-_'
-   sops secrets/sso.yaml   # ionos-de-logs: <it>, one per site
+   sops secrets/sso.yaml   # ionos-de-monitoring: <it>, one per site
    ```
 
    Deploy `auth` and `ionos-de` (either first), ACME gets the certificate.

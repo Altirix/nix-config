@@ -17,6 +17,19 @@ let
     text = builtins.readFile ./scripts/sqlite-dump.sh;
   };
 
+  # After each job succeeds: when it finished, for the BackupStale alert (services/monitoring).
+  backupMetric = pkgs.writeShellApplication {
+    name = "backup-metric";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/backup-metric.sh;
+  };
+  # Hosts without the monitoring module (tests) record nothing.
+  textfileDir = config.homelab.monitoring.metrics.textfileDir or null;
+  recordSuccess = job: lib.optional (textfileDir != null) "${lib.getExe backupMetric} ${job} ${textfileDir}";
+  # A job turned off leaves its last record, which would be BackupStale for ever: removed at boot and switch.
+  staleRecords = lib.optional (!cfg.enable) "offsite"
+    ++ lib.optional (!(cfg.enable && cfg.maintenance.enable)) "offsite-maintenance";
+
   # Both jobs share the repository and its credentials.
   repo = {
     inherit (cfg) repository passwordFile environmentFile;
@@ -171,72 +184,80 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable {
-    sops.secrets = lib.mkIf (cfg.secretsFile != null) {
-      backup-password.sopsFile = cfg.secretsFile;
-      backup-environment = lib.mkIf cfg.credentials { sopsFile = cfg.secretsFile; };
-    };
-
-    services.restic.backups = {
-      offsite = repo // {
-        paths = cfg.paths
-          ++ lib.optional (cfg.postgresql != [ ]) config.services.postgresqlBackup.location
-          ++ lib.optional (cfg.sqlite != [ ]) sqliteDir;
-        exclude = cfg.exclude ++ lib.concatMap (db: [ db "${db}-wal" "${db}-shm" "${db}-journal" ]) cfg.sqlite;
-        # One file system each, a bind or network mount under a path isn't followed.
-        extraBackupArgs = [ "--one-file-system" ];
-        timerConfig = {
-          OnCalendar = cfg.schedule;
-          RandomizedDelaySec = cfg.randomizedDelay;
-          # A night missed while the host was off runs at its next boot.
-          Persistent = true;
-        };
+  config = lib.mkMerge [{
+    systemd.tmpfiles.rules = lib.mkIf (textfileDir != null) (map (job: "r ${textfileDir}/restic-${job}.prom") staleRecords);
+  }
+    (lib.mkIf cfg.enable {
+      sops.secrets = lib.mkIf (cfg.secretsFile != null) {
+        backup-password.sopsFile = cfg.secretsFile;
+        backup-environment = lib.mkIf cfg.credentials { sopsFile = cfg.secretsFile; };
       };
 
-      # Nothing backed up here, only forget, prune and check.
-      offsite-maintenance = lib.mkIf cfg.maintenance.enable (repo // {
-        pruneOpts = [
-          "--keep-daily ${toString cfg.keep.daily}"
-          "--keep-weekly ${toString cfg.keep.weekly}"
-          "--keep-monthly ${toString cfg.keep.monthly}"
-        ];
-        runCheck = true;
-        checkOpts = [ "--read-data-subset=${cfg.maintenance.readDataSubset}" ];
-        createWrapper = false;
-        timerConfig = {
-          OnCalendar = cfg.maintenance.schedule;
-          RandomizedDelaySec = "1h";
-          Persistent = true;
+      services.restic.backups = {
+        offsite = repo // {
+          paths = cfg.paths
+            ++ lib.optional (cfg.postgresql != [ ]) config.services.postgresqlBackup.location
+            ++ lib.optional (cfg.sqlite != [ ]) sqliteDir;
+          exclude = cfg.exclude ++ lib.concatMap (db: [ db "${db}-wal" "${db}-shm" "${db}-journal" ]) cfg.sqlite;
+          # One file system each, a bind or network mount under a path isn't followed.
+          extraBackupArgs = [ "--one-file-system" ];
+          timerConfig = {
+            OnCalendar = cfg.schedule;
+            RandomizedDelaySec = cfg.randomizedDelay;
+            # A night missed while the host was off runs at its next boot.
+            Persistent = true;
+          };
         };
-      });
-    };
 
-    # Dumps run only when the backup does, they have no timer of their own. Plain SQL, which restic deduplicates
-    # night to night and compresses itself.
-    services.postgresqlBackup = lib.mkIf (cfg.postgresql != [ ]) {
-      enable = true;
-      databases = cfg.postgresql;
-      startAt = [ ];
-      compression = "none";
-    };
-
-    systemd.services = {
-      restic-backups-offsite = rec {
-        requires = cfg.before
-          ++ map (db: "postgresqlBackup-${db}.service") cfg.postgresql
-          ++ lib.optional (cfg.sqlite != [ ]) "backup-sqlite.service";
-        after = requires;
+        # Nothing backed up here, only forget, prune and check.
+        offsite-maintenance = lib.mkIf cfg.maintenance.enable (repo // {
+          pruneOpts = [
+            "--keep-daily ${toString cfg.keep.daily}"
+            "--keep-weekly ${toString cfg.keep.weekly}"
+            "--keep-monthly ${toString cfg.keep.monthly}"
+          ];
+          runCheck = true;
+          checkOpts = [ "--read-data-subset=${cfg.maintenance.readDataSubset}" ];
+          createWrapper = false;
+          timerConfig = {
+            OnCalendar = cfg.maintenance.schedule;
+            RandomizedDelaySec = "1h";
+            Persistent = true;
+          };
+        });
       };
 
-      backup-sqlite = lib.mkIf (cfg.sqlite != [ ]) {
-        description = "Copies of SQLite databases for the backup";
-        environment.DEST = sqliteDir;
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = lib.escapeShellArgs ([ (lib.getExe sqliteDump) ] ++ cfg.sqlite);
-          UMask = "0077";
+      # Dumps run only when the backup does, they have no timer of their own. Plain SQL, which restic deduplicates
+      # night to night and compresses itself.
+      services.postgresqlBackup = lib.mkIf (cfg.postgresql != [ ]) {
+        enable = true;
+        databases = cfg.postgresql;
+        startAt = [ ];
+        compression = "none";
+      };
+
+      systemd.services = {
+        restic-backups-offsite = rec {
+          requires = cfg.before
+            ++ map (db: "postgresqlBackup-${db}.service") cfg.postgresql
+            ++ lib.optional (cfg.sqlite != [ ]) "backup-sqlite.service";
+          after = requires;
+          serviceConfig.ExecStartPost = recordSuccess "offsite";
+        };
+
+        restic-backups-offsite-maintenance = lib.mkIf cfg.maintenance.enable {
+          serviceConfig.ExecStartPost = recordSuccess "offsite-maintenance";
+        };
+
+        backup-sqlite = lib.mkIf (cfg.sqlite != [ ]) {
+          description = "Copies of SQLite databases for the backup";
+          environment.DEST = sqliteDir;
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.escapeShellArgs ([ (lib.getExe sqliteDump) ] ++ cfg.sqlite);
+            UMask = "0077";
+          };
         };
       };
-    };
-  };
+    })];
 }

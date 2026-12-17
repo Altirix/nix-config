@@ -31,12 +31,17 @@ with subtest("a backup dumps first and lands in the host's own repository"):
     assert f"/var/backup/sqlite{demo}/demo.db" in files, files
     assert f"{demo}/settings.txt" in files and f"{demo}/demo.db" not in files, files
     backup.succeed("test -e /var/lib/restic/machine/config")
+    # When it finished, for BackupStale.
+    machine.succeed(
+        "grep -q '^restic_last_success_timestamp_seconds{restic_job=\"offsite\"} [0-9]' /var/lib/node-exporter-textfile/restic-offsite.prom"
+    )
 
 with subtest("without the host's credentials the repository is refused"):
     machine.fail(f"RESTIC_PASSWORD={password} {restic} -r rest:http://backup:8000/machine/ snapshots")
 
 with subtest("the weekly job forgets, prunes and checks"):
     machine.succeed("systemctl start restic-backups-offsite-maintenance.service")
+    machine.succeed("test -s /var/lib/node-exporter-textfile/restic-offsite-maintenance.prom")
 
 with subtest("the data is destroyed"):
     machine.succeed("systemctl stop phpfpm-part-db.service part-db-migrate.service")

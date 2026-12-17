@@ -11,7 +11,7 @@
     ./services/balance
     ./services/inventree
     ./services/bifrost
-    ./services/logs/collector.nix
+    ./services/monitoring/collector.nix
     ./services/open-webui
     ./services/paperless
     ./services/partdb

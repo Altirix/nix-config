@@ -38,11 +38,11 @@ let
     "a labs address is a bare 10.100.x.y" = c:
       c.homelab.labs.address or null == null
         || builtins.match "10\\.100\\.[0-9]+\\.[0-9]+" c.homelab.labs.address != null;
-    # modules/services/logs: shipTo names the host running the collector, reached on its labs address.
-    "logs ship to a collector" = c:
-      let to = c.homelab.logs.shipTo; in
+    # modules/services/monitoring: shipTo names the host running the collector, reached on its labs address.
+    "logs and metrics ship to a collector" = c:
+      let to = c.homelab.monitoring.shipTo; in
       to == null || (hosts ? ${to}
-        && hosts.${to}.config.homelab.logs.collector.enable
+        && hosts.${to}.config.homelab.monitoring.collector.enable
         && hosts.${to}.config.homelab.labs.address or null != null);
   };
 

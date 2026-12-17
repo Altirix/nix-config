@@ -7,6 +7,8 @@
     ./services/web
     ./services/sso/gateway.nix
     ./services/cache
+    ./services/ntfy
+    ./services/status
     ./services/backup
   ];
 
@@ -14,6 +16,9 @@
     wireguard.enable = lib.mkDefault true;
 
     web.enable = lib.mkDefault true;
+
+    # Its https sites, checked from here (services/monitoring/probes.nix).
+    monitoring.probes.enable = lib.mkDefault true;
   };
 
   networking.nftables.enable = true;

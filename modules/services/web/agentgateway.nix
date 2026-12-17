@@ -5,12 +5,17 @@
 let
   cfg = config.homelab.web;
   inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes gatewayPort;
+  statsPort = 15020;
 
   gatewayConfig = {
     config = {
       adminAddr = "off";
       readinessAddr = "off";
-      statsAddr = "127.0.0.1:15020";
+      # Its Prometheus metrics, scraped by vmagent (modules/services/monitoring).
+      statsAddr = "127.0.0.1:${toString statsPort}";
+      # Every series names the client, as nginx put it in X-Web-User (token client or signed-in user, `mcp-probe` for
+      # the probe). The values are the lab's clients, a short list.
+      metrics.fields.add.client = ''request.headers["x-web-user"]'';
       logging.format = "json";
     };
     # MCP messages are buffered whole to read them, results run to megabytes (REA's decompiles, browser screenshots).
@@ -18,9 +23,9 @@ let
     # nginx names the client (token-check.conf) or user in X-Web-User, nothing else sets it.
     frontendPolicies.accessLog = {
       add."web.user" = ''request.headers["x-web-user"]'';
-    } // lib.optionalAttrs (logsHost != null) {
+    } // lib.optionalAttrs (config.homelab.monitoring.insertUrl != null) {
       otlp = {
-        host = "${logsHost}:9428";
+        host = lib.removePrefix "http://" config.homelab.monitoring.insertUrl;
         protocol = "http";
         path = "/insert/opentelemetry/v1/logs";
         fields.add = {
@@ -84,9 +89,6 @@ let
     ${lib.getExe agentgateway} --validate-only -f "$config"
     cp "$config" $out
   '';
-  logsHost =
-    if config.homelab.logs.shipTo == null then null
-    else nodes.${config.homelab.logs.shipTo}.config.homelab.labs.address;
 in
 {
   config = lib.mkIf (cfg.enable && gatewayRoutes != [ ]) {
@@ -94,6 +96,9 @@ in
       servers."127.0.0.1:${toString gatewayPort}" = { };
       extraConfig = "keepalive 8;";
     };
+
+    # Requests, tool calls and errors per route, next to the host's own metrics.
+    homelab.monitoring.metrics.scrape.agentgateway.port = statsPort;
 
     systemd.services.agentgateway = {
       description = "agentgateway, the audited sites' MCP endpoints";

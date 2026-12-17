@@ -30,6 +30,9 @@ in
       imports = [
         self.inputs.sops-nix.nixosModules.sops
         ../modules/services/partdb
+        # For the record of each job's last success in the textfile directory, which it makes. Nothing is sent
+        # (no shipTo).
+        ../modules/services/monitoring
       ];
 
       homelab.partdb = {

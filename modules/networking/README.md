@@ -11,7 +11,7 @@ rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address r
 
 | Range | Zone | For |
 |---|---|---|
-| `10.100.0.0/24` | shared | the router (`10.100.0.1`) and what every VM may reach on its ports: auth `.10`, logs `.11`, dls `.12`. They open nothing themselves |
+| `10.100.0.0/24` | shared | the router (`10.100.0.1`) and what every VM may reach on its ports: auth `.10`, monitoring `.11`, dls `.12`. They open nothing themselves |
 | `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp `.11`, rea `.12`, mcp-web `.13` (modules/services/mcp/README.md) |
 | `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
@@ -25,8 +25,8 @@ VM, root or not, only cuts it off. The router's DHCP server for VLAN 100 is off,
 
 Each zone's policy is on the router (Router, below): every VM takes its time from the router
 (`networking.timeServers` in `modules/virtual.nix`) and may license against dls; home reaches the work zone on every
-port and the rest on ssh, RDP and http; the shared zone opens nothing but its logs and its time, so a taken auth or
-logs VM can't reach the internet, the router, home or another VM (their deploys push the whole closure, no
+port and the rest on ssh, RDP and http; the shared zone opens nothing but its logs and its time (and monitoring's alerts to ntfy on the edge,
+`10.0.0.1:443`), so a taken auth or monitoring VM can't reach the internet, the router, home or another VM (their deploys push the whole closure, no
 `--use-substitutes`); no zone reaches anything private except through those holes; the agents zone is the MCP
 README's (modules/services/mcp/README.md).
 

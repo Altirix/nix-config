@@ -1,0 +1,11 @@
+# The router's SNMPv3 user (router.nix), read only, with authentication and encryption. The passwords come from the
+# environment: snmp-auth-password and snmp-priv-password in the host's secrets.yaml.
+auths:
+  router:
+    version: 3
+    username: monitoring
+    security_level: authPriv
+    auth_protocol: SHA
+    password: ${SNMP_AUTH_PASSWORD}
+    priv_protocol: AES
+    priv_password: ${SNMP_PRIV_PASSWORD}

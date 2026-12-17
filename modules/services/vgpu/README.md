@@ -56,6 +56,12 @@ To give a VM a slice:
    incus config device add <vm> gpu gpu gputype=mdev mdev=nvidia-<id>
    ```
 
+### Metrics
+
+The host runs nvidia_gpu_exporter on loopback (`nvidia-smi`), and vmagent sends it with the other metrics (job
+`gpu`): use, memory, temperature, power and clocks of the card. Grafana's NVIDIA GPU dashboard shows them, and
+`GpuHot` fires above 85 °C ([monitoring README](../monitoring/README.md)).
+
 ## Guest
 
 | Setting | Value |

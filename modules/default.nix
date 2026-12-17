@@ -11,7 +11,7 @@
     ./packages.nix
     ./system/ssh.nix
     ./system/secrets.nix
-    ./services/logs
+    ./services/monitoring
     ./disks/disko.nix
     ./system/boot.nix
     ./system/secure-boot.nix
@@ -33,9 +33,9 @@
   boot.loader.systemd-boot.enable = lib.mkDefault true;
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
-  # --- Logs ---
-  # Every host's journal goes to the logs VM (modules/services/logs).
-  homelab.logs.shipTo = lib.mkDefault "logs";
+  # --- Monitoring ---
+  # Every host's journal and metrics go to the monitoring VM (modules/services/monitoring).
+  homelab.monitoring.shipTo = lib.mkDefault "monitoring";
 
   # --- Locale / time ---
   time.timeZone = lib.mkDefault "Europe/London";
