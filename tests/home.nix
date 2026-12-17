@@ -42,6 +42,8 @@ in
       };
 
       # sso needs https: ACME can't reach Let's Encrypt here, nginx serves the placeholder certificate it makes first.
+      # As modules/edge.nix turns it on.
+      homelab.web.enable = true;
       homelab.web.sites = {
         # No sign-in here, the web test covers it.
         home = {
