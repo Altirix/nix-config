@@ -166,7 +166,7 @@ in
         (name: _:
           snippet "token-map.conf" { client = clientVar name; tokens = config.sops.templates."${name}-tokens".path; })
         tokenSites)
-      + lib.concatStrings (lib.mapAttrsToList
+        + lib.concatStrings (lib.mapAttrsToList
         (name: s: snippet "token-scope-map.conf" {
           client = clientVar name;
           scope = scopeVar name;
