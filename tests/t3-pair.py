@@ -12,6 +12,8 @@ from http.cookiejar import CookieJar
 from websockets.sync.client import connect
 
 base, token = sys.argv[1].rstrip("/"), sys.argv[2]
+if not base.startswith(("http://", "https://")):
+    sys.exit(f"not an http(s) URL: {base}")
 # The test's front door has a self-signed certificate.
 tls = ssl.create_default_context()
 tls.check_hostname = False
@@ -19,8 +21,9 @@ tls.verify_mode = ssl.CERT_NONE
 
 jar = CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), urllib.request.HTTPSHandler(context=tls))
-request = urllib.request.Request(f"{base}/api/auth/browser-session", data=json.dumps({"credential": token}).encode(),
-                                 headers={"content-type": "application/json"})
+body = json.dumps({"credential": token}).encode()
+# The scheme is checked above.
+request = urllib.request.Request(f"{base}/api/auth/browser-session", data=body, headers={"content-type": "application/json"})  # noqa: S310
 with opener.open(request) as response:
     assert json.load(response)["authenticated"], "pairing refused"
 cookie = "; ".join(f"{c.name}={c.value}" for c in jar)
