@@ -3,7 +3,9 @@
 # homelab-deploy's activation and rollback (modules/system/deploy): `deployer` switches `target` to generations built
 # with the test, the way the tool deploys a real host once its closure is built. A good one is confirmed, one with a
 # unit that fails is switched back by the deployer, and one that moves sshd off port 22 cuts the deployer off, so the
-# target has to switch back on its own. Building and the flake's host list need the real flake and are not covered.
+# target has to switch back on its own. The deployer has never seen the target: its host key is kept on the first
+# deploy, and a key that changes later is refused. Building and the flake's host list need the real flake and are not
+# covered.
 let
   keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
   deploy = pkgs.callPackage ../modules/system/deploy/package.nix { };
@@ -66,11 +68,6 @@ in
       # Built by the test, the deployer copies them to the target like a closure built on the deploy box.
       virtualisation.additionalPaths = lib.attrValues nodes.target.system.build.deployTest;
       nix.settings.experimental-features = [ "nix-command" ];
-      programs.ssh.extraConfig = ''
-        Host target
-          StrictHostKeyChecking no
-          UserKnownHostsFile /dev/null
-      '';
     };
   };
 
@@ -83,7 +80,12 @@ in
       target.wait_for_unit("multi-user.target")
       deployer.wait_for_unit("multi-user.target")
       deployer.succeed("install -D -m 600 ${keys.snakeOilPrivateKey} /root/.ssh/id_ed25519")
-      deployer.wait_until_succeeds("ssh -o BatchMode=yes admin@target true", timeout=120)
+      # Waits for sshd without keeping its key: known_hosts stays empty, like a host never deployed to.
+      deployer.wait_until_succeeds(
+          "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null admin@target true",
+          timeout=120,
+      )
+      deployer.fail("ssh-keygen -F target")
 
       def current():
           return target.succeed("readlink -f /run/current-system").strip()
@@ -93,9 +95,10 @@ in
           print(out)
           return rc, out
 
-      with subtest("a healthy generation is switched to and confirmed"):
+      with subtest("a healthy generation is switched to and confirmed, on a host not in known_hosts yet"):
           rc, out = deploy("${g.good}")
           assert rc == 0, f"exit {rc}"
+          deployer.succeed("ssh-keygen -F target")
           assert current() == "${g.good}"
           target.succeed("grep -x good /etc/generation")
           target.fail("systemctl is-active homelab-deploy-rollback.timer")
@@ -121,5 +124,15 @@ in
       with subtest("after the rollbacks a deploy still goes through"):
           rc, out = deploy("${g.good}")
           assert rc == 0, f"exit {rc}"
+
+      with subtest("a host whose key changed is refused, and nothing is switched"):
+          deployer.succeed(
+              "ssh-keygen -q -t ed25519 -N ''' -f /tmp/other",
+              "sed -i \"s|^target .*|target $(cut -d ' ' -f 1,2 /tmp/other.pub)|\" /root/.ssh/known_hosts",
+          )
+          rc, out = deploy("${g.broken}")
+          assert rc != 0, "a changed host key was accepted"
+          assert "verification failed" in out, "ssh's refusal is not reported"
+          assert current() == "${g.good}"
     '';
 }

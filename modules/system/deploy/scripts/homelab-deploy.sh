@@ -49,7 +49,10 @@ margin=30
 # How long to keep trying to reach a host that went quiet, after its own rollback should have run.
 grace=180
 unit=homelab-deploy-rollback
-ssh_opts=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
+# BatchMode leaves ssh no prompt, so a host it has never seen would fail ("Host key verification failed"): accept-new
+# keeps the key of a host it meets for the first time, and still refuses one whose key has changed.
+ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=5
+  -o ServerAliveCountMax=3)
 
 log() { printf '%s\n' "$*" >&2; }
 usage_error() {
@@ -389,7 +392,7 @@ cmd_status() {
     out=$(head -n 1 "$tmp/$name.out")
     rc=$(cat "$tmp/$name.rc")
     if ((rc == 255)); then
-      # ssh's own reason: no route, an unknown name, or a host key that is not in known_hosts yet.
+      # ssh's own reason: no route, an unknown name, or a host key that changed.
       state="unreachable: $(awk 'NF { last = $0 } END { print last }' "$tmp/$name.err" | tr -d '\r')"
     elif ((rc != 0)) || [[ -z $out ]]; then
       state="no revision recorded"
