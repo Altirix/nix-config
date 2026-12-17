@@ -35,7 +35,7 @@ one of those settings is lost at the next restart. Change it in Nix.
 ## Set up
 
 1. Point an A record for `chat.peacocks.me` at the VPS. Add the router rule.
-2. Give the sign-in client a secret. Uncomment the `chat` site in `hosts/edge/ionos-de/services.nix`. Then deploy `auth` (it makes the client, `ionos-de-chat`) and `ionos-de`:
+2. Give the sign-in client a secret. The `chat` site in `hosts/edge/ionos-de/services.nix` names it. Then deploy `auth` (it makes the client, `ionos-de-chat`) and `ionos-de`:
 
    ```sh
    openssl rand -base64 32 | tr -- '+/' '-_'

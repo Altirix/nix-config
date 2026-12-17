@@ -108,14 +108,14 @@ in
       sso.title = "Paperless";
     };
 
-    # modules/services/open-webui. Bifrost on the same VM stays on labs, its clients bring keys.
-    # Off until secrets/sso.yaml has ionos-de-chat (its README, Set up), the policy check needs the key.
-    # chat = {
-    #   domains = [ "chat.peacocks.me" ];
-    #   https = true;
-    #   from = [ "llm" ];
-    #   sso.title = "Chat";
-    # };
+    # modules/services/open-webui. Signed in here, Open WebUI takes the user from the headers. Bifrost on the same VM
+    # stays on labs, its clients bring keys.
+    chat = {
+      domains = [ "chat.peacocks.me" ];
+      https = true;
+      from = [ "llm" ];
+      sso.title = "Chat";
+    };
 
     # modules/services/partdb
     partdb = {
