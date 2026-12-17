@@ -104,6 +104,14 @@ creation_rules:
         - *host_paperless
         - *host_mcp
 
+  # Balance's Kanidm client: the server sets it, Balance signs in with it.
+  - path_regex: ^secrets[\\/]balance-sso\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_auth
+        - *host_balance
+
   - path_regex: ^secrets[\\/]sso\.yaml$
     key_groups:
       - age:

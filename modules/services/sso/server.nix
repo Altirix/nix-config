@@ -12,6 +12,7 @@ let
   # The groups sites and `mcp` use, and web_users (sso sites' default) even before one does. Kanidm's module
   # refuses people in any other, a typo fails the build.
   groups = lib.unique ([ "web_users" ] ++ lib.concatMap (c: c.groups) (lib.attrValues siteClients)
+    ++ lib.concatMap (a: a.groups) (lib.attrValues cfg.apps)
     ++ lib.optional cfg.mcp "mcp_users");
 in
 {
@@ -79,6 +80,41 @@ in
       description = "The people who may sign in, by name.";
     };
 
+    apps = mkOption {
+      type = types.attrsOf (types.submodule {
+        options = {
+          title = mkOption {
+            type = types.str;
+            description = "The app's name in Kanidm's app list.";
+          };
+          url = mkOption {
+            type = types.str;
+            description = "The app's address, e.g. https://app.example.com, with no trailing slash.";
+          };
+          redirectPath = mkOption {
+            type = types.str;
+            description = "The path of the app's OpenID Connect callback, e.g. /oauth/callback.";
+          };
+          groups = mkOption {
+            type = types.listOf types.str;
+            description = "Groups whose members get the openid scope, so may sign in.";
+          };
+          secretsFile = mkOption {
+            type = types.path;
+            description = ''
+              sops file with the client secret under the client's name. This host and the app's host read it, so
+              each app has its own file.
+            '';
+          };
+        };
+      });
+      default = { };
+      description = ''
+        Apps that sign people in with OpenID Connect themselves, a client each. The issuer is
+        https://<domain>/oauth2/openid/<client>.
+      '';
+    };
+
     # The clients MCP's OAuth sign-in needs (modules/services/mcp/README.md), ready before mcp.peacocks.me switches
     # from bearer tokens.
     mcp = lib.mkEnableOption "Kanidm's clients for MCP: mcp (Claude's connectors) and mcp-cli (Claude Code)";
@@ -126,7 +162,15 @@ in
             # preferred_username "<name>" instead of "<name>@<domain>", it names the user in the gateway's logs.
             preferShortUsername = true;
           })
-          siteClients // lib.optionalAttrs cfg.mcp {
+          siteClients // lib.mapAttrs
+          (client: a: {
+            basicSecretFile = config.sops.secrets."kanidm-client-${client}".path;
+            displayName = a.title;
+            originUrl = "${a.url}${a.redirectPath}";
+            originLanding = "${a.url}/";
+            scopeMaps = lib.genAttrs a.groups (_: [ "openid" ]);
+          })
+          cfg.apps // lib.optionalAttrs cfg.mcp {
           # Claude's connectors (claude.ai, the apps). Its secret is Kanidm's own, README.md.
           mcp = {
             displayName = "MCP";
@@ -172,7 +216,14 @@ in
         owner = "kanidm";
         restartUnits = [ "kanidm.service" ];
       })
-      siteClients;
+      siteClients // lib.mapAttrs'
+      (client: a: lib.nameValuePair "kanidm-client-${client}" {
+        sopsFile = a.secretsFile;
+        key = client;
+        owner = "kanidm";
+        restartUnits = [ "kanidm.service" ];
+      })
+      cfg.apps;
 
     # Kanidm's own nightly online backups (online_backup above), consistent by design, never its live database.
     # Restored with `kanidmd database restore` (../backup/README.md).

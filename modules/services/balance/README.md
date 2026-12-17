@@ -83,6 +83,19 @@ The worker gets exchange rates from `api.frankfurter.dev` one time each day. The
 `balance-admin groups list` and `balance-admin stats` show what the server holds. They do not show the contents of a
 group.
 
+## Accounts and SSO
+
+Accounts are on. People sign in with Kanidm or with Balance's own passkeys. Only members of `balance_users` may
+sign in with Kanidm.
+
+| Item | Where |
+|---|---|
+| Kanidm client | `homelab.sso.server.apps.balance` in `hosts/virtual/auth` |
+| Client secret | `balance` in `secrets/balance-sso.yaml`, read by auth and balance |
+| Who may sign in | `balance_users`, in `homelab.sso.server.people` |
+
+Deploy `auth` first, then `balance`. Never change `https://balance.peacocks.me`: passkeys are bound to it.
+
 ## Receipt scan
 
 The server scan is on. It uses the Claude API, so receipt photos leave the lab. Without the scan, the app reads

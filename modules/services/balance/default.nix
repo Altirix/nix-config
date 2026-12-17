@@ -35,6 +35,17 @@ in
         reaches the site.
       '';
     };
+    sso = {
+      enable = lib.mkEnableOption "accounts, with sign-in through the lab's Kanidm (homelab.sso.server.apps.balance)";
+      issuer = lib.mkOption {
+        type = lib.types.str;
+        description = "Kanidm's issuer for the client: https://<sso domain>/oauth2/openid/balance.";
+      };
+      secretsFile = lib.mkOption {
+        type = lib.types.path;
+        description = "sops file with the client secret under `balance`, shared with the Kanidm host.";
+      };
+    };
     scan = {
       enable = lib.mkEnableOption ''
         the server receipt scan with the Claude API. The photos leave the lab. The key is `balance-anthropic-api-key`
@@ -64,6 +75,21 @@ in
           inherit (cfg.scan) model;
         };
       };
+    };
+
+    services.balance.accounts = lib.mkIf cfg.sso.enable {
+      enable = true;
+      sso = {
+        enable = true;
+        inherit (cfg.sso) issuer;
+        clientSecretFile = config.sops.secrets.balance-sso-secret.path;
+        name = "Kanidm";
+      };
+    };
+    sops.secrets.balance-sso-secret = lib.mkIf cfg.sso.enable {
+      sopsFile = cfg.sso.secretsFile;
+      key = "balance";
+      owner = config.services.balance.user;
     };
 
     sops.secrets.balance-anthropic-api-key = lib.mkIf cfg.scan.enable { owner = config.services.balance.user; };
