@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Run by .github/workflows/release.yml after a build of $INSTALLABLE (a check or a host's system): pushes everything
-# the build used or made to the attic cache (modules/services/cache). attic skips what cache.nixos.org signed. Without
-# $ATTIC_TOKEN (forks, Dependabot) it pushes nothing.
+# Run by .github/workflows/release.yml after a build of $INSTALLABLE (a check or a host's system): pushes what the
+# build made to the attic cache (modules/services/cache). Without $ATTIC_TOKEN (forks, Dependabot) it pushes nothing.
+#
+# Only the paths without a signature: this job built or added them. A path with a signature came from a cache
+# (cache.nixos.org, or the lab's cache where nix-packages' CI pushed it), so this job does not upload it again.
 #
 # The cache is public, so unfree packages stay out: every package whose name is in the flake's lib.unfree (what the
 # systems allow, homelab.unfree.allow), its outputs and its download (src). The paths are pushed without their
@@ -38,4 +40,10 @@ fi
 
 nix-store --query --requisites --include-outputs "$drv" | grep -v '\.drv$' \
   | { grep -vF -f <(sed 's|^|/nix/store/|' "$RUNNER_TEMP/unfree-paths") || true; } \
-  | "$attic" push --stdin --no-closure "lab:$ATTIC_CACHE"
+  | xargs --no-run-if-empty nix path-info --json \
+  | jq -r '(if type == "array" then .[] else to_entries[] | .value + {path: .key} end)
+      | select((.signatures // []) == []) | .path' > "$RUNNER_TEMP/made-paths"
+
+echo "$(wc -l < "$RUNNER_TEMP/made-paths") paths made by this job"
+[ -s "$RUNNER_TEMP/made-paths" ] || exit 0
+"$attic" push --stdin --no-closure "lab:$ATTIC_CACHE" < "$RUNNER_TEMP/made-paths"
