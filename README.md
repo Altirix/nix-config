@@ -57,12 +57,32 @@ claude/        working notes for AI assistant sessions, not for humans
 
 ## Checks
 
-CI (`.github/workflows/checks.yml`) evaluates every host and builds every check in `tests/default.nix`. It also
-builds each host's system and pushes it to the cache. An aarch64 host builds on an arm runner. A host with
-`homelab.ci.build = false` is not built (andromeda: its vGPU zip is added by hand). On a pull request, each host's job
-summary shows what changes in its system against the base commit.
+CI has two workflows. Both end in a job named `checks-passed`, which fails when any other job fails.
 
-Branch protection requires one job, `checks-passed`. It fails when any other job fails.
+| Workflow | Runs on | Does | Time |
+|---|---|---|---|
+| `checks.yml` | each pull request | evaluates every host and check, builds the checks in `.github/ci.json` `quick` | a few minutes |
+| `release.yml` | each push to `main`; by hand on a branch | builds every check in `tests/default.nix` and each host's system, each in its own job, and pushes what built to the cache | under an hour from the cache |
+
+A pull request runs only the fast checks. A VM test or a host build that fails, fails on `main`. To run everything
+before a merge, start `release.yml` on the branch:
+
+```bash
+gh workflow run release.yml --ref <branch>
+```
+
+The flake.lock pull request starts `release.yml` itself.
+
+In `release.yml`, an aarch64 host builds on an arm runner. A host with `homelab.ci.build = false` is not built
+(andromeda: its vGPU zip is added by hand). Each host's job summary shows what changed in its system against `main`
+before the push, or on a branch against where it left `main`.
+
+`.github/ci.json`:
+
+| Key | Holds |
+|---|---|
+| `quick` | the checks a pull request builds. Keep them to a few minutes. |
+| `freeDisk.checks`, `freeDisk.hosts` | the jobs that outgrow the runner's free disk: closures with KiCad or Ghidra (built from source), and systems over about 5 GiB unpacked (the desktops, wsl). Only these jobs delete the runner's preinstalled tools, which takes two to three minutes. Add a job here when it runs out of disk. |
 
 | Check | Covers |
 |---|---|

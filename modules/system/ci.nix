@@ -1,6 +1,6 @@
 { lib, ... }:
 
-# What CI does with a host (.github/workflows/checks.yml).
+# What CI does with a host (.github/workflows/release.yml).
 {
   options.homelab.ci.build = lib.mkOption {
     type = lib.types.bool;

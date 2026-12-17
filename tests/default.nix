@@ -1,4 +1,5 @@
-# Flake checks, `nix build .#checks.x86_64-linux.<name>`, run by .github/workflows/checks.yml. VM tests need KVM.
+# Flake checks, `nix build .#checks.x86_64-linux.<name>`, run by .github/workflows/release.yml (the
+# quick ones in .github/ci.json also by checks.yml). VM tests need KVM.
 { self, pkgs, chromebooks }:
 let
   vmTest = test: pkgs.testers.runNixOSTest test;

@@ -33,7 +33,8 @@ How to fill this in:
 ## Hosts affected
 
 <!--
-Every host whose system changes. The CI job summary of each host shows its closure diff against the base commit.
+Every host whose system changes. Start release.yml on the branch (`gh workflow run release.yml --ref <branch>`):
+each host's job summary shows its closure diff against where the branch left main.
 Redeploy: "yes", "no" (nothing in its closure changed), or "reboot" (kernel, initrd, bootloader or firmware).
 -->
 
@@ -109,6 +110,7 @@ homelab-deploy status
 - [ ] `nix flake check --no-build`
 - [ ] `nix build -L .#checks.x86_64-linux.policy .#checks.x86_64-linux.lint`
 - [ ] VM tests for the changed modules: <!-- names from tests/default.nix -->
+- [ ] `release.yml` on the branch, every check and host <!-- link the run -->
 - [ ] Deployed and checked on: <!-- host, and what you checked -->
 
 ## Risk and rollback
