@@ -119,7 +119,12 @@ in
                   "client_max_body_size ${s.limits.${prefix}.maxBodySize};\n"
                   # Sites without tokens, oauth or sso have no $web_user, nor anyone to name.
                   + lib.optionalString (gateway && (s.tokens != null || s.oauth || s.sso != null))
-                  "proxy_set_header X-Web-User $web_user;\n";
+                  "proxy_set_header X-Web-User $web_user;\n"
+                  # The client's name for MCP servers that read it (Switchboard), from its token or sign-in. Cleared
+                  # where nobody signs in, so a caller never names itself.
+                  + (if s.tokens != null || s.oauth || s.sso != null
+                  then "proxy_set_header X-MCP-Client $web_user;\n"
+                  else "proxy_set_header X-MCP-Client \"\";\n");
               })
             s.locations
           // lib.optionalAttrs s.oauth (lib.mapAttrs'

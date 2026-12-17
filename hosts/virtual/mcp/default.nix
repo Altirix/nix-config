@@ -7,6 +7,14 @@
   # default graph stays at /memory/mcp. Add one to the edge's `docs` profile by its prefix (it has /memory/*).
   # homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
 
+  # Switchboard's relay for the rea VM's gateway: rea has no egress, so its sessions' branches reach GitHub from here,
+  # through the gate, each project with a deploy key the relay made (modules/services/switchboard).
+  homelab.switchboard.relay = {
+    enable = true;
+    gateway = "rea";
+    secretsFile = ../../../secrets/switchboard-rea.yaml;
+  };
+
   homelab.mcp.servers = {
     nixos = { enable = true; public = true; };
     context7 = { enable = true; public = true; };

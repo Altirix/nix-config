@@ -135,6 +135,19 @@ in
       };
     };
 
+    # modules/services/switchboard: REA's portal, to add projects, upload samples and see sessions. Named here rather
+    # than published by rea, whose publications are the token-checked MCP site's. The portal trusts the edge's
+    # X-Forwarded-User, which the sign-in sets.
+    switchboard =
+      let rea = nodes.rea.config; in
+      {
+        domains = [ "switchboard.peacocks.me" ];
+        https = true;
+        sso.title = "Switchboard";
+        upstream = "http://${rea.homelab.labs.address}:${toString rea.homelab.switchboard.gateway.portalPort}";
+        maxBodySize = rea.homelab.publish.maxBodySize;
+      };
+
     # modules/services/balance. No sign-in in front: it has no accounts, a group opens with its link, for people who
     # aren't in Kanidm too.
     balance = {

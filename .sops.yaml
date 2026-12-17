@@ -97,6 +97,14 @@ creation_rules:
         - *host_paperless
         - *host_mcp
 
+  # Switchboard's relay secret for rea's gateway: rea serves the relay API, the relay on mcp calls it.
+  - path_regex: ^secrets[\\/]switchboard-rea\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_rea_dynamic
+        - *host_mcp
+
   - path_regex: ^secrets[\\/]sso\.yaml$
     key_groups:
       - age:

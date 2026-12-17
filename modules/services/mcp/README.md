@@ -70,7 +70,7 @@ one per machine, just above `labs: only home and tunnel in`:
 /ip firewall filter
 add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.11 protocol=tcp dst-port=8100-8199,9200-9299 comment="labs: agents to mcp" place-before=[find comment="labs: only home and tunnel in"]
 add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.13 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp-web" place-before=[find comment="labs: only home and tunnel in"]
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.12 protocol=tcp dst-port=8101 comment="labs: agents to rea" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.12 protocol=tcp dst-port=8400 comment="labs: agents to rea" place-before=[find comment="labs: only home and tunnel in"]
 ```
 
 The `mcp` VM uses `1.1.1.1` for DNS, so it needs nothing from the router itself but time. Every labs NIC drops
@@ -106,7 +106,7 @@ doesn't reach the others. Never add a wireguard forward to `10.100.1.11`, `.12` 
 `10.0.0.1` too and would skip the token. Exposing another server takes both: `public = true` on it, and
 `homelab-router apply`, which adds its port to its VM's `nix-config: labs: edge to` rule.
 
-REA is also routed, `https://mcp.peacocks.me/rea/` → its own VM's nginx `10.100.1.12:8101`, on the same
+REA is also routed, `https://mcp.peacocks.me/rea/` → its own VM's Switchboard `10.100.1.12:8400`, on the same
 token. It runs code a caller hands it but reaches nothing (no secrets, the router drops what it opens,
 snapshot reset), so a leaked token lands in a dead-end sandbox. That rests on `labs: rea opens nothing`
 being live, and covering IPv6 too if labs carries it.
@@ -333,20 +333,18 @@ And the order above for the agent, in `~/.claude/CLAUDE.md`:
    /firefox/) and the page's title, and wait.
 ```
 
-## rea (8101)
+## rea (Switchboard, 8400)
 
-Decompiles with Ghidra, reads APKs with JADX, runs samples and unpacks firmware. It only runs on
-`hosts/virtual/rea` (`10.100.1.12`): each project in `homelab.mcp.rea.projects` has a supergateway of its
-own (`rea@<project>.service`, `config/rea-gateway.json`), which starts a REA for each MCP session, so agents never
-close or replace each other's target; a session idle for 30 minutes ends, and its REA with it. nginx on 8101
-(`homelab.mcp.rea.port`, `config/rea-nginx.conf`, reached through the router's `nix-config: labs: edge to rea`) is
-the only way in, the gateways (each project's port in `homelab.mcp.rea.projects`, 8200 up) only listen on loopback:
+Decompiles with Ghidra, reads APKs with JADX, runs samples and unpacks firmware. It only runs on `hosts/virtual/rea`
+(`10.100.1.12`), behind Switchboard ([switchboard/README.md](../switchboard/README.md)). Each MCP session gets its own
+REA in a systemd unit of its own, so agents never close or replace each other's target. A session idle for 30
+minutes ends, and its REA with it.
 
-```
-https://mcp.peacocks.me/rea/<project>/mcp       the project's server
-https://mcp.peacocks.me/rea/<project>/samples/  its uploads, /var/lib/rea/<project>/samples on the VM
-https://mcp.peacocks.me/rea/<project>/shared/   what its sessions share, read-only, /var/lib/rea/<project>/shared
-```
+| Port | What | Who reaches it (router) |
+|---|---|---|
+| 8400 | MCP, `https://mcp.peacocks.me/rea/<project>/mcp` | the edge (`nix-config: labs: edge to rea`) |
+| 8401 | the relay API | `mcp` only (`labs: mcp to rea relay`) |
+| 8402 | the portal, `https://switchboard.peacocks.me/rea/` behind Kanidm | the edge (`nix-config: labs: edge to rea`) |
 
 A repo's `.mcp.json` points at its project:
 
@@ -354,58 +352,51 @@ A repo's `.mcp.json` points at its project:
 { "mcpServers": { "rea": { "type": "http", "url": "https://mcp.peacocks.me/rea/<project>/mcp" } } }
 ```
 
-`sm2262` (8203) is the SM2262 controller's. `scratch` (8202) is any agent's, for a one-off sample that needs no project of its own: everything in it is shared
-with every agent using it, so nothing there should be private. This repo's `.mcp.json` has it as `rea-scratch`, and `rea-scratch-cli` for its `cli/mcp`.
+`https://mcp.peacocks.me/rea/rea-scratch/mcp` is any agent's, for a one-off sample: it has no project, no samples
+and no repo, and nothing in it is kept.
 
-Adding a project is a line in `hosts/virtual/rea` and a deploy, the edge needs nothing. Each session takes
-about 1.5 times Ghidra's heap (`homelab.mcp.rea.ghidraHeap`, 1G here) once it has a target open, and all of them
-together, every project's, at most `homelab.mcp.rea.memoryMax` (75% of the VM, `rea.slice`): past that the kernel ends a session, not the VM.
-There's no cap on sessions, so size the VM's `limits.memory` for what runs at once.
+### Projects and samples
 
-REA's tools take paths on the VM, so samples are uploaded first and opened by that path:
+Projects are data in the portal, not nix: add one at `https://switchboard.peacocks.me/rea/projects/new`, with the
+kind `rea` and the repo (`git@github.com:<owner>/<repo>.git`). The relay on `mcp` makes a deploy key for the
+project. Add it from the project's page to the repo's deploy keys, with write access. No deploy is needed.
 
-```sh
-curl -T sample.apk https://mcp.peacocks.me/rea/<project>/samples/sample.apk
-curl https://mcp.peacocks.me/rea/<project>/samples/                           # list
-curl -X DELETE https://mcp.peacocks.me/rea/<project>/samples/sample.apk
-```
+Samples are uploaded in the portal (`/rea/samples`), up to 1G. Sessions read them at
+`/var/lib/rea/switchboard/projects/<project>/samples/<name>` (also `SWITCHBOARD_SAMPLES` and the `samples_list`
+tool), read-only. Agents can't add or delete samples, and the relay refuses a push that holds a sample.
 
-From a cloud session the agent proxy adds the token. Uploads are up to 1G, one level (no subdirectories), land
-`0644`, and the server only reads them.
-
-### Projects and sharing
-
-Projects are isolated from each other: each runs as its own user (`rea-<project>`) and sees only its own
-directory, so a sample one project runs can't read or change another's files, nor reach its processes. That's
-against samples, not agents: every client's token opens every project's URLs, so keep apart there by client, not
-by project. The VM is still a disposable sandbox, what matters lives in the projects' repos.
-Each project's sessions pass work along through its shared directory:
-
-```
-/var/lib/rea/<project>/
-  samples/<name>                         uploads, read-only to REA
-  shared/evidence/<branch>__<agent>.json export_evidence_bundle, import_evidence_bundle
-  scratch/<agent>/<new dir>              extract_firmware output_directory, executable copies (REA's cwd)
-  home/                                  REA's HOME
-```
-
-Agents on the same branch import each other's evidence, a different branch starts its own. REA only writes into
-existing directories, so the names stay flat (`/` in a branch becomes `-`), and writes them `0600`, so
-`rea-shared@<project>.path` makes them group-readable for nginx a moment after they land.
+Each session works on a branch of its own, in a git workspace (REA's cwd). Evidence bundles
+(`export_evidence_bundle`), names and notes go in the workspace, and the relay pushes the branch to the repo. That
+is how sessions share work: another session imports a bundle from the branch. Nothing else in a session survives
+it ending (DELETE, 30 idle minutes, a reset), so agents commit after every finding worth keeping.
 
 Bundles carry findings as evidence records, not a Ghidra database: importing one doesn't rename anything in the
-importing session's binary, and REA's snapshots are the same records (no Ghidra analysis in them), so every
-session pays Ghidra's analysis (~90 s for a 1 MB firmware) on its first query. Names and comments that should
-outlive a session go in the project's repo (address, name, why) and are re-applied with `set_addresses_names` and
-`annotate_native_function`; `set_comment` is Hopper only. Nothing in a session survives it ending (DELETE, 30 idle minutes, a reset) except what it exported, so agents
-export after every finding worth keeping. To keep a bundle beyond the VM (in the project's repo, say), download
-it, and upload it as a sample to import it again:
+importing session's binary, so every session pays Ghidra's analysis (~90 s for a 1 MB firmware) on its first
+query. Names and comments go in the repo (address, name, why) and are re-applied with `set_addresses_names` and
+`annotate_native_function`.
+
+Each session takes about 1.5 times Ghidra's heap (`homelab.mcp.rea.ghidraHeap`, 1G here) once it has a target open,
+and at most `homelab.mcp.rea.memoryMax` (its unit's MemoryMax): past it the kernel ends that session, not the VM.
+`homelab.mcp.rea.maxSessions` caps the live sessions of each project.
+
+All sessions run as one user (`switchboard-server`) and only see their own folder and their project's samples. That
+keeps samples apart, not agents: every client's token opens every project, so keep apart there by client.
+
+### Moving from the old layout
+
+Before Switchboard, each project was `/var/lib/rea/<project>/` with `samples/`, `shared/` (evidence, Ghidra
+output), `scratch/` and `home/`. `rea-migrate` moves them, one time, after the first deploy with Switchboard. On rea,
+as root, give each project its repo:
 
 ```sh
-curl -fsS https://mcp.peacocks.me/rea/<project>/shared/evidence/                  # list
-curl -fsSO https://mcp.peacocks.me/rea/<project>/shared/evidence/main__agent-1.json
-curl -fsS -T main__agent-1.json https://mcp.peacocks.me/rea/<project>/samples/main__agent-1.json
+sudo rea-migrate ig5236=git@github.com:<owner>/<repo>.git sm2262=git@github.com:<owner>/<repo>.git
 ```
+
+For each old project it makes a `rea` project (with the repo, when given), uploads each sample through the portal
+and moves the folder to `/var/lib/rea/legacy/<project>`. A project with a sample it can't upload (a name that starts
+with a dot, say) stays where it is: rename the sample and run it again. A project without a repo works, but the
+relay can't push it: set the repo in the portal later. Then commit what to keep from `legacy/<project>/shared/`
+to the project's repo, and remove `/var/lib/rea/legacy` when done.
 
 ### Thumb firmware: Ghidra headless
 
@@ -426,11 +417,11 @@ Upload the image and a seeds file, then, with `capture_process_scenario`:
 {
   "executable": "/etc/rea/ghidra/support/analyzeHeadless",
   "arguments": [
-    "/var/lib/rea/sm2262/scratch/<agent>", "isp", "-import", "/var/lib/rea/sm2262/samples/isp.bin",
+    "/tmp/ghidra", "isp", "-import", "/var/lib/rea/switchboard/projects/sm2262/samples/isp.bin",
     "-loader", "BinaryLoader", "-loader-baseAddr", "0x0", "-processor", "ARM:LE:32:v7",
     "-scriptPath", "/etc/rea/ghidra-scripts",
-    "-preScript", "ReaThumbSeeds.java", "/var/lib/rea/sm2262/samples/isp-seeds.txt",
-    "-postScript", "ReaExportDecompiled.java", "/var/lib/rea/sm2262/shared/ghidra/isp.c",
+    "-preScript", "ReaThumbSeeds.java", "/var/lib/rea/switchboard/projects/sm2262/samples/isp-seeds.txt",
+    "-postScript", "ReaExportDecompiled.java", "ghidra/isp.c",
     "-deleteProject"
   ],
   "environment": { "JAVA_HOME": "/etc/rea/jdk" },
@@ -439,7 +430,7 @@ Upload the image and a seeds file, then, with `capture_process_scenario`:
 }
 ```
 
-The C is then `https://mcp.peacocks.me/rea/<project>/shared/ghidra/isp.c`. `ARM:LE:32:v7` takes both ARM and
+The C is then `ghidra/isp.c` in the workspace, pushed with the branch. Make the folders first (`mkdir -p /tmp/ghidra ghidra`). `ARM:LE:32:v7` takes both ARM and
 Thumb (Cortex-R, A); `ARM:LE:32:Cortex` is Thumb-only (Cortex-M). The run shares the session's memory cap
 (`memoryMax`) with REA's own Ghidra, and nothing from it reaches REA's session: it's a separate import.
 
@@ -447,10 +438,9 @@ Thumb (Cortex-R, A); `ARM:LE:32:Cortex` is Thumb-only (Cortex-M). The run shares
 
 `homelab.mcp.rea.dynamic = true` builds REA in full: `capture_process_scenario` runs the command it's given
 under a PTY, `capture_browser_scenario` drives Chromium (`executable_path` `/etc/rea/chromium`, Playwright's own
-build). Both work under the unit's sandbox as it is, nothing is relaxed. Samples run as `rea` and see what it
-sees: the store, world-readable `/etc` and `/var/lib/rea`. Uploads aren't executable, copy one into scratch first
-(`capture_process_scenario` with `install -m755 /var/lib/rea/<project>/samples/<name>
-/var/lib/rea/<project>/scratch/<agent>/<name>`). rizin (`execute_rizin_command`, ESIL
+build). Both work under the unit's sandbox as it is, nothing is relaxed. Samples run as the session's user and see what it
+sees: the store, world-readable `/etc`, its own folder and its project's samples. Samples aren't executable, copy one
+first (`capture_process_scenario` with `install -m755 $SWITCHBOARD_SAMPLES/<name> /tmp/<name>`). rizin (`execute_rizin_command`, ESIL
 emulation, debug sessions) and objdump are there; gdb, Frida and adb aren't on PATH, so their tools still fail, and binaries built for other distributions need their own
 loader (no nix-ld), Electron apps included. `homelab.mcp.rea.firmware = true` adds binwalk and unblob (26.6, the
 release REA takes) so `inspect_firmware_regions` and `extract_firmware` work; they parse untrusted blobs with
@@ -458,14 +448,20 @@ their own extractors, which is why they stay on this VM.
 
 The VM serves nothing else (asserted), holds no secrets (it isn't a sops recipient) and is contained:
 
-- **Who connects**: the router, `nix-config: labs: edge to rea` (and `labs: agents to rea` per LAN agent).
+- **Who connects**: the router, `nix-config: labs: edge to rea` (and `labs: agents to rea` per LAN agent), and
+  `labs: mcp to rea relay` for the relay:
+
+  ```routeros
+  /ip firewall filter
+  add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp to rea relay" place-before=[find comment="labs: only home and tunnel in"]
+  ```
 
 - **Egress**: the router's `labs: rea opens nothing` drops every connection the VM opens but its journal's to the
   monitoring VM's insert port (`labs: rea ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
   enforces it, so root there changes nothing. It has no DNS or NTP either, and deploys push the closure (no
   `--use-substitutes`).
 
-- **Data**: `/var/lib/rea` is the `rea-data` volume, which the instance snapshot doesn't include. REA and nginx
+- **Data**: `/var/lib/rea` is the `rea-data` volume, which the instance snapshot doesn't include. Switchboard
   won't start without it. Create it once:
 
   ```sh

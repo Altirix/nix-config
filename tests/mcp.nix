@@ -58,6 +58,9 @@ in
 {
   name = "mcp";
 
+  # modules/services/mcp takes Switchboard's module (REA) from the nix-packages input.
+  node.specialArgs.inputs = self.inputs;
+
   nodes = {
     mcp = {
       # The paperless and KiCad presets declare sops secrets, sops itself stays unused with them off.
