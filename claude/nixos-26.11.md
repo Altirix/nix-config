@@ -45,7 +45,6 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 | avahi | The publish options have new names (`modules/sbc.nix`). |
 | Part-DB | 2.20. The module makes its share directory, the workaround is gone. |
 | Paperless | 3.5. The override that skipped a test is gone. The package builds with its tests. |
-| Home Assistant | 2026.11. It reads the `http` settings from YAML one time, then keeps them in its storage. |
 | context7 | 4.7. It refuses clients without a key unless `MCP_AUTH_ENFORCEMENT=observe` (set in the preset). |
 | fetch | 2.5. It refuses private addresses unless `--allow-private-ips` (only the `mcp` check sets it). |
 | vgpu | Moved from vgpu4nixos to nix-packages' `vgpu/` (December 2026), which builds without those warnings. |
@@ -55,6 +54,6 @@ This file has what a new session needs for the move to NixOS 26.11. Last update:
 | Item | Why |
 |---|---|
 | Kanidm 1.11 to 1.12 on `auth` | No check runs Kanidm. Run the upgrade check on `auth` before the deploy. `kanidmd` is on PATH only after this deploy. Before it: `sudo /proc/$(systemctl show kanidm -p MainPID --value)/exe domain upgrade-check -c /etc/kanidm/server.toml`. |
-| Paperless 2.20 to 3.5, Home Assistant, InvenTree 1.3 to 1.7 on their data | No check runs them. Snapshot each VM before the deploy, backups are off. |
+| Paperless 2.20 to 3.5, InvenTree 1.3 to 1.7 on their data | No check runs them. Snapshot each VM before the deploy, backups are off. |
 | The vGPU driver build on `andromeda` | It needs the GRID zip, which only the hypervisor has. |
 | A deploy of a host | Not done. |

@@ -30,7 +30,6 @@ sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sb
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
-virtual/hass/              Home Assistant, Octopus tariff comparison (ha.peacocks.me, behind Kanidm sign-in)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
 virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
 virtual/logs/              VictoriaLogs, every host's journal (see modules/services/logs/README.md)

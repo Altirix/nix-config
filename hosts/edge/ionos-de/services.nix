@@ -133,13 +133,5 @@ in
       upstream = "http://127.0.0.1:${toString config.homelab.cache.port}";
       maxBodySize = "0";
     };
-
-    # modules/services/home-assistant
-    hass = {
-      domains = [ "ha.peacocks.me" ];
-      https = true;
-      from = [ "hass" ];
-      sso.title = "Home Assistant";
-    };
   };
 }
