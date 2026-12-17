@@ -137,9 +137,10 @@ in
     };
     systemd.timers.ntfy-watchdog = lib.mkIf cfg.watchdog.enable {
       wantedBy = [ "timers.target" ];
-      # Time for the monitoring VM to send its first heartbeat after a boot of either.
+      # First 20 minutes after the timer starts, at boot or at the deploy that adds it: time for the monitoring VM to
+      # send its first heartbeat. OnBootSec would fire at once on a host up longer than that.
       timerConfig = {
-        OnBootSec = "20min";
+        OnActiveSec = "20min";
         OnUnitActiveSec = "5min";
       };
     };

@@ -150,7 +150,9 @@ with subtest("watchdog: heartbeats arrive, their silence and return reach the ph
         " | jq -e 'select(.title | test(\"Watchdog\"))'",
         timeout=300,
     )
-    # The unit as the timer runs it: heartbeats came within 15m, nothing is sent.
+    # The unit as the timer runs it: heartbeats came within 15m, nothing is sent. Started with ntfy stopped, as a
+    # deploy does: the unit pulls ntfy in and runs while it is still starting.
+    sender.succeed("systemctl stop ntfy-sh.service")
     sender.succeed("systemctl start ntfy-watchdog.service")
     status, body = ntfy(PHONE)
     assert "Monitoring is silent" not in body, body
