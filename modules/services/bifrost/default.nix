@@ -98,7 +98,7 @@ let
   referenced = lib.unique (map lib.head
     (builtins.filter builtins.isList (builtins.split ''"env\.([A-Za-z0-9_]+)"'' (builtins.toJSON cfg.providers))));
 
-  # The access log is the journal (SYSLOG_IDENTIFIER=nginx_access), on to the logs VM. The client is named in
+  # The access log is the journal (SYSLOG_IDENTIFIER=nginx_access), on to the monitoring VM. The client is named in
   # Bifrost's own log, nginx does not see the key's owner.
   accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
   inference = {
