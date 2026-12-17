@@ -28,7 +28,6 @@ backups on.
 | `paperless` | database `paperless`, `/var/lib/paperless` (media/: originals and archived PDFs, data/: index and classifier, consume/), not scratch/ | `pg_dump` first, then the files. A document added between the two is a file without a row, never the reverse |
 | `inventree` | database `inventree`, `/var/lib/inventree` (config/ with the secret key, data/: media, plugins) | `pg_dump` first, then the files |
 | `balance` | database `balance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
-| `hass` | `/var/lib/hass` (.storage: integrations, their tokens, users, devices; the UI's YAML) | the recorder's `home-assistant_v2.db` copied with SQLite's backup API, the live file and its `-wal`/`-shm` left out |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
 | `mcp` | `/var/lib/mcp-memory` (the memory server's graph) | a single file, rewritten whole on each change |
@@ -94,7 +93,7 @@ manager).
 Each host's own: its `hosts/<group>/<name>/secrets.yaml` (the flake makes it the host's `sops.defaultSopsFile`), so no
 host can decrypt another's password. `auth`, `mcp` and `ionos-de` have one. For the others, add a rule to
 `.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `logs`, `dls` and `mcp-web` are in its
-keys already, `partdb`, `hass` and `balance` aren't:
+keys already, `partdb` and `balance` aren't:
 
 ```sh
 ssh admin@partdb.labs.internal cat /etc/ssh/ssh_host_ed25519_key.pub | ssh-to-age
@@ -147,7 +146,7 @@ homelab.backup = {
 
 The VMs only get out as their zone allows (`modules/networking/README.md`, Altirix/Mikrotik):
 
-- **apps** (partdb, paperless, inventree, hass, balance) and **agents** (mcp): a destination on the internet goes out like
+- **apps** (partdb, paperless, inventree, balance) and **agents** (mcp): a destination on the internet goes out like
   any other connection they make. One at home or in the lab is private, it needs a rule from the zone to that
   address and port only, ahead of `labs: nothing private`, e.g. `labs: apps back up`.
 - **shared** (auth, dls) opens nothing, not even the internet: it needs `labs: shared backs up`, from `10.100.0.10`
@@ -176,7 +175,7 @@ runs these steps for Part-DB.
 
 ```sh
 sudo restic-offsite restore latest --target /                         # every path, in place
-sudo restic-offsite restore latest --target /tmp/r --include /var/lib/hass   # or one, beside the live one
+sudo restic-offsite restore latest --target /tmp/r --include /var/lib/paperless   # or one, beside the live one
 ```
 
 Then, per kind of data, with the service stopped:
@@ -194,17 +193,9 @@ Then, per kind of data, with the service stopped:
 
   Files (`/var/lib/paperless`, `/var/lib/inventree`, `/var/lib/balance/files`) come back with the restore, owned as
   they were.
-- **SQLite** (hass, dls): copy the dump over the live database and drop its `-wal` and `-shm`:
-
-  ```sh
-  sudo systemctl stop home-assistant
-  sudo rm -f /var/lib/hass/home-assistant_v2.db-wal /var/lib/hass/home-assistant_v2.db-shm
-  sudo install -o hass -g hass -m 644 /var/backup/sqlite/var/lib/hass/home-assistant_v2.db /var/lib/hass/
-  sudo systemctl start home-assistant
-  ```
-
-  dls is a DynamicUser service: `systemctl stop fastapi-dls`, copy to `/var/lib/private/fastapi-dls/db.sqlite`, start
-  it, its owner is set again.
+- **SQLite** (dls): copy the dump over the live database and drop its `-wal` and `-shm`. dls is a DynamicUser
+  service: `systemctl stop fastapi-dls`, copy to `/var/lib/private/fastapi-dls/db.sqlite`, start it, its owner is
+  set again.
 - **Kanidm** (auth): its own restore, from one of the online backups:
 
   ```sh

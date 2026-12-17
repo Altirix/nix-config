@@ -15,7 +15,6 @@
     ./services/open-webui
     ./services/paperless
     ./services/partdb
-    ./services/home-assistant
     ./services/sso/server.nix
     # Off until a host sets homelab.backup (services/backup/README.md), the service modules say what goes in.
     ./services/backup

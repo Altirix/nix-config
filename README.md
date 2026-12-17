@@ -47,7 +47,6 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/system/agents/README.md](modules/system/agents/README.md) | Claude Code on the WSL distro: agent-config hook, skills, delegate-mcp |
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
-| [modules/services/home-assistant/README.md](modules/services/home-assistant/README.md) | Home Assistant, the Octopus tariff comparison |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
