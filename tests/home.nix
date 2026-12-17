@@ -142,7 +142,8 @@ in
 
     with subtest("home: Homepage answers only on loopback, and only for its site's name"):
         client.fail(f"curl -sS --max-time 5 http://${nodes.edge.networking.primaryIPAddress}:{port}/")
-        status = edge.succeed(f"curl -sS -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/")
+        # Homepage also takes its own loopback address as a name, only processes on the host reach it.
+        status = edge.succeed(f"curl -sS -o /dev/null -w '%{{http_code}}' -H 'Host: other.test' http://127.0.0.1:{port}/")
         assert status != "200", status
 
     with subtest("landing: Kanidm's list of apps sends the browser home"):

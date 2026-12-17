@@ -10,7 +10,7 @@ host. The site in front signs you in through Kanidm, and signing in at `auth.pea
 | Tiles | every https site in `homelab.web.sites` but its own, titled by its `sso.title` (else its name), at its first domain (`tiles`) |
 | Links | a tile's `links` add more pages of the same service. The tile and its links get a group of their own |
 | Widgets | none. The page asks no service for anything and holds no secrets |
-| Names | Homepage answers only for `domain` (`HOMEPAGE_ALLOWED_HOSTS`), only on loopback |
+| Names | Homepage answers only on loopback, for `domain` (`HOMEPAGE_ALLOWED_HOSTS`) and its own loopback address |
 | Settings | `config/settings.json`. `default.nix` adds the title and the tiles |
 | State | none |
 
