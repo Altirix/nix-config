@@ -1,12 +1,9 @@
-# The flake's checks (tests/default.nix) on every pull request and push to main. `eval` evaluates every host,
-# `check` builds each check in its own job, `host` each host's system (an aarch64 one on an arm runner), both listed
-# from the flake so a new check or host needs no change here. `checks-passed` is the one job to require in branch
-# protection, the others' names change with the flake.
+# Dev CI, on every pull request: the fast checks, a few minutes in all. Every output is evaluated without building,
+# and the checks in .github/ci.json `quick` are built. release.yml builds every check and host on main, and on a
+# branch when started by hand.
 name: checks
 
 on:
-  push:
-    branches: [ main ]
   pull_request:
   workflow_dispatch:
 
@@ -17,15 +14,8 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
-# The lab's attic cache (modules/services/cache). Builds pull from it once the ATTIC_PUBLIC_KEY variable is set
-# (`attic cache info lab:ci`), and push to it with the ATTIC_TOKEN secret.
-env:
-  ATTIC_SERVER: https://cache.peacocks.me/
-  ATTIC_CACHE: ci
-
 jobs:
-  # Every nixosConfiguration's toplevel and every check, evaluated without building: a host that no longer
-  # evaluates fails here even though no check covers it.
+  # Every host's system and every check evaluated without building: a host that no longer evaluates fails here.
   eval:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -38,13 +28,9 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - run: nix flake check --no-build --keep-going
 
-  # Kept apart from `eval`, so one host failing to evaluate doesn't hold back the checks.
-  list:
+  quick:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      checks: ${{ steps.list.outputs.checks }}
-      hosts: ${{ steps.list.outputs.hosts }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,98 +38,15 @@ jobs:
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
-      - id: list
-        run: |
-          echo "checks=$(nix eval --json .#checks.x86_64-linux --apply builtins.attrNames)" >> "$GITHUB_OUTPUT"
-          echo "hosts=$(.github/scripts/list-hosts.sh)" >> "$GITHUB_OUTPUT"
-
-  check:
-    name: ${{ matrix.check }}
-    needs: list
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        check: ${{ fromJSON(needs.list.outputs.checks) }}
-    steps:
-      # The VM tests need KVM, the runner's /dev/kvm is root-only.
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      # The mcp and rea closures (KiCad, Ghidra, browsers) outgrow the runner's free disk.
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-        with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-          extra_nix_config: |
-            system-features = nixos-test benchmark big-parallel kvm
-            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-substituters = {0}{1}', env.ATTIC_SERVER, env.ATTIC_CACHE) || '' }}
-            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-trusted-public-keys = {0}', vars.ATTIC_PUBLIC_KEY) || '' }}
       - name: Build
-        env:
-          CHECK: ${{ matrix.check }}
-        run: nix build -L --no-link ".#checks.x86_64-linux.$CHECK"
-      # Also after a failed build, what did build is kept.
-      - name: Push to the cache
-        if: ${{ !cancelled() }}
-        env:
-          INSTALLABLE: .#checks.x86_64-linux.${{ matrix.check }}
-          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
-        run: .github/scripts/cache-push.sh
+        run: |
+          mapfile -t checks < <(jq -r '.quick[] | ".#checks.x86_64-linux.\(.)"' .github/ci.json)
+          nix build -L --no-link --keep-going "${checks[@]}"
 
-  # A host's system: a package that evaluates but doesn't build fails here, and deploys find it in the cache.
-  host:
-    name: host ${{ matrix.host }}
-    needs: list
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.list.outputs.hosts) }}
-    steps:
-      # mcp and rea (KiCad, Ghidra, browsers) outgrow the runner's free disk, twice over with the base's system.
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The base commit too, for the closure diff.
-          fetch-depth: 0
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-        with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-          extra_nix_config: |
-            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-substituters = {0}{1}', env.ATTIC_SERVER, env.ATTIC_CACHE) || '' }}
-            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-trusted-public-keys = {0}', vars.ATTIC_PUBLIC_KEY) || '' }}
-      - name: Build
-        env:
-          HOST: ${{ matrix.host }}
-        run: nix build -L ".#nixosConfigurations.\"$HOST\".config.system.build.toplevel"
-      - name: Closure diff
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          HOST: ${{ matrix.host }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: .github/scripts/closure-diff.sh
-      - name: Push to the cache
-        if: ${{ !cancelled() }}
-        env:
-          INSTALLABLE: .#nixosConfigurations."${{ matrix.host }}".config.system.build.toplevel
-          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
-        run: .github/scripts/cache-push.sh
-
-  # Fails when any job above failed or was cancelled, passes when they all passed (or had nothing to run).
+  # Fails when any job above failed or was cancelled. release.yml has a job of the same name.
   checks-passed:
     if: ${{ always() }}
-    needs: [ eval, list, check, host ]
+    needs: [ eval, quick ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -1,0 +1,20 @@
+{
+  "quick": [
+    "lint",
+    "policy"
+  ],
+  "freeDisk": {
+    "checks": [
+      "mcp",
+      "rea"
+    ],
+    "hosts": [
+      "mcp",
+      "onyx",
+      "quartz",
+      "rea",
+      "ruby",
+      "wsl"
+    ]
+  }
+}
