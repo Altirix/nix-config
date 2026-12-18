@@ -101,26 +101,51 @@ in
       address = "10.0.0.1";
     };
 
-    # MCP servers and REA, a bearer token per client (modules/services/mcp/README.md). No wireguard forward to either.
-    # Every call is audited.
+    # MCP servers and Switchboard's projects (modules/services/mcp/README.md). No wireguard forward to any. Every call
+    # is audited. A client signs in with Kanidm (a profile's scope for each member of mcp_<profile>), or brings a
+    # Switchboard scope key that the portal made: one per project, or per set of projects, with the profiles ticked.
     mcp = {
       domains = [ "mcp.peacocks.me" ];
       https = true;
       from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
       audit = true;
-      # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
-      # the web with tools that push to git: a page an agent reads must not steer a push.
-      profiles = {
-        web = [ "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
-        hw = [ "/kicad/*" "/jlcpcb/mcp" "/fdfdb/mcp" ]
-          ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
-        rea = [ "/rea/*" ];
-        docs = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
-      };
-      tokens = {
-        cloud = [ "web" "hw" "rea" "docs" ];
-        # A narrower client, boards and parts without the web. Its secret mcp-token-bench goes in first.
-        # bench = [ "hw" "docs" ];
+      mcpAuth = {
+        issuer = "https://auth.peacocks.me/oauth2/openid/mcp";
+        audience = "mcp";
+        jwks = "https://auth.peacocks.me/oauth2/openid/mcp/public_key.jwk";
+        # What each scope reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read the web
+        # with tools that reach private data or push to git: a page an agent reads must not steer either.
+        profiles = {
+          web = {
+            description = "Web search and browsers";
+            paths = [ "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
+            web = true;
+          };
+          hw = {
+            description = "Parts: JLCPCB, the footprint database, DigiKey";
+            paths = [ "/jlcpcb/mcp" "/fdfdb/mcp" ]
+              ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
+            data = true;
+          };
+          docs = {
+            description = "NixOS, library docs, time, Paperless, memory";
+            paths = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
+            data = true;
+          };
+          # Every project, for the owner's own sign-in. A scope key holds its projects as members instead.
+          projects = {
+            description = "Switchboard's projects: REA, KiCad";
+            paths = [ "/rea/*" "/kicad/*" ];
+            combined = false;
+            key = false;
+          };
+        };
+        # The hub's check. Its projects are under /<host>/ there, whatever prefix (/rea, /kicad) reaches them here.
+        scopeKeys =
+          let gw = nodes.mcp-sandbox.config; in {
+            check = "http://${gw.homelab.labs.address}:${toString gw.homelab.switchboard.gateway.portalPort}/_scope/check";
+            projects = lib.genAttrs (map (p: "${p}/") gw.homelab.switchboard.gateway.prefixes) (_: "/${gw.networking.hostName}/");
+          };
       };
     };
 

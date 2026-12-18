@@ -82,18 +82,31 @@ rec {
     builtins.match (lib.replaceStrings [ "\\*" ] [ ".*" ] (lib.escapeRegex pattern)) prefix != null;
 
   authSites = lib.filterAttrs (_: s: s.mcpAuth != null) sites;
-  # sops' name for a static key, and its key in the host's secrets.yaml.
-  keySecret = name: client: "${name}-token-${client}";
+  keySites = lib.filterAttrs (_: s: s.mcpAuth.scopeKeys != null) authSites;
+  # A prefix of Switchboard's projects (`scopeKeys.projects`), whose requests carry the scope on to the gateway.
+  isProject = s: prefix: s.mcpAuth != null && s.mcpAuth.scopeKeys != null && s.mcpAuth.scopeKeys.projects ? ${prefix};
   # The profiles of an mcpAuth site that hold a prefix.
   profilesOf = s: prefix: lib.attrNames (lib.filterAttrs (_: p: lib.any (pattern: matches pattern prefix) p.paths)
     s.mcpAuth.profiles);
   # A profile's own endpoint, all its MCP endpoints as one.
   combinedPrefix = profile: "/${profile}/mcp";
   combinedProfiles = s: lib.filterAttrs (_: p: p.combined) s.mcpAuth.profiles;
+  # A combined profile's members: its MCP endpoints.
+  membersOf = s: p: lib.filter (prefix: lib.any (pattern: matches pattern prefix) p.paths) s.mcp;
+  # The combined endpoints of a site, prefix -> limits: the longest timeout of the members, and the first rate.
+  combinedLimits = s: lib.optionalAttrs (s.mcpAuth != null) (lib.mapAttrs'
+    (profile: p:
+      let members = membersOf s p; in
+      lib.nameValuePair (combinedPrefix profile) {
+        timeout = longest (map (prefix: s.limits.${prefix}.timeout) members);
+        requestsPerMinute = lib.findFirst (v: v != null) null (map (prefix: s.limits.${prefix}.requestsPerMinute) members);
+        maxBodySize = null;
+      })
+    (combinedProfiles s));
 
   # What's wrong with a site's `mcpAuth`: an item that matches no location (a typo would quietly reach nothing), a
-  # key with a profile the site does not define or named like the probe, a combined profile with a location that is
-  # not MCP, or a combined endpoint that is also a location.
+  # combined profile with a location that is not MCP, a combined endpoint that is also a location, a project prefix
+  # that is no location, or a profile for keys that mixes the web with data.
   authProblems = name: s:
     let a = s.mcpAuth; in
     lib.optional (!s.audit || !s.https) "web: site ${name} has mcpAuth without audit and https"
@@ -106,10 +119,12 @@ rec {
       ++ lib.optional (p.combined && s.locations ? ${combinedPrefix n})
         "web: site ${name}'s combined profile ${n} is also the location ${combinedPrefix n}")
       a.profiles)
-    ++ lib.optional (a.keys ? ${probeClient}) "web: site ${name} has a key named ${probeClient}, the probe's"
-    ++ map (n: "web: site ${name} gives a key the profile ${n}, which it does not define")
-      (lib.unique (lib.filter (n: !(a.profiles ? ${n})) (lib.concatLists (lib.attrValues a.keys))));
-  # The name agentgateway knows the probe by (probe.nix), on its own loopback listener. No key may take it.
+    ++ lib.optionals (a.scopeKeys != null) (map (prefix: "web: site ${name}'s scopeKeys.projects has ${prefix}, which is no location")
+      (lib.filter (prefix: !(s.locations ? ${prefix})) (lib.attrNames a.scopeKeys.projects)))
+    ++ lib.mapAttrsToList (n: _: "web: site ${name}'s profile ${n} is both web and data")
+      (lib.filterAttrs (_: p: p.web && p.data) a.profiles);
+  # The name agentgateway knows the probe by (probe.nix), on its own loopback listener. Kanidm's subs are UUIDs and
+  # scopes are scope:<name>, so no client takes it.
   probeClient = "mcp-probe";
 
   https = lib.any (s: s.https) (lib.attrValues sites);
@@ -127,12 +142,15 @@ rec {
   # log's mcp.tool.target and the prefix of the tools of a combined endpoint.
   targetOf = prefix: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
   routeName = site: prefix: "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
-  # Who may use a route on an mcpAuth site: the scopes of the profiles that hold it, and the keys with one of them.
-  authFor = s: profiles: lib.optionalAttrs (s.mcpAuth != null) {
+  # Who may use a route on an mcpAuth site: a token with the scope of a profile that holds it, or, when a scope key
+  # can open it (a project, or a profile with `key`), the scope that nginx's check named. Switchboard's projects get
+  # the scope too.
+  authFor = s: prefix: profiles: lib.optionalAttrs (s.mcpAuth != null) {
     auth = {
       inherit (s.mcpAuth) issuer audience jwks;
       scopes = map (n: s.mcpAuth.profiles.${n}.scope) profiles;
-      keys = lib.attrNames (lib.filterAttrs (_: ps: lib.any (n: lib.elem n profiles) ps) s.mcpAuth.keys);
+      keys = s.mcpAuth.scopeKeys != null && (isProject s prefix || lib.any (n: s.mcpAuth.profiles.${n}.key) profiles);
+      project = isProject s prefix;
     };
   };
   gatewayRoutes = lib.concatLists (lib.mapAttrsToList
@@ -152,19 +170,17 @@ rec {
           inherit (s.limits.${prefix}) timeout requestsPerMinute;
           probe = lib.elem prefix s.mcp;
           auth = null;
-        } // authFor s (if s.mcpAuth == null then [ ] else profilesOf s prefix);
-        combined = profile: p:
-          let members = lib.filter (prefix: lib.any (pattern: matches pattern prefix) p.paths) s.mcp; in {
-            name = routeName site (combinedPrefix profile);
-            inherit site;
-            prefix = combinedPrefix profile;
-            mcp = true;
-            domain = lib.head s.domains;
-            targets = map endpoint members;
-            timeout = longest (map (prefix: s.limits.${prefix}.timeout) members);
-            requestsPerMinute = lib.findFirst (v: v != null) null (map (prefix: s.limits.${prefix}.requestsPerMinute) members);
-            probe = false;
-          } // authFor s [ profile ];
+        } // authFor s prefix (if s.mcpAuth == null then [ ] else profilesOf s prefix);
+        combined = profile: p: {
+          name = routeName site (combinedPrefix profile);
+          inherit site;
+          prefix = combinedPrefix profile;
+          mcp = true;
+          domain = lib.head s.domains;
+          targets = map endpoint (membersOf s p);
+          inherit (lib.getAttr (combinedPrefix profile) (combinedLimits s)) timeout requestsPerMinute;
+          probe = false;
+        } // authFor s (combinedPrefix profile) [ profile ];
       in
       lib.optionals s.audit (
         map single (if s.mcpAuth != null then lib.attrNames s.locations else s.mcp)

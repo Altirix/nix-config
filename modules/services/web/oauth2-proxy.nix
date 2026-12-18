@@ -1,7 +1,7 @@
 { config, lib, pkgs, nodes, utils, ... }:
 
 # The oauth2-proxy instances on loopback that nginx asks who may get in: one per `sso` site, signing browsers in with
-# its own client, and one checking the bearer tokens of `oauth` sites (sites.nix names and numbers them).
+# its own client (sites.nix names and numbers them).
 let
   cfg = config.homelab.web;
   inherit (import ./sites.nix { inherit config lib nodes; }) ssoSites proxies proxyAddress proxyUnit ssoClient ssoSecret;
@@ -46,16 +46,6 @@ let
     "--cookie-refresh=15m"
   ];
 
-  # Checking oauth sites' bearer tokens: signature, issuer, audience (the client id) and expiry, offline against the
-  # issuers' keys. It never signs a browser in, so its client secret is never used.
-  oauthArgs = [
-    "--oidc-issuer-url=${cfg.oauth.issuer}"
-    "--client-id=${cfg.oauth.clientId}"
-    "--client-secret=unused"
-    "--skip-jwt-bearer-tokens=true"
-    # A bad or expired token is a 401 (clients refresh on it), not a 403.
-    "--bearer-token-login-fallback=true"
-  ] ++ lib.mapAttrsToList (issuer: client: "--extra-jwt-issuers=${issuer}=${client}") cfg.oauth.extraIssuers;
 in
 {
   config = lib.mkIf (cfg.enable && proxies != [ ]) {
@@ -80,12 +70,14 @@ in
         environment.SITE = name;
         serviceConfig = {
           ExecStart = utils.escapeSystemdExecArgs ([ (lib.getExe oauth2ProxyScript) ]
-            ++ proxyArgs name ++ (if ssoSites ? ${name} then ssoArgs name else oauthArgs));
+            ++ proxyArgs name ++ ssoArgs name);
           DynamicUser = true;
           RuntimeDirectory = proxyUnit name;
           RuntimeDirectoryMode = "0700";
-          LoadCredential = [ "cookie-secret:${config.sops.secrets.oauth2-proxy-cookie-secret.path}" ]
-            ++ lib.optional (ssoSites ? ${name}) "client-secret:${config.sops.secrets.${ssoSecret name}.path}";
+          LoadCredential = [
+            "cookie-secret:${config.sops.secrets.oauth2-proxy-cookie-secret.path}"
+            "client-secret:${config.sops.secrets.${ssoSecret name}.path}"
+          ];
           # It exits while the issuer is unreachable (discovery at start), don't hit the start limit waiting for it.
           Restart = "always";
           RestartSec = 5;

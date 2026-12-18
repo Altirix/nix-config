@@ -1,4 +1,4 @@
-_:
+{ nodes, ... }:
 
 # REA with dynamic analysis, and KiCad, behind Switchboard: a server per agent session. REA runs the samples it's
 # given, so it's alone on its own VM and its root is reset from a snapshot after use (modules/services/mcp/README.md).
@@ -29,6 +29,10 @@ _:
   # Its only secrets: the relay's, shared with the mcp-data VM, where the relay runs, and the key of the runners'
   # listener (modules/services/switchboard). The sessions can't read them (the runner), root can. Samples run here.
   homelab.switchboard.gateway.secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
+
+  # The profiles that a scope key may open, as the edge's mcp site defines them: the portal's scope forms tick them,
+  # and the edge's check asks this hub.
+  services.switchboard.gateway.profiles = nodes.ionos-de.config.homelab.web.switchboardProfiles;
 
   # Its journal goes to the monitoring VM like every host's, the one connection the router lets it open
   # (`labs: mcp-sandbox ships logs`, Altirix/Mikrotik): add that rule before deploying, or the upload fails

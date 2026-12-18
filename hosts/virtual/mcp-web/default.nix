@@ -5,12 +5,11 @@
   # Headed browsers, a few sessions each with a display of its own, and SearXNG.
   homelab.vm = {
     cpus = 4;
-    # SearXNG and fetch, and up to 3 sessions per browser at 1.5G each (servers/playwright.nix).
+    # SearXNG, and up to 3 sessions per browser at 1.5G each (servers/playwright.nix).
     memory = "12GiB";
   };
 
   homelab.mcp.servers = {
-    fetch = { enable = true; public = true; };
     searxng = { enable = true; public = true; };
   };
 

@@ -16,9 +16,8 @@ let
   # The journal, as SYSLOG_IDENTIFIER=nginx_access, in the format of config/access-log.conf.
   accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
 
-  # nginx variable holding the client a site's token belongs to, and whether its profiles reach the location.
-  clientVar = name: "web_client_${lib.replaceStrings [ "-" ] [ "_" ] name}";
-  scopeVar = name: "web_scope_${lib.replaceStrings [ "-" ] [ "_" ] name}";
+  # nginx variable holding the path a site's scope-key check sends (config/scope-map.conf).
+  scopeUriVar = name: "web_scope_uri_${lib.replaceStrings [ "-" ] [ "_" ] name}";
 
   # config/<file> with @name@ placeholders filled in.
   snippet = file: vars: builtins.replaceStrings (map (n: "@${n}@") (lib.attrNames vars)) (lib.attrValues vars)
@@ -34,10 +33,9 @@ let
   };
 
   inherit (import ./sites.nix { inherit config lib nodes; })
-    sites fromProblems tokenSites tokenSecret tokenClients tokenProblems scoped reaching https oauth ssoSites tokens
-    proxies proxyAddress;
+    sites fromProblems authSites keySites authProblems combinedLimits https ssoSites proxyAddress;
 
-  logsUser = oauth || ssoSites != { } || tokens;
+  logsUser = ssoSites != { } || keySites != { };
 in
 {
   imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ./probe.nix ];
@@ -46,24 +44,21 @@ in
     assertions = lib.mapAttrsToList
       (name: s: {
         assertion = (s.root == null || s.upstream == null) && (s.https -> s.domains != [ ] && s.address == null)
-          && (s.oauth || s.sso != null -> s.https) && lib.count lib.id [ s.oauth (s.sso != null) (s.tokens != null) ] <= 1
+          && (s.sso != null -> s.https) && (s.sso == null || s.mcpAuth == null)
           && (s.upstreamCertificate != null -> s.upstream != null && lib.hasPrefix "https://" s.upstream && s.domains != [ ]);
-        message = "web: site ${name} has both root and upstream, https without domains on every address, oauth or sso without https, more than one of tokens/oauth/sso, or upstreamCertificate without an https upstream and domains";
+        message = "web: site ${name} has both root and upstream, https without domains on every address, sso without https, both sso and mcpAuth, or upstreamCertificate without an https upstream and domains";
       })
-      sites ++ [{
-      assertion = lib.allUnique proxies;
-      message = "web: an sso site named oauth clashes with the oauth sites' oauth2-proxy";
-    }] ++ lib.mapAttrsToList
+      sites ++ lib.mapAttrsToList
       (name: s: {
         assertion = fromProblems name s == [ ];
         message = lib.concatStringsSep "\n" (fromProblems name s);
       })
       cfg.sites ++ lib.mapAttrsToList
       (name: s: {
-        assertion = tokenProblems name s == [ ];
-        message = lib.concatStringsSep "\n" (tokenProblems name s);
+        assertion = authProblems name s == [ ];
+        message = lib.concatStringsSep "\n" (authProblems name s);
       })
-      tokenSites;
+      authSites;
 
     # No account email: Let's Encrypt no longer sends expiry mail, and it would end up in the nix store.
     security.acme.acceptTerms = lib.mkIf https true;
@@ -103,48 +98,41 @@ in
               };
           } // lib.mapAttrs
             (prefix: url:
-              let gateway = s.audit && lib.elem prefix s.mcp; in proxied // {
+              # On an mcpAuth site every location goes through agentgateway, which checks the token. So do its
+              # combined endpoints, which have no upstream of their own (url null).
+              let
+                gateway = s.audit && (s.mcpAuth != null || lib.elem prefix s.mcp);
+                limits = s.limits.${prefix} or (combinedLimits s).${prefix};
+              in
+              proxied // {
                 # Through agentgateway the path stays as it is, it knows the upstream's.
                 proxyPass = if gateway then "http://agentgateway" else "http://${upstreamName name prefix}${(parse url).path}";
                 extraConfig = proxied.extraConfig + ssoCheck s
-                  + lib.optionalString (s.tokens != null) (snippet "token-check.conf" { client = clientVar name; })
-                  + lib.optionalString (scoped s) (snippet "token-scope.conf" { inherit prefix; scope = scopeVar name; })
-                  + lib.optionalString s.oauth (snippet "oauth-check.conf" { inherit prefix; })
+                  + lib.optionalString (keySites ? ${name}) (builtins.readFile ./config/scope-check.conf)
+                  + lib.optionalString (s.mcpAuth != null && !keySites ? ${name}) "proxy_set_header X-Switchboard-Scope \"\";\n"
                   + snippet "proxy-location.conf" {
                   inherit prefix;
                   path = if gateway then prefix else (parse url).path;
-                  inherit (s.limits.${prefix}) timeout;
+                  inherit (limits) timeout;
                 }
-                  + lib.optionalString (s.limits.${prefix}.maxBodySize != null)
-                  "client_max_body_size ${s.limits.${prefix}.maxBodySize};\n"
-                  # Sites without tokens, oauth or sso have no $web_user, nor anyone to name.
-                  + lib.optionalString (gateway && (s.tokens != null || s.oauth || s.sso != null))
-                  "proxy_set_header X-Web-User $web_user;\n"
-                  # The client's name for MCP servers that read it (Switchboard), from its token or sign-in. Cleared
-                  # where nobody signs in, so a caller never names itself.
-                  + (if s.tokens != null || s.oauth || s.sso != null
+                  + lib.optionalString (limits.maxBodySize != null)
+                  "client_max_body_size ${limits.maxBodySize};\n"
+                  # The client's name for MCP servers that read it (Switchboard): the signed-in user. agentgateway sets
+                  # its own. Cleared everywhere else, so a caller never names itself.
+                  + (if s.sso != null && !gateway
                 then "proxy_set_header X-MCP-Client $web_user;\n"
                 else "proxy_set_header X-MCP-Client \"\";\n");
               })
-            s.locations
-          // lib.optionalAttrs s.oauth (lib.mapAttrs'
-            (prefix: _:
-              lib.nameValuePair "= /.well-known/oauth-protected-resource${prefix}" {
-                extraConfig = snippet "oauth-resource.conf" {
-                  json = builtins.toJSON {
-                    resource = "https://${lib.head s.domains}${prefix}";
-                    authorization_servers = [ cfg.oauth.issuer ];
-                    scopes_supported = cfg.oauth.scopes;
-                    bearer_methods_supported = [ "header" ];
-                  };
-                };
-              })
-            s.locations);
-          extraConfig = lib.optionalString (s.oauth || s.sso != null || s.tokens != null) "access_log ${accessLog} edge_user;\n"
-            + lib.optionalString s.oauth (snippet "oauth-server.conf" {
-            proxy = proxyAddress "oauth";
-            domain = lib.head s.domains;
-            scopes = lib.concatStringsSep " " cfg.oauth.scopes;
+            (s.locations // lib.mapAttrs (_: _: null) (combinedLimits s))
+          // lib.optionalAttrs (s.mcpAuth != null) {
+            "/.well-known/oauth-protected-resource/" = proxied // {
+              extraConfig = proxied.extraConfig + builtins.readFile ./config/mcp-resource.conf;
+            };
+          };
+          extraConfig = lib.optionalString (s.sso != null || keySites ? ${name}) "access_log ${accessLog} edge_user;\n"
+            + lib.optionalString (keySites ? ${name}) (snippet "scope-server.conf" {
+            check = s.mcpAuth.scopeKeys.check;
+            uri = scopeUriVar name;
           })
             + lib.optionalString (s.sso != null) (snippet "sso-server.conf" { proxy = proxyAddress name; })
             + lib.optionalString (s.maxBodySize != null) "client_max_body_size ${s.maxBodySize};\n";
@@ -158,50 +146,26 @@ in
               servers.${(parse url).server} = { };
               extraConfig = "keepalive 8;";
             })
-          s.locations)
+          # Not the ones that go through agentgateway, it has its own.
+          (lib.filterAttrs (prefix: _: !(s.audit && (s.mcpAuth != null || lib.elem prefix s.mcp))) s.locations))
         sites);
 
-      # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the monitoring VM, not a file. On tokens,
-      # oauth and sso sites they name the client or user (the token's client, its sub, the session's username).
+      # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the monitoring VM, not a file. On sso sites
+      # they name the signed-in user, on sites with scope keys the scope (agentgateway logs the token's subject).
       commonHttpConfig = builtins.readFile ./config/access-log.conf + ''
         access_log ${accessLog} edge;
       '' + builtins.readFile ./config/upgrade-map.conf
         + lib.optionalString logsUser (builtins.readFile ./config/access-log-user.conf)
+        + lib.optionalString (keySites != { }) (builtins.readFile ./config/scope-cache.conf)
         + lib.concatStrings (lib.mapAttrsToList
-        (name: _:
-          snippet "token-map.conf" { client = clientVar name; tokens = config.sops.templates."${name}-tokens".path; })
-        tokenSites)
-        + lib.concatStrings (lib.mapAttrsToList
-        (name: s: snippet "token-scope-map.conf" {
-          client = clientVar name;
-          scope = scopeVar name;
-          allowed = lib.concatStrings (lib.concatMap
-            (prefix: map (client: "    \"${client} ${prefix}\" 1;\n") (reaching s prefix))
-            (lib.attrNames s.locations));
+        (name: s: snippet "scope-map.conf" {
+          uri = scopeUriVar name;
+          projects = lib.concatStrings (lib.mapAttrsToList
+            (prefix: hub: "    \"~^${prefix}(?<web_scope_rest>.*)$\" \"${hub}$web_scope_rest\";\n")
+            s.mcpAuth.scopeKeys.projects);
         })
-        (lib.filterAttrs (_: s: scoped s && s.locations != { }) tokenSites));
-
-      # A "Bearer <64 hex>" key is past the 64 byte default bucket, nginx refuses to start.
-      mapHashBucketSize = lib.mkIf tokens 128;
+        keySites);
     };
-
-    # From the host's secrets.yaml (sops.defaultSopsFile), only this host can read them.
-    sops.secrets = lib.mkMerge (lib.mapAttrsToList
-      (name: s:
-        lib.genAttrs (map (tokenSecret name) (tokenClients s)) (key: { inherit key; }))
-      tokenSites);
-
-    sops.templates = lib.mapAttrs'
-      (name: s: lib.nameValuePair "${name}-tokens" {
-        content = lib.concatMapStrings
-          (client: ''
-            "Bearer ${config.sops.placeholder.${tokenSecret name client}}" ${client};
-          '')
-          (tokenClients s);
-        owner = "nginx";
-        reloadUnits = [ "nginx.service" ];
-      })
-      tokenSites;
 
     # The directories files are copied into by hand. A root in the nix store is read-only and needs none.
     systemd.tmpfiles.rules = lib.mapAttrsToList (_: s: "d ${s.root} 0755 admin users -")

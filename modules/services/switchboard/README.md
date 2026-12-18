@@ -46,13 +46,25 @@ A module that adds kinds sets these:
 
 | Address | Sign-in | Who |
 |---|---|---|
-| `https://mcp.peacocks.me/<prefix>/<project>/mcp` | A bearer token per client (edge site `mcp`) | Agents |
+| `https://mcp.peacocks.me/<prefix>/<project>/mcp` | A scope key, or Kanidm (group `mcp_projects`) (edge site `mcp`) | Agents |
 | `https://switchboard.peacocks.me/mcp-sandbox/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
 
-The edge sets `X-MCP-Client` (the token's client) and `X-Forwarded-User` (the Kanidm user). The gateway and the
+The edge sets `X-MCP-Client` (the Kanidm user's UUID, or `scope:<name>`), `X-Switchboard-Scope` (a key's scope, on
+project paths) and `X-Forwarded-User` (the Kanidm user on the portal). The gateway and the
 portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on
 the VM. An nftables table stops the sessions' users from reaching the gateway's ports over loopback. On a remote runner,
 upstream's table stops the kinds' users from reaching the gateway's 8403.
+
+## Scopes
+
+A scope is a set of projects and profiles, with one key (`sbk_...`). The portal makes them at
+`https://switchboard.peacocks.me/mcp-sandbox/scopes`, and a new project gets one of its own. The hub keeps only each
+key's hash. The edge asks the hub's portal (`/_scope/check`) about each request with a key, and keeps the answer 30
+seconds ([web/README.md](../web/README.md), Scope keys).
+
+The profiles are the edge's (`mcpAuth.profiles` with `key`, in `hosts/edge/ionos-de/services.nix`). mcp-sandbox sets
+`services.switchboard.gateway.profiles` from them, so a change there needs a deploy of `ionos-de` and `mcp-sandbox`.
+Switchboard refuses a scope with a `web` profile and a `data` profile or a project.
 
 ## Projects
 

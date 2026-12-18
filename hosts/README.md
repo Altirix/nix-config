@@ -21,7 +21,7 @@ compute/<name>/            the three incus + ceph hypervisors
 edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
-                           (auth.peacocks.me), mcp.peacocks.me (bearer tokens), monitoring, parts, inventree, docs, ha, chat
+                           (auth.peacocks.me), mcp.peacocks.me (Kanidm or scope keys), monitoring, parts, inventree, docs, ha, chat
                            and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
                            cache.peacocks.me (attic, modules/services/cache/README.md), ntfy.peacocks.me (alerts,
                            modules/services/ntfy/README.md)

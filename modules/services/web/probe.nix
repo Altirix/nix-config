@@ -2,15 +2,15 @@
 
 # A timer that opens a session on every audited MCP endpoint through agentgateway's loopback and lists its tools
 # (scripts/mcp-probe.py). Results are Prometheus text in the state directory, and in node_exporter's textfile
-# directory where the monitoring module has one. agentgateway knows it as the client `mcp-probe` (sites.nix
-# probeClient), which every route lets in.
+# directory where the monitoring module has one. It uses agentgateway's own loopback listener for it, without the
+# sign-in, where agentgateway names it `mcp-probe` (sites.nix probeClient). nginx never sends anything there.
 let
   cfg = config.homelab.web.probe;
-  inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes gatewayPort matches;
+  inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes probePort matches;
 
-  targets = lib.filter (r: !lib.any (pattern: matches pattern r.prefix) cfg.exclude) gatewayRoutes;
+  targets = lib.filter (r: r.probe && !lib.any (pattern: matches pattern r.prefix) cfg.exclude) gatewayRoutes;
   targetsFile = pkgs.writeText "mcp-probe-targets.json"
-    (builtins.toJSON (map (r: { inherit (r) site target prefix; }) targets));
+    (builtins.toJSON (map (r: { inherit (r) site prefix; target = (lib.head r.targets).name; }) targets));
 
   probe = pkgs.writers.writePython3Bin "mcp-probe" { flakeIgnore = [ "E501" ]; } (builtins.readFile ./scripts/mcp-probe.py);
   state = "/var/lib/mcp-probe/mcp.prom";
@@ -33,13 +33,13 @@ in
     };
   };
 
-  config = lib.mkIf (config.homelab.web.enable && cfg.enable && gatewayRoutes != [ ]) {
+  config = lib.mkIf (config.homelab.web.enable && cfg.enable && targets != [ ]) {
     systemd.services.mcp-probe = {
       description = "Probe of the audited MCP endpoints";
       after = [ "agentgateway.service" ];
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${lib.getExe probe} http://127.0.0.1:${toString gatewayPort} ${targetsFile} ${state}";
+        ExecStart = "${lib.getExe probe} http://127.0.0.1:${toString probePort} ${targetsFile} ${state}";
         # As root (+): the textfile directory is root's. Whole, then renamed, so node_exporter never reads half.
         ExecStartPost = lib.optionals (textfileDir != null) [
           "+${pkgs.coreutils}/bin/install -m 644 ${state} ${textfileDir}/.mcp-probe.prom.tmp"

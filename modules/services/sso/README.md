@@ -14,8 +14,7 @@ Kanidm, SSO for the lab, in two halves:
 
 | Client | For | Redirect |
 |---|---|---|
-| `mcp` | Claude's connectors (claude.ai, the apps), confidential | `https://claude.ai/api/mcp/auth_callback` |
-| `mcp-cli` | Claude Code, public (PKCE, no secret) | any `http://localhost:<port>/...` |
+| `mcp` (each gateway's `mcpAuth` site's `audience`) | Claude's connectors (claude.ai, the apps) and Claude Code, public (PKCE, no secret) | `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/...`, any `http://localhost:<port>/...` |
 | `<app>` (`apps`) | An app with its own OpenID Connect sign-in, such as `balance`. Secret in its own sops file. | `<url><redirectPath>` |
 | `<gateway>-<site>` (`ionos-de-monitoring`, `ionos-de-partdb`) | that site's oauth2-proxy on the edge, browser sign-in, confidential | `https://<site>/oauth2/callback` |
 
@@ -24,9 +23,9 @@ host's start page ([home README](../home/README.md)) when it has one, so the lis
 Its other pages (`/ui/profile`) are as before.
 
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
-`sso.groups` (`web_users` unless it says), and only signs them in. `mcp` and `mcp-cli` only hand tokens to members
-of `mcp_users`; nobody is in it until MCP switches, their tiles would lead nowhere. MCP
-doesn't use `mcp` and `mcp-cli` yet, mcp.peacocks.me still takes bearer tokens; they're ready for the switch. Access tokens are ES256 JWTs (`iss`
+`sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_<profile>` the
+profile's scope (`mcp:<profile>`, from the gateways' `homelab.web.mcpScopes`): each profile of the site is a group.
+Access tokens are ES256 JWTs (`iss`
 `https://auth.peacocks.me/oauth2/openid/<client>`, `aud` the client) valid for 15 minutes; clients refresh them.
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).
 
@@ -107,8 +106,7 @@ user. Sessions are renewed every 15 minutes, so removing someone from `web_users
 
 ## People
 
-Add one to `people` in `hosts/virtual/auth/default.nix` (groups: `web_users` for the sso sites, `mcp_users` for MCP
-once it switches), deploy `auth`, and send them a reset link (step 4). Removing them deletes them on the next deploy. Their tokens stop at the latest 15 minutes later; end their
+Add one to `people` in `hosts/virtual/auth/default.nix` (groups: `web_users` for the sso sites, `mcp_<profile>` for each MCP profile), deploy `auth`, and send them a reset link (step 4). Removing them deletes them on the next deploy. Their tokens stop at the latest 15 minutes later; end their
 sessions at once with `kanidm person session list <name>` / `destroy`.
 
 ## Upgrades
