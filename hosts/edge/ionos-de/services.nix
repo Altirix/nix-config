@@ -66,6 +66,7 @@ in
       };
       browser.description = "The MCP playwrights' screens";
       chat.description = "Open WebUI";
+      code.description = "T3 Code, coding agents";
       inventree.description = "Parts and stock";
       ntfy.description = "Phone alerts";
       paperless.description = "Documents";
@@ -183,6 +184,14 @@ in
       https = true;
       from = [ "llm" ];
       sso.title = "Chat";
+    };
+
+    # modules/services/code: T3 Code on dev. Its own pairing as well, behind the sign-in.
+    code = {
+      domains = [ "code.peacocks.me" ];
+      https = true;
+      from = [ "dev" ];
+      sso.title = "Code";
     };
 
     # modules/services/partdb
