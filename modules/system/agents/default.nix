@@ -13,6 +13,18 @@ let
   # One index per project, kept on disk and shared by every narsil process (delegate-mcp's and Claude Code's).
   narsilArgs = "--git --call-graph --persist";
 
+  # A model the gateway cannot serve fails only at run time, so the build checks each one: its provider exists on
+  # `gatewayHost` and a key of that provider lists the model (or "*").
+  gatewayModels = lib.filter (m: m != null)
+    ([ cfg.delegate.defaultModel cfg.rewrite.model ] ++ cfg.delegate.fallbackModels ++ cfg.delegate.privateModels);
+  served = model:
+    let
+      parts = lib.splitString "/" model;
+      provider = gateway.homelab.bifrost.providers.${lib.head parts} or null;
+      name = lib.concatStringsSep "/" (lib.tail parts);
+    in
+    provider != null && lib.any (k: lib.elem "*" k.models || lib.elem name k.models) (provider.keys or [ ]);
+
   # The wrapper holds the lab's values, the packages stay generic. A missing key file never stops a prompt: the
   # script skips the rewrite without a key.
   enhanceWrapper = pkgs.writeShellApplication {
@@ -91,10 +103,12 @@ in
       '';
     };
     delegate = {
+      # Qwen4 35B-A3B: strong for its price at tool use. The fallbacks: a free tier first, then a cheap paid model.
+      # Each must be in a key's `models` on the gateway host (the assertion below).
       defaultModel = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Model delegate-mcp uses when the agent names none.";
+        default = "openrouter/qwen/qwen4-35b-a3b";
+        description = "Model delegate-mcp uses when the agent names none. null: the agent must name one.";
       };
       privateModels = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -103,8 +117,7 @@ in
       };
       fallbackModels = lib.mkOption {
         type = lib.types.listOf lib.types.str;
-        default = [ ];
-        example = [ "groq/openai/gpt-oss-120b" "openrouter/qwen/qwen3-coder:free" ];
+        default = [ "openrouter/z-ai/glm-5.3:free" "openrouter/deepseek/deepseek-v4.1-flash" ];
         description = "Models delegate-mcp tries in order when the chosen one is rate limited or down.";
       };
     };
@@ -126,6 +139,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = map
+      (m: {
+        assertion = served m;
+        message = "homelab.agents: model ${m} is not served by the gateway on ${cfg.gatewayHost} (homelab.bifrost.providers there).";
+      })
+      gatewayModels;
+
     # python3: the scripts of the ui-ux-pro-max skill.
     environment.systemPackages = [ delegateWrapper enhanceWrapper pkgs.python3 ]
       ++ lib.optional cfg.codeIndex narsil
