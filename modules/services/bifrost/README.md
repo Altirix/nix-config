@@ -4,7 +4,7 @@ Bifrost is the gateway for LLMs in the lab. It gives one API in front of the mod
 Anthropic API (`/anthropic/v1/messages`) and the OpenAI API (`/v1/chat/completions`). Each client has its own
 virtual key. Each key can have a budget, a rate limit and a model list.
 
-Claude Code and Open WebUI use it. It runs on `hosts/virtual/llm` (`llm.labs.internal`, `10.100.2.15`).
+Claude Code, the agents on dev and Open WebUI use it. It runs on `hosts/virtual/llm` (`llm.labs.internal`, `10.100.2.15`).
 
 ## How it works
 
@@ -131,7 +131,7 @@ stops working then. Remove its secret from the sops file too.
 ```nix
 homelab.bifrost.clients = {
   open-webui = { };
-  workstation = {
+  dev = {
     budget = { limit = 20.0; duration = "1M"; };           # US dollars per month
     rateLimit = { requests = 600; tokens = 2000000; duration = "1h"; };
     models = [ "qwen/qwen4-35b-a3b" "deepseek/deepseek-v4.1-flash" ];
@@ -169,8 +169,7 @@ export ANTHROPIC_BASE_URL=http://llm.labs.internal:4000/anthropic
 export ANTHROPIC_AUTH_TOKEN=<virtual key of this client>
 ```
 
-`homelab.agents.anthropicBaseUrl` ([modules/system/agents](../../system/agents/README.md)) holds this URL for the WSL
-distro.
+`homelab.agents.anthropicBaseUrl` ([modules/system/agents](../../system/agents/README.md)) holds this URL for dev.
 
 Claude Code asks for its tier models by name. Map each tier to a model of the gateway:
 
@@ -228,7 +227,7 @@ Bifrost makes them again, and the counters start at zero.
 ## Prompt hook
 
 The old gateway ran the agent-config hook on every request. Bifrost plugins are Go, so the hook is gone from the
-gateway. Prompt additions stay in the client hooks (Claude Code on the workstation,
+gateway. Prompt additions stay in the client hooks (Claude Code on dev,
 [modules/system/agents](../../system/agents/README.md)). Clients that run no hook of their own get no additions. A Go
 plugin (`.so`, listed under `plugins` in `extraSettings`) could bring the hook back later.
 

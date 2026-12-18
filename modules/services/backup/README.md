@@ -30,6 +30,7 @@ backups on.
 | `balance` | database `balance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
+| `dev` | `/home/code/.t3/userdata` (T3 Code: threads, projects, paired devices) | its two SQLite databases copied with SQLite's backup API |
 | `mcp` | `/var/lib/mcp-memory` (the memory server's graph) | a single file, rewritten whole on each change |
 | `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
 

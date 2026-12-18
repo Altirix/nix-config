@@ -1,6 +1,6 @@
 { config, inputs, lib, pkgs, nodes, homelabPackages, ... }:
 
-# Coding agents on a workstation (the WSL distro, modules/wsl.nix): the shared agent-config (instructions, skills,
+# Coding agents on dev (hosts/virtual/dev, behind T3 Code): the shared agent-config (instructions, skills,
 # prompt additions), delegate-mcp wired to the Bifrost gateway with a key of this client, the narsil-mcp code index
 # and the rtk output filter. Setting it up: README.md.
 let
@@ -68,8 +68,6 @@ in
     enable = lib.mkEnableOption "agent-config and delegate-mcp for the coding agents on this machine";
     user = lib.mkOption {
       type = lib.types.str;
-      default = config.wsl.defaultUser;
-      defaultText = lib.literalExpression "config.wsl.defaultUser";
       description = "User whose ~/.claude gets the skills.";
     };
     gatewayHost = lib.mkOption {
@@ -98,7 +96,7 @@ in
       default = "/home/${cfg.user}/.config/agents/bifrost-key";
       defaultText = lib.literalExpression ''"/home/''${user}/.config/agents/bifrost-key"'';
       description = ''
-        File with this client's gateway key (bifrost-key-<client> in the llm host's secrets, e.g. the workstation's),
+        File with this client's gateway key (bifrost-key-<client> in the llm host's secrets, e.g. dev's),
         mode 600. The user writes it by hand: this machine has no sops key. delegate-mcp and the prompt rewrite read it at run time, so it never lands in the Nix store.
       '';
     };

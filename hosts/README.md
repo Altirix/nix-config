@@ -30,6 +30,7 @@ sbc/{silt,loam}/           Klipper on ROCK 5C Lites, see sbc/rock5c.md
 sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md)
+virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
 virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)

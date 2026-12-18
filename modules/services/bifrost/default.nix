@@ -263,7 +263,7 @@ in
       example = lib.literalExpression ''
         {
           open-webui = { };
-          workstation = {
+          dev = {
             budget.limit = 20.0;
             rateLimit = { requests = 600; tokens = 2000000; };
           };
