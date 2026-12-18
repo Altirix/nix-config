@@ -31,6 +31,7 @@ keys:
   - &host_inventree age19z9y3yav7p0kyc80w4zdasyvx73cmcduk3dm3gd3tdz82an29egsv6prmm # Inventree
   - &host_mcp_web age1nqyu5mcy883sapn5ljhvaeqqcwp8hnaxwgsxkczts9l77emdt5uq03g6yz # MCP web (fetch, searxng, playwright)
   - &host_llm age1c6uvsumza4l4trvjea3t8uvuzw5jpqgf8y6xlaz76sdfu4ut8fjqzem5p6  # Bifrost, Open WebUI (modules/services/bifrost/README.md)
+  - &host_balance age1u07u8lpram0h553p2rznvd0wwfk6x578ndc7sz9a5w03gead0f0sjlf92z # Balance
 
 # Groups
 groups:
@@ -80,6 +81,12 @@ creation_rules:
         - *admin
         - *host_monitoring
 
+  - path_regex: ^hosts[\\/]virtual[\\/]balance[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_balance
+
   # Shared Secrets
 
   - path_regex: ^secrets[\\/]compute\.yaml$
@@ -96,6 +103,14 @@ creation_rules:
         - *admin
         - *host_paperless
         - *host_mcp
+
+  # Balance's Kanidm client: the server sets it, Balance signs in with it.
+  - path_regex: ^secrets[\\/]balance-sso\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_auth
+        - *host_balance
 
   # Switchboard's relay secret for rea's gateway: rea serves the relay API, the relay on mcp calls it.
   - path_regex: ^secrets[\\/]switchboard-rea\.yaml$

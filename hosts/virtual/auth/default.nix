@@ -11,10 +11,18 @@
     # Its gateways' site clients' secrets (modules/services/sso/README.md).
     secretsFile = ../../../secrets/sso.yaml;
     mcp = true;
+    # Balance's accounts (modules/services/balance). Its secret is shared with the balance host.
+    apps.balance = {
+      title = "Balance";
+      url = "https://balance.peacocks.me";
+      redirectPath = "/v1/accounts/sso/callback";
+      groups = [ "balance_users" ];
+      secretsFile = ../../../secrets/balance-sso.yaml;
+    };
     people.altirix = {
       displayName = "Altirix";
       # mcp_users too once MCP switches to OAuth, until then its clients would only be dead tiles.
-      groups = [ "web_users" "switchboard_admins" ];
+      groups = [ "web_users" "balance_users" "switchboard_admins" ];
     };
   };
 }
