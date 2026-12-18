@@ -27,12 +27,18 @@
     # TODO(owner): list the workstation's real source address here (the WSL distro's address as the gateway sees it,
     # after the router/NAT). Until then its requests are refused (403) even with a valid key.
     allowedClients = [ "10.100.3.0/24" ];
-    # Starting set, change freely: cheap models to take load off a Claude subscription. Clients ask for
-    # openrouter/<model>, Claude Code maps its tiers to these with ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL.
+    # Cheap models to take load off the subscriptions. Clients ask for openrouter/<model>. The agents module's
+    # delegate models must be here (its build checks this). A `:free` model can log prompts: check its provider's
+    # terms on openrouter.ai before you add one.
     providers.openrouter.keys = [{
       name = "default";
       value = "env.OPENROUTER_API_KEY";
-      models = [ "qwen/qwen3-coder" "deepseek/deepseek-chat" "z-ai/glm-4.6" ];
+      models = [
+        "qwen/qwen4-35b-a3b" # delegate default
+        "z-ai/glm-5.3:free" # delegate fallback, free tier
+        "deepseek/deepseek-v4.1-flash" # delegate fallback, paid
+        "z-ai/glm-5.3" # chat, and an orchestrator with no subscription
+      ];
     }];
   };
 

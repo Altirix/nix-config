@@ -134,7 +134,7 @@ homelab.bifrost.clients = {
   workstation = {
     budget = { limit = 20.0; duration = "1M"; };           # US dollars per month
     rateLimit = { requests = 600; tokens = 2000000; duration = "1h"; };
-    models = [ "qwen/qwen3-coder" "deepseek/deepseek-chat" ];
+    models = [ "qwen/qwen4-35b-a3b" "deepseek/deepseek-v4.1-flash" ];
   };
 };
 ```
@@ -175,12 +175,12 @@ distro.
 Claude Code asks for its tier models by name. Map each tier to a model of the gateway:
 
 ```sh
-export ANTHROPIC_DEFAULT_OPUS_MODEL=openrouter/z-ai/glm-4.6
-export ANTHROPIC_DEFAULT_SONNET_MODEL=openrouter/qwen/qwen3-coder
-export ANTHROPIC_DEFAULT_HAIKU_MODEL=openrouter/deepseek/deepseek-chat
+export ANTHROPIC_DEFAULT_OPUS_MODEL=openrouter/z-ai/glm-5.3
+export ANTHROPIC_DEFAULT_SONNET_MODEL=openrouter/deepseek/deepseek-v4.1-flash
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=openrouter/qwen/qwen4-35b-a3b
 ```
 
-Or pick one model for a session: `claude --model openrouter/qwen/qwen3-coder`.
+Or pick one model for a session: `claude --model openrouter/qwen/qwen4-35b-a3b`.
 
 Bifrost turns an Anthropic request for an OpenRouter model into a call to the OpenRouter Responses API
 (`/v1/responses`). Test it with Claude Code once after a deploy, before you rely on it.

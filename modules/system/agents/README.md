@@ -30,12 +30,15 @@ not test them against a running Claude Code. If the hook does not run, check thi
 | `gateway` | labs address and port of `gatewayHost`, with `/v1` | Base URL of the OpenAI compatible API of the gateway. Models are named `<provider>/<model>`. |
 | `anthropicBaseUrl` | the same, with `/anthropic` | Read only. Value of `ANTHROPIC_BASE_URL` for Claude Code. The module sets no environment: the key is a secret, you set `ANTHROPIC_AUTH_TOKEN` yourself |
 | `keyFile` | `~/.config/agents/bifrost-key` | This client's gateway key (`bifrost-key-workstation`). A plain file, mode 600. |
-| `delegate.defaultModel` | `null` | Model for `delegate-mcp` when the agent names none. |
+| `delegate.defaultModel` | `openrouter/qwen/qwen4-35b-a3b` | Model for `delegate-mcp` when the agent names none. `null`: the agent must name one. |
 | `delegate.privateModels` | `[ ]` | Models that stay in the lab. `private` calls use only these. |
-| `delegate.fallbackModels` | `[ ]` | Models delegate-mcp tries in order when the chosen one is rate limited or down. |
+| `delegate.fallbackModels` | `openrouter/z-ai/glm-5.3:free`, then `openrouter/deepseek/deepseek-v4.1-flash` | Models delegate-mcp tries in order when the chosen one is rate limited or down. |
 | `codeIndex` | on | Installs `narsil-mcp` and gives delegate-mcp's `agent` its symbol tools. |
 | `rtk` | on | Installs `rtk` and its Claude Code hook. |
 | `rewrite.model` | `null` | Gateway model that rewrites prompts. `null`: no rewrite. |
+
+The build checks each model in `delegate` and `rewrite.model`. Its provider must be on `gatewayHost`, and a key of
+that provider must list the model in `models` (or `"*"`). Add a model on the llm host first, then use it here.
 
 ## Set up
 
@@ -65,7 +68,7 @@ not test them against a running Claude Code. If the hook does not run, check thi
 
 ## Turn on prompt rewriting
 
-1. Pick a cheap model of the llm host, named `<provider>/<model>`, for example `openrouter/deepseek/deepseek-chat`. The key of the client must allow it (`models` of the client).
+1. Pick a cheap model of the llm host, named `<provider>/<model>`, for example `openrouter/qwen/qwen4-35b-a3b`. The key of the client must allow it (`models` of the client).
 2. Set it in the host: `homelab.agents.rewrite.model = "<provider>/<model>";`
 3. Deploy.
 
@@ -88,7 +91,7 @@ client key must allow it.
 3. Set the order on this host, for example:
 
    ```nix
-   homelab.agents.delegate.fallbackModels = [ "openrouter/qwen/qwen3-coder:free" ];
+   homelab.agents.delegate.fallbackModels = [ "openrouter/z-ai/glm-5.3:free" ];
    ```
 
 ## Check it works
