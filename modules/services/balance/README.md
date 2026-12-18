@@ -83,12 +83,41 @@ The worker gets exchange rates from `api.frankfurter.dev` one time each day. The
 `balance-admin groups list` and `balance-admin stats` show what the server holds. They do not show the contents of a
 group.
 
+## Accounts and SSO
+
+Accounts are on. People sign in with Kanidm or with Balance's own passkeys. Only members of `balance_users` may
+sign in with Kanidm.
+
+| Item | Where |
+|---|---|
+| Kanidm client | `homelab.sso.server.apps.balance` in `hosts/virtual/auth` |
+| Client secret | `balance` in `secrets/balance-sso.yaml`, read by auth and balance |
+| Who may sign in | `balance_users`, in `homelab.sso.server.people` |
+
+Deploy `auth` first, then `balance`. Never change `https://balance.peacocks.me`: passkeys are bound to it.
+
 ## Receipt scan
 
-The server scan is off. The app reads receipts on the device.
+The server scan is on. It uses the Claude API, so receipt photos leave the lab. Without the scan, the app reads
+receipts on the device.
 
-The server has one reader: `anthropic`, the hosted Claude API. To turn it on, set `services.balance.scan`. The photos
-then leave the lab. Put the key in the `secrets.yaml` of the host.
+| Item | Where |
+|---|---|
+| Switch | `homelab.balance.scan.enable`. `scan.model` picks the model, Balance's default when null. |
+| Key | `balance-anthropic-api-key` in `hosts/virtual/balance/secrets.yaml` |
+| Spend and rate limits | The `Balance` workspace of the Claude Console. Auto-reload of credits stays off. |
+| Scans per group and per hour | Balance's `limits.json` (`scan` section), defaults |
+
+To make or replace the key:
+
+1. Create a key in the `Balance` workspace of the Claude Console.
+2. Put it in the host's secrets:
+
+   ```sh
+   sops hosts/virtual/balance/secrets.yaml
+   ```
+
+3. Deploy `balance`. Delete the old key in the Console.
 
 ## Backups
 

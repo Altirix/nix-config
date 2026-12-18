@@ -95,6 +95,8 @@ jobs:
       # Also after a failed build, what did build is kept.
       - name: Push to the cache
         if: ${{ !cancelled() }}
+        # An upload that stalls must not hold the job until its own limit.
+        timeout-minutes: 20
         env:
           INSTALLABLE: .#checks.x86_64-linux.${{ matrix.check }}
           ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
@@ -139,6 +141,8 @@ jobs:
         run: .github/scripts/closure-diff.sh
       - name: Push to the cache
         if: ${{ !cancelled() }}
+        # An upload that stalls must not hold the job until its own limit.
+        timeout-minutes: 20
         env:
           INSTALLABLE: .#nixosConfigurations."${{ matrix.host }}".config.system.build.toplevel
           ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}

@@ -1,7 +1,8 @@
 # agents
 
-This module sets up coding agents (Claude Code) on a workstation. The WSL distro and dev use it
-(`homelab.agents.enable` in `hosts/wsl/wsl` and `hosts/virtual/dev`). It uses the shared setup from Altirix/agent-config, and the
+This module sets up the coding agents (Claude Code) on dev, where T3 Code runs them
+(`homelab.agents.enable` in `hosts/virtual/dev`, see [../../services/code/README.md](../../services/code/README.md)). No agent
+runs on your PC or in the WSL distro: you reach them through T3 Code. It uses the shared setup from Altirix/agent-config, and the
 `delegate-mcp` and `narsil-mcp` servers from Altirix/nix-packages.
 
 ## What it installs
@@ -25,39 +26,37 @@ not test them against a running Claude Code. If the hook does not run, check thi
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `enable` | off | Turns the module on. |
-| `user` | `wsl.defaultUser` | Owner of `~/.claude`. |
+| `user` | none, dev sets `code` | Owner of `~/.claude`. |
 | `gatewayHost` | `llm` | Host that runs Bifrost. |
 | `gateway` | labs address and port of `gatewayHost`, with `/v1` | Base URL of the OpenAI compatible API of the gateway. Models are named `<provider>/<model>`. |
 | `anthropicBaseUrl` | the same, with `/anthropic` | Read only. Value of `ANTHROPIC_BASE_URL` for Claude Code. The module sets no environment: the key is a secret, you set `ANTHROPIC_AUTH_TOKEN` yourself |
-| `keyFile` | `~/.config/agents/bifrost-key` | This client's gateway key (`bifrost-key-workstation`). A plain file, mode 600. |
-| `delegate.defaultModel` | `null` | Model for `delegate-mcp` when the agent names none. |
+| `keyFile` | `~/.config/agents/bifrost-key` | This client's gateway key (`bifrost-key-dev`). A plain file, mode 600. |
+| `delegate.defaultModel` | `openrouter/qwen/qwen4-35b-a3b` | Model for `delegate-mcp` when the agent names none. `null`: the agent must name one. |
 | `delegate.privateModels` | `[ ]` | Models that stay in the lab. `private` calls use only these. |
-| `delegate.fallbackModels` | `[ ]` | Models delegate-mcp tries in order when the chosen one is rate limited or down. |
+| `delegate.fallbackModels` | `openrouter/z-ai/glm-5.3:free`, then `openrouter/deepseek/deepseek-v4.1-flash` | Models delegate-mcp tries in order when the chosen one is rate limited or down. |
 | `codeIndex` | on | Installs `narsil-mcp` and gives delegate-mcp's `agent` its symbol tools. |
 | `rtk` | on | Installs `rtk` and its Claude Code hook. |
 | `rewrite.model` | `null` | Gateway model that rewrites prompts. `null`: no rewrite. |
 
+The build checks each model in `delegate` and `rewrite.model`. Its provider must be on `gatewayHost`, and a key of
+that provider must list the model in `models` (or `"*"`). Add a model on the llm host first, then use it here.
+
 ## Set up
 
-1. Get the gateway key of this client, `bifrost-key-workstation`. The owner of the llm host makes it
-   ([../../services/bifrost/README.md](../../services/bifrost/README.md#add-a-client), client name `workstation`) and
-   gives it to you. The source address of the workstation must be in `allowedClients` of the llm host too.
-2. Write the key to the key file. The WSL distro has no sops key, so you do this by hand:
+1. Make the gateway key of this host, `bifrost-key-dev`, in the llm host's secrets
+   ([../../services/bifrost/README.md](../../services/bifrost/README.md#add-a-client), client name `dev`). The llm
+   host lets dev's address through (`allowedClients`).
+2. Write the key to the key file on dev, as the `code` user
+   ([../../services/code/README.md](../../services/code/README.md), Set up, step 3).
+3. Deploy llm and dev (`homelab-deploy`, see the top-level README).
+4. Add the MCP servers once, on dev. The module does not do this:
 
    ```sh
-   mkdir -p ~/.config/agents
-   read -rs KEY && printf '%s' "$KEY" | install -m 600 /dev/stdin ~/.config/agents/bifrost-key
-   ```
-
-3. Deploy the host (`homelab-deploy`, see the top-level README).
-4. Add the MCP servers once. The module does not do this:
-
-   ```sh
-   claude mcp add --scope user delegate -- delegate-mcp
+   sudo -u code -i claude mcp add --scope user delegate -- delegate-mcp
    ```
 
    ```sh
-   claude mcp add --scope user narsil -- narsil-mcp --git --call-graph --persist --preset balanced
+   sudo -u code -i claude mcp add --scope user narsil -- narsil-mcp --git --call-graph --persist --preset balanced
    ```
 
    narsil indexes the project Claude Code runs in. The first index of a large project takes a while. The index is
@@ -65,7 +64,7 @@ not test them against a running Claude Code. If the hook does not run, check thi
 
 ## Turn on prompt rewriting
 
-1. Pick a cheap model of the llm host, named `<provider>/<model>`, for example `openrouter/deepseek/deepseek-chat`. The key of the client must allow it (`models` of the client).
+1. Pick a cheap model of the llm host, named `<provider>/<model>`, for example `openrouter/qwen/qwen4-35b-a3b`. The key of the client must allow it (`models` of the client).
 2. Set it in the host: `homelab.agents.rewrite.model = "<provider>/<model>";`
 3. Deploy.
 
@@ -88,7 +87,7 @@ client key must allow it.
 3. Set the order on this host, for example:
 
    ```nix
-   homelab.agents.delegate.fallbackModels = [ "openrouter/qwen/qwen3-coder:free" ];
+   homelab.agents.delegate.fallbackModels = [ "openrouter/z-ai/glm-5.3:free" ];
    ```
 
 ## Check it works

@@ -131,10 +131,10 @@ stops working then. Remove its secret from the sops file too.
 ```nix
 homelab.bifrost.clients = {
   open-webui = { };
-  workstation = {
+  dev = {
     budget = { limit = 20.0; duration = "1M"; };           # US dollars per month
     rateLimit = { requests = 600; tokens = 2000000; duration = "1h"; };
-    models = [ "qwen/qwen3-coder" "deepseek/deepseek-chat" ];
+    models = [ "qwen/qwen4-35b-a3b" "deepseek/deepseek-v4.1-flash" ];
   };
 };
 ```
@@ -169,18 +169,17 @@ export ANTHROPIC_BASE_URL=http://llm.labs.internal:4000/anthropic
 export ANTHROPIC_AUTH_TOKEN=<virtual key of this client>
 ```
 
-`homelab.agents.anthropicBaseUrl` ([modules/system/agents](../../system/agents/README.md)) holds this URL for the WSL
-distro.
+`homelab.agents.anthropicBaseUrl` ([modules/system/agents](../../system/agents/README.md)) holds this URL for dev.
 
 Claude Code asks for its tier models by name. Map each tier to a model of the gateway:
 
 ```sh
-export ANTHROPIC_DEFAULT_OPUS_MODEL=openrouter/z-ai/glm-4.6
-export ANTHROPIC_DEFAULT_SONNET_MODEL=openrouter/qwen/qwen3-coder
-export ANTHROPIC_DEFAULT_HAIKU_MODEL=openrouter/deepseek/deepseek-chat
+export ANTHROPIC_DEFAULT_OPUS_MODEL=openrouter/z-ai/glm-5.3
+export ANTHROPIC_DEFAULT_SONNET_MODEL=openrouter/deepseek/deepseek-v4.1-flash
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=openrouter/qwen/qwen4-35b-a3b
 ```
 
-Or pick one model for a session: `claude --model openrouter/qwen/qwen3-coder`.
+Or pick one model for a session: `claude --model openrouter/qwen/qwen4-35b-a3b`.
 
 Bifrost turns an Anthropic request for an OpenRouter model into a call to the OpenRouter Responses API
 (`/v1/responses`). Test it with Claude Code once after a deploy, before you rely on it.
@@ -228,7 +227,7 @@ Bifrost makes them again, and the counters start at zero.
 ## Prompt hook
 
 The old gateway ran the agent-config hook on every request. Bifrost plugins are Go, so the hook is gone from the
-gateway. Prompt additions stay in the client hooks (Claude Code on the workstation,
+gateway. Prompt additions stay in the client hooks (Claude Code on dev,
 [modules/system/agents](../../system/agents/README.md)). Clients that run no hook of their own get no additions. A Go
 plugin (`.so`, listed under `plugins` in `extraSettings`) could bring the hook back later.
 
