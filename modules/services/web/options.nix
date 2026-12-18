@@ -43,37 +43,72 @@ let
           and uploads pass straight through. Redirects to the path of the upstream go back under the prefix.
         '';
       };
-      tokens = mkOption {
-        type = types.nullOr (types.either (types.listOf types.str) (types.attrsOf (types.listOf types.str)));
+      mcpAuth = mkOption {
+        type = types.nullOr (types.submodule {
+          options = {
+            issuer = mkOption {
+              type = types.str;
+              example = "https://auth.example.com/oauth2/openid/mcp";
+              description = "The OAuth issuer whose access tokens open the site. Clients are sent there (RFC 9728).";
+            };
+            audience = mkOption {
+              type = types.str;
+              example = "mcp";
+              description = "The `aud` a token must have: the issuer's client id.";
+            };
+            jwks = mkOption {
+              type = types.str;
+              example = "https://auth.example.com/oauth2/openid/mcp/public_key.jwk";
+              description = "Where agentgateway gets the issuer's signing keys: a URL, or a path to a file.";
+            };
+            profiles = mkOption {
+              type = types.attrsOf (types.submodule {
+                options = {
+                  scope = mkOption {
+                    type = types.strMatching "[a-z0-9_]+:[a-z0-9_]+";
+                    example = "mcp:web";
+                    description = "The OAuth scope that opens the profile. The issuer grants it to a group.";
+                  };
+                  paths = mkOption {
+                    type = types.listOf types.str;
+                    example = [ "/fetch/mcp" "/browser-*/mcp" ];
+                    description = ''
+                      `locations` prefixes of the profile. An item is a prefix, or a pattern where `*` matches any
+                      characters, `/` included. Each item must match a location.
+                    '';
+                  };
+                  combined = mkOption {
+                    type = types.bool;
+                    default = true;
+                    description = ''
+                      Also serve the profile's MCP endpoints as one, at /<profile>/mcp, with each tool's name after its
+                      endpoint's (`fetch_fetch`). A profile whose locations are not all MCP endpoints sets false.
+                    '';
+                  };
+                };
+              });
+              default = { };
+              description = "Named sets of `locations`, each opened by its own scope.";
+            };
+            keys = mkOption {
+              type = types.attrsOf (types.listOf types.str);
+              default = { };
+              example = { cloud = [ "web" "docs" ]; };
+              description = ''
+                Clients with a static key instead of a token, client to profiles. The key is <site>-token-<client> in
+                the secrets.yaml of the host, 64 hex. Only its SHA-256 reaches agentgateway, at start. For clients
+                that cannot sign in (agents in the cloud). Remove a client and its secret to revoke it.
+              '';
+            };
+          };
+        });
         default = null;
-        example = { laptop = [ "docs" ]; agent = [ "web" "docs" ]; };
         description = ''
-          Clients with a bearer token each, read from <site>-token-<client> in the secrets.yaml of the host. Tokens
-          are hex, because nginx matches them case-insensitively. `locations` answer 401 without a token. The upstream
-          never sees the token, and the access log names the client. Remove a client and its secret to revoke it.
-          Edit the secret to rotate it. null checks no tokens.
-
-          A list of clients gives each client every location. An attribute set gives each client the locations of
-          its `profiles`, by name: other locations answer 403. On `audit` sites agentgateway also refuses them.
-        '';
-      };
-      profiles = mkOption {
-        type = types.attrsOf (types.listOf types.str);
-        default = { };
-        example = { web = [ "/fetch/mcp" "/playwright-*/mcp" ]; };
-        description = ''
-          Named groups of `locations` prefixes, for `tokens` clients. An item is a prefix, or a pattern where `*`
-          matches any characters, `/` included. Each item must match a location.
-        '';
-      };
-      oauth = mkOption {
-        type = types.bool;
-        default = false;
-        description = ''
-          Make `locations` an OAuth protected resource (MCP authorization). Without an access token from one of the
-          `oauth` issuers, they answer 401. The 401 points to /.well-known/oauth-protected-resource/<path> (RFC 9728),
-          which tells where to get a token. oauth2-proxy checks the token. The upstream never sees it, and the access
-          log names the user. It is ready for MCP to use instead of `tokens`, but not used yet.
+          OAuth for an `audit` site's `locations` (MCP authorization), checked by agentgateway. A request needs an
+          access token from `issuer` with the scope of a profile that holds the location, or a key from `keys`.
+          Without one it answers 401, pointing to /.well-known/oauth-protected-resource/<path> (RFC 9728). With the
+          wrong scope it answers 403. The upstream never sees the token. agentgateway names the user (the token's
+          `sub`) or the key's client to the upstream in X-MCP-Client, and in its log. null checks nothing.
         '';
       };
       sso = mkOption {
@@ -212,28 +247,18 @@ in
       '';
     };
 
-    oauth = {
-      issuer = mkOption {
-        type = types.str;
-        description = ''
-          Issuer of the `oauth` client, e.g. Kanidm's https://auth.example.com/oauth2/openid/<client>. `oauth` sites
-          also send clients there (RFC 9728), with the scopes to ask for.
-        '';
-      };
-      clientId = mkOption {
-        type = types.str;
-        description = "The client whose access tokens open `oauth` sites. The issuer decides who gets a token.";
-      };
-      scopes = mkOption {
-        type = types.listOf types.str;
-        default = [ "openid" ];
-        description = "Scopes that `oauth` sites tell clients to ask for.";
-      };
-      extraIssuers = mkOption {
-        type = types.attrsOf types.str;
-        default = { };
-        description = "More clients whose bearer tokens count, issuer to client id.";
-      };
+    mcpScopes = mkOption {
+      readOnly = true;
+      default = lib.foldl'
+        (all: s: lib.recursiveUpdate all {
+          ${s.mcpAuth.audience} = lib.mapAttrs (_: p: p.scope) s.mcpAuth.profiles;
+        })
+        { }
+        (lib.filter (s: s.mcpAuth != null) (lib.attrValues config.homelab.web.sites));
+      description = ''
+        The scopes that `mcpAuth` sites need, client (`audience`) to profile to scope. The issuer reads them to grant
+        each scope to the profile's group.
+      '';
     };
   };
 }
