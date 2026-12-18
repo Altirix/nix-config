@@ -7,7 +7,7 @@ session gets its own server process, its own workspace and its own git branch.
 |---|---|
 | Lab settings | `homelab.switchboard` (this directory) |
 | Package and module | `services.switchboard` from [Altirix/nix-packages](https://github.com/Altirix/nix-packages). Upstream `docs/` has all settings. |
-| Users | REA and KiCad on `rea`, the playwrights on `mcp-web` as a remote runner of `rea` ([mcp/README.md](../mcp/README.md)) |
+| Users | REA and KiCad on `mcp-sandbox`, the playwrights on `mcp-web` as a remote runner of `mcp-sandbox` ([mcp/README.md](../mcp/README.md)) |
 
 ## Parts
 
@@ -18,12 +18,12 @@ session gets its own server process, its own workspace and its own git branch.
 | Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project |
 | Remote runner | Another VM (`homelab.switchboard.remoteRunner`, set by the kinds' modules) | Dials the gateway on 8403 over TLS and runs some of its kinds there, with their sidecars |
 
-There is one gateway and one portal, on `rea`. The gateway's VM reaches nothing. The relay's VM and each remote
+There is one gateway and one portal, on `mcp-sandbox`. The gateway's VM reaches nothing. The relay's VM and each remote
 runner open the connection to the gateway, so the gateway needs no egress and holds no GitHub key.
 
 | Host | Role | Kinds | Relay |
 |---|---|---|---|
-| `rea` | Gateway, portal, runner | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp` |
+| `mcp-sandbox` | Gateway, portal, runner | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp-data` |
 | `mcp-web` | Remote runner `mcp-web` | `playwright-chromium`, `playwright-firefox` (no projects) | None: nothing to push |
 
 A remote runner's host sets its kinds in `remoteRunner.kinds.<kind>`: `gateway` (what a session is: capabilities,
@@ -47,7 +47,7 @@ A module that adds kinds sets these:
 | Address | Sign-in | Who |
 |---|---|---|
 | `https://mcp.peacocks.me/<prefix>/<project>/mcp` | A bearer token per client (edge site `mcp`) | Agents |
-| `https://switchboard.peacocks.me/rea/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
+| `https://switchboard.peacocks.me/mcp-sandbox/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
 
 The edge sets `X-MCP-Client` (the token's client) and `X-Forwarded-User` (the Kanidm user). The gateway and the
 portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on
@@ -82,18 +82,18 @@ runner's host):
 | `switchboard-runner-<runner>` | 32 characters or more | The gateway and the runner |
 | `switchboard-runners-cert` | The same certificate as the gateway's | The runner, as its only CA |
 
-Make them, for the gateway `rea` and the runner `mcp-web`:
+Make them, for the gateway `mcp-sandbox` and the runner `mcp-web`:
 
 ```sh
 openssl rand -hex 32
 ```
 
 ```sh
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=rea.labs.internal -addext subjectAltName=DNS:rea.labs.internal -keyout runners.key -out runners.crt
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=mcp-sandbox.labs.internal -addext subjectAltName=DNS:mcp-sandbox.labs.internal -keyout runners.key -out runners.crt
 ```
 
 ```sh
-sops secrets/switchboard-rea.yaml
+sops secrets/switchboard-mcp-sandbox.yaml
 ```
 
 ```sh
@@ -110,14 +110,14 @@ are by hand, in Altirix/Mikrotik, for each gateway:
 
 ```routeros
 /ip firewall filter
-add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp to rea relay" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp-data to mcp-sandbox relay" place-before=[find comment="labs: only home and tunnel in"]
 ```
 
 And for each remote runner:
 
 ```routeros
 /ip firewall filter
-add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to rea runners" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to mcp-sandbox runners" place-before=[find comment="labs: only home and tunnel in"]
 ```
 
 ## Data

@@ -89,7 +89,7 @@ in
   options.homelab.mcp.playwright = {
     gateway = lib.mkOption {
       type = lib.types.str;
-      example = "rea";
+      example = "mcp-sandbox";
       description = "The host whose Switchboard gateway the sessions belong to. This VM dials it (a remote runner).";
     };
 

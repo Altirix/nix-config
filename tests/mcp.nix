@@ -1,7 +1,7 @@
 self:
 { lib, pkgs, ... }:
 
-# Every MCP server hosts/virtual/mcp and mcp-web enable, run by the real module on one VM, each initialized and its
+# Every MCP server hosts/virtual/mcp-data and mcp-web enable, run by the real module on one VM, each initialized and its
 # tools listed over streamable HTTP from `client`. Who reaches which port is the router's call, not tested here.
 # The VMs have no internet, so tools are only called where they stay on the test network.
 let

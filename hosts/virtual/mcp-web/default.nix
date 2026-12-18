@@ -1,5 +1,5 @@
 # MCP servers that take untrusted input from the web (modules/services/mcp/README.md, Where servers run): pages
-# and their scripts, any URL, any file. Kept apart from the ones holding tokens and keys (hosts/virtual/mcp), with
+# and their scripts, any URL, any file. Kept apart from the ones holding tokens and keys (hosts/virtual/mcp-data), with
 # nothing worth taking and no way into the lab, only the internet.
 {
   # Headed browsers, a few sessions each with a display of its own, and SearXNG.
@@ -15,10 +15,10 @@
   };
 
   # The playwrights: a browser and a display per session (servers/playwright.nix). This VM is a remote runner of
-  # rea's Switchboard: it dials rea (`labs: mcp-web to rea runners`), and the sessions and their displays are in
-  # rea's portal (switchboard.peacocks.me). What reaches past the browser is refused for every client.
+  # mcp-sandbox's Switchboard: it dials mcp-sandbox (`labs: mcp-web to mcp-sandbox runners`), and the sessions and their displays are in
+  # mcp-sandbox's portal (switchboard.peacocks.me). What reaches past the browser is refused for every client.
   homelab.mcp.playwright = {
-    gateway = "rea";
+    gateway = "mcp-sandbox";
     browsers = [ "chromium" "firefox" ];
   };
 

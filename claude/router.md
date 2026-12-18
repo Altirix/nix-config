@@ -21,7 +21,7 @@ Last update: 2026-12-13.
 | Router side | Not done. No REST user, no certificate, `www-ssl` is off. Nothing was applied to the router. |
 | `config/router-ca.crt` | Not there. The tool refuses an https address without it. |
 | `secrets/router.yaml` | Not there. `.sops.yaml` has its rule (admin only). |
-| `mcp` VM | Not deployed with the `router` server. No export on it. |
+| `mcp-data` VM | Not deployed with the `router` server. No export on it. |
 | nix-packages pin | A branch commit with `routeros-export-mcp`. Pin main again after that branch merges. |
 | Altirix/Mikrotik | Its branch has `.sops.yaml`, the backup and redeploy steps, and the rule for marked items. Its `rb4011.rsc` (2026-11-15) is behind the router and still holds the ThreatFox key: the owner must change that key. No `rb4011.secret.rsc` yet. |
 
@@ -81,6 +81,6 @@ Last update: 2026-12-13.
 | Item | Detail |
 |---|---|
 | The router keeps the export fresh on its own | A scheduled `/tool fetch upload=yes` over SFTP. Not built: RouterOS' SFTP client and a hardened sshd were not tested together. |
-| Rules between VMs | `labs: mcp to paperless`, `labs: rea ships logs`. They need a new option. |
+| Rules between VMs | `labs: mcp-data to paperless`, `labs: mcp-sandbox ships logs`. They need a new option. |
 | Forwards | There are none now, the owner dropped Parsec. If one comes back, `homelab.wireguard.forwards` could make its rule. |
 | OpenTofu for hosts | The owner asked. My answer: incus instances and data volumes (`lxc/incus`), and public A records. Not the switch. |

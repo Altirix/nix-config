@@ -106,14 +106,14 @@ in
     mcp = {
       domains = [ "mcp.peacocks.me" ];
       https = true;
-      from = [ "mcp" "mcp-web" "rea" ];
+      from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
       audit = true;
       # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
       # the web with tools that push to git: a page an agent reads must not steer a push.
       profiles = {
         web = [ "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
         hw = [ "/kicad/*" "/jlcpcb/mcp" "/fdfdb/mcp" ]
-          ++ lib.optional nodes.mcp.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
+          ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
         rea = [ "/rea/*" ];
         docs = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
       };
@@ -128,7 +128,7 @@ in
     # display (modules/services/mcp/README.md, Solving a challenge). Named here rather
     # than published by rea, whose publications are the token-checked MCP site's. The portal trusts the edge's
     # X-Forwarded-User, which the sign-in sets.
-    switchboard = portal "rea" // {
+    switchboard = portal "mcp-sandbox" // {
       domains = [ "switchboard.peacocks.me" ];
       https = true;
       # Projects, samples and drains: the owner only.

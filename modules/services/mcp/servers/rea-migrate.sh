@@ -1,5 +1,5 @@
 # Moves the projects of the old REA layout (/var/lib/rea/<project>/{samples,shared,scratch,home}) to Switchboard,
-# one time, as root on the rea VM:
+# one time, as root on the mcp-sandbox VM:
 #
 #   rea-migrate [<project>=<repo> ...]
 #

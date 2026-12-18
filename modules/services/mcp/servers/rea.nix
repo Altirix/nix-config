@@ -76,7 +76,7 @@ in
   imports = [ ../../switchboard ];
 
   # The full build: capture_process_scenario and browser scenarios run whatever the caller names as the session's
-  # user. Only on a VM that is isolated and reset after use (hosts/virtual/rea).
+  # user. Only on a VM that is isolated and reset after use (hosts/virtual/mcp-sandbox).
   options.homelab.mcp.rea = {
     enable = lib.mkEnableOption "REA behind Switchboard";
 

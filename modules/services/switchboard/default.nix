@@ -133,7 +133,7 @@ in
 
       gateway = mkOption {
         type = types.str;
-        example = "rea";
+        example = "mcp-sandbox";
         description = "The host whose gateway the runner dials, at <host>.labs.internal:<runnersPort>.";
       };
 
@@ -172,7 +172,7 @@ in
 
       gateway = mkOption {
         type = types.str;
-        example = "rea";
+        example = "mcp-sandbox";
         description = "The host whose gateway the relay serves. Its relay API is http://<host>.labs.internal:<relayPort>.";
       };
 

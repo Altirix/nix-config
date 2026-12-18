@@ -71,8 +71,8 @@ Everything listens on loopback. nginx on the VM puts two ports on labs:
 | `5514` UDP | syslog | the router only |
 
 A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can still flood or
-forge its own lines and samples. `rea` sends too, the one connection the router lets it open (`labs: rea ships
-logs`): a sample that runs there can reach the insert port and nothing more.
+forge its own lines and samples. `mcp-sandbox` sends too, the one connection the router lets it open (`labs: mcp-sandbox
+ships logs`): a sample that runs there can reach the insert port and nothing more.
 
 There's no disk-usage limit on purpose, so a flood can't push old data out. A full volume stops new data instead.
 The `DiskFull` and `DiskFillingUp` alerts watch both volumes.
@@ -199,7 +199,7 @@ Without `alerts.ntfy`, there is no Alertmanager and nothing goes out.
 ## Router (MikroTik)
 
 On the router (Altirix/Mikrotik), by address: `labs: logs in` (the edge, mgmt, home and labs to `9428`),
-`labs: rea ships logs` (ahead of `labs: rea opens nothing`) and `labs: home reads logs` (`9427`). The edge reads
+`labs: mcp-sandbox ships logs` (ahead of `labs: mcp-sandbox opens nothing`) and `labs: home reads logs` (`9427`). The edge reads
 through `nix-config: labs: edge to monitoring`, which `homelab-router apply` makes from the edge's `monitoring` site,
 with the name `monitoring.labs.internal` ([router README](../../networking/router/README.md)). Metrics use the same
 ports, so the rules stay as they are. `labs: monitoring to ntfy` (`10.100.0.11` to

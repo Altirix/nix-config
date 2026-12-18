@@ -4,7 +4,7 @@ The router is a MikroTik RB4011. Its config and its policy are in
 [Altirix/Mikrotik](https://github.com/Altirix/Mikrotik). This module does three things:
 
 1. It puts the part of the router's config that the hosts decide on the router (`homelab-router apply`).
-2. It copies the router's export to the `mcp` VM, where agents read it (`homelab-router snapshot`).
+2. It copies the router's export to the `mcp-data` VM, where agents read it (`homelab-router snapshot`).
 3. It writes the export into Altirix/Mikrotik, with and without its secrets (`homelab-router backup`).
 
 ## Who decides what
@@ -63,7 +63,7 @@ A run does this:
 5. The tool reads the router again. It removes the marked items that no host asks for. It moves a wanted rule that
    is below that drop to the place above it: below the drop a rule matches nothing.
 6. It reads the router once more, and fails if there is still an item to remove or move.
-7. `apply` then copies the export to the `mcp` VM.
+7. `apply` then copies the export to the `mcp-data` VM.
 
 A second run changes nothing: `plan` then exits with 0. Exit code 2 means that the router is not as nix-config wants.
 
@@ -82,7 +82,7 @@ Run it on the deploy box, in the checkout (elsewhere `nix run .#homelab-router -
 ```sh
 homelab-router plan        # what would change, changes nothing
 homelab-router apply       # plan, ask, apply, then snapshot
-homelab-router snapshot    # only copy the export to the mcp VM
+homelab-router snapshot    # only copy the export to the mcp-data VM
 homelab-router backup DIR  # write the export into DIR, a clone of Altirix/Mikrotik
 homelab-router show        # the names and rules that the hosts ask for
 ```
@@ -177,7 +177,7 @@ These commands were not run on the router yet. Run them one at a time, and look 
 
 ## The export for agents
 
-The `router` MCP server on the `mcp` VM (`modules/services/mcp/servers/router.nix`) reads
+The `router` MCP server on the `mcp-data` VM (`modules/services/mcp/servers/router.nix`) reads
 `/var/lib/router-export/router.rsc`. `homelab-router snapshot` writes that file:
 
 1. It runs `/export hide-sensitive` on the router over ssh, as you.

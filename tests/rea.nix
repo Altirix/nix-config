@@ -1,7 +1,7 @@
 self:
 { lib, pkgs, ... }:
 
-# REA as hosts/virtual/rea runs it (homelab.mcp.rea): Switchboard's gateway and runner, driven from `client`, which
+# REA as hosts/virtual/mcp-sandbox runs it (homelab.mcp.rea): Switchboard's gateway and runner, driven from `client`, which
 # stands in for the edge (it is in homelab.publish.proxies). Projects are made and samples uploaded in the portal,
 # each MCP session gets its own REA in a unit of its own, and sessions reach neither another project's samples nor
 # the gateway over loopback. KiCad has a project there too, with its API server as a sidecar. rea-migrate moves the
@@ -31,10 +31,10 @@ in
         firmware = true;
         memoryMax = "3G";
       };
-      # KiCad shares rea's gateway, as on the real host.
+      # KiCad shares REA's gateway, as on the real host.
       homelab.mcp.kicad.enable = true;
       homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
-      # A test secret in place of the sops one (secrets/switchboard-rea.yaml).
+      # A test secret in place of the sops one (secrets/switchboard-mcp-sandbox.yaml).
       homelab.switchboard.gateway.secretsFile = pkgs.writeText "unused" "";
       sops.secrets = lib.mkForce { };
       services.switchboard.gateway.relaySecretFile = lib.mkForce "/etc/switchboard-test/relay-secret";
