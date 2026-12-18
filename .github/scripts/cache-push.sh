@@ -2,8 +2,10 @@
 # Run by .github/workflows/release.yml after a build of $INSTALLABLE (a check or a host's system): pushes what the
 # build made to the attic cache (modules/services/cache). Without $ATTIC_TOKEN (forks, Dependabot) it pushes nothing.
 #
-# Only the paths without a signature: this job built or added them. A path with a signature came from a cache
-# (cache.nixos.org, or the lab's cache where nix-packages' CI pushed it), so this job does not upload it again.
+# Only the paths this job built: no signature (a path with one came from a cache, cache.nixos.org or the lab's where
+# nix-packages' CI pushed it) and not a download. A download is the output of a fixed-output derivation (a source, a
+# pnpm store): anyone can fetch it again, and many jobs share the big ones, so each job pushing them filled the cache
+# host's link.
 #
 # The cache is public, so unfree packages stay out: every package whose name is in the flake's lib.unfree (what the
 # systems allow, homelab.unfree.allow), its outputs and its download (src). The paths are pushed without their
@@ -42,7 +44,8 @@ nix-store --query --requisites --include-outputs "$drv" | grep -v '\.drv$' \
   | { grep -vF -f <(sed 's|^|/nix/store/|' "$RUNNER_TEMP/unfree-paths") || true; } \
   | xargs --no-run-if-empty nix path-info --json \
   | jq -r '(if type == "array" then .[] else to_entries[] | .value + {path: .key} end)
-      | select((.signatures // []) == []) | .path' > "$RUNNER_TEMP/made-paths"
+      | select((.signatures // []) == [])
+      | select(((.ca // "") | startswith("fixed:")) and .deriver != null | not) | .path' > "$RUNNER_TEMP/made-paths"
 
 echo "$(wc -l < "$RUNNER_TEMP/made-paths") paths made by this job"
 [ -s "$RUNNER_TEMP/made-paths" ] || exit 0
