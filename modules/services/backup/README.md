@@ -30,7 +30,8 @@ backups on.
 | `balance` | database `balance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
-| `mcp` | `/var/lib/mcp-memory` (the memory server's graph) | a single file, rewritten whole on each change |
+| `dev` | `/home/code/.t3/userdata` (T3 Code: threads, projects, paired devices) | its two SQLite databases copied with SQLite's backup API |
+| `mcp-data` | `/var/lib/mcp-memory` (the memory server's graph) | a single file, rewritten whole on each change |
 | `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
 
 Dumps land in `/var/backup/postgresql/<db>.sql` and `/var/backup/sqlite/<path of the database>`, root's, and stay
@@ -92,7 +93,7 @@ manager).
 ### 2. The secrets
 
 Each host's own: its `hosts/<group>/<name>/secrets.yaml` (the flake makes it the host's `sops.defaultSopsFile`), so no
-host can decrypt another's password. `auth`, `mcp` and `ionos-de` have one. For the others, add a rule to
+host can decrypt another's password. `auth`, `mcp-data` and `ionos-de` have one. For the others, add a rule to
 `.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `monitoring`, `dls` and `mcp-web` are in its
 keys already, `partdb` and `balance` aren't:
 
@@ -215,7 +216,7 @@ Then, per kind of data, with the service stopped:
   ```
 
   Its TLS key and the clients' secrets are in sops, not in the backup.
-- **Plain files** (ionos-de's `/var/www`, mcp's memory graph): the restore is all there is, restart the service.
+- **Plain files** (ionos-de's `/var/www`, mcp-data's memory graph): the restore is all there is, restart the service.
 
 A restore that matters is one you've tried: run one into `/tmp` now and then, `restic check` only proves the
 repository is whole.

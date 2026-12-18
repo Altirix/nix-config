@@ -44,8 +44,9 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/partdb/README.md](modules/services/partdb/README.md) | Part-DB |
 | [modules/services/inventree/README.md](modules/services/inventree/README.md) | InvenTree |
 | [modules/services/bifrost/README.md](modules/services/bifrost/README.md) | Bifrost, one API for every model provider |
-| [modules/system/agents/README.md](modules/system/agents/README.md) | Claude Code on the WSL distro: agent-config hook, skills, delegate-mcp |
+| [modules/system/agents/README.md](modules/system/agents/README.md) | Claude Code on dev: agent-config hook, skills, delegate-mcp |
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
+| [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/status/README.md](modules/services/status/README.md) | the public status page: what it shows, how to leave a site out |
@@ -91,7 +92,7 @@ before the push, or on a branch against where it left `main`.
 | `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs and metrics reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
 | `lint` | nixpkgs-fmt (`nix fmt`), deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), shfmt (`.editorconfig`), ruff (`ruff.toml`), actionlint, zizmor, links between the docs, a README in each service module, every sops file covered by `.sops.yaml` and encrypted, no private keys, keys and tokens of a valid length (`tests/secret-formats.toml`), `.mcp.json` as `nix build .#mcp-json` makes it |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
-| `mcp`, `rea` | the MCP servers and REA in VMs |
+| `mcp`, `rea`, `playwright` | the MCP servers, REA and KiCad, and the playwrights on a remote runner, in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, only through its site; Kanidm's app list sends the browser home, its other pages pass through |

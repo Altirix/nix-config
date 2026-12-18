@@ -23,8 +23,8 @@ keys:
 # VM Keys
 
   - &host_dls age17lhpf7t5av07y4d85cjt9rn5nut4m5qnc59xs88eg76xeh8ugg5s6amk8t # Nvidia DLS
-  - &host_mcp age15t5rf2zahu0a8dd99knu9sj5t7nhfnu4tutt8pxyx5v8krmdugusnusj86 # MCP
-  - &host_rea_dynamic age1uyv9yrzamhxlt3ejdutkuhz65jrwgg2zn4cm8y4km4vex3kgf57qrk97p3 # REA Dynamic Exec
+  - &host_mcp_data age15t5rf2zahu0a8dd99knu9sj5t7nhfnu4tutt8pxyx5v8krmdugusnusj86 # MCP data (was mcp)
+  - &host_mcp_sandbox age1uyv9yrzamhxlt3ejdutkuhz65jrwgg2zn4cm8y4km4vex3kgf57qrk97p3 # MCP sandbox: REA, KiCad, Switchboard (was rea)
   - &host_auth age1fhr9ufh7p5g9tmj5e5nq5wg38xqpt3gw3sc6dghd3my3p3cqt4qsgjdlqw # Kanidm Auth
   - &host_monitoring age15ahlqk9gs90z550knyv5pyfvalj9g7wqpej5kmeu73jcn35sqg5quja7s5 # Monitoring (VictoriaLogs, VictoriaMetrics, Grafana)
   - &host_paperless age13603y8jh0jhspm2pfu8my20qzz74dewsfexvg0gm6e9pxzpp4pesa9drpv # Paperless
@@ -57,11 +57,11 @@ creation_rules:
         - *admin
         - *host_ionos_de
 
-  - path_regex: ^hosts[\\/]virtual[\\/]mcp[\\/]secrets\.yaml$
+  - path_regex: ^hosts[\\/]virtual[\\/]mcp-data[\\/]secrets\.yaml$
     key_groups:
       - age:
         - *admin
-        - *host_mcp
+        - *host_mcp_data
 
   - path_regex: ^hosts[\\/]virtual[\\/]auth[\\/]secrets\.yaml$
     key_groups:
@@ -102,7 +102,7 @@ creation_rules:
       - age:
         - *admin
         - *host_paperless
-        - *host_mcp
+        - *host_mcp_data
 
   # Balance's Kanidm client: the server sets it, Balance signs in with it.
   - path_regex: ^secrets[\\/]balance-sso\.yaml$
@@ -112,13 +112,22 @@ creation_rules:
         - *host_auth
         - *host_balance
 
-  # Switchboard's relay secret for rea's gateway: rea serves the relay API, the relay on mcp calls it.
-  - path_regex: ^secrets[\\/]switchboard-rea\.yaml$
+  # Switchboard's secrets for mcp-sandbox's gateway: the relay's, which mcp-data's relay calls, and the runners' listener.
+  - path_regex: ^secrets[\\/]switchboard-mcp-sandbox\.yaml$
     key_groups:
       - age:
         - *admin
-        - *host_rea_dynamic
-        - *host_mcp
+        - *host_mcp_sandbox
+        - *host_mcp_data
+
+  # Switchboard's remote runner on mcp-web: its token, and the certificate of mcp-sandbox's runners listener (its key is in
+  # switchboard-mcp-sandbox.yaml).
+  - path_regex: ^secrets[\\/]switchboard-runner-mcp-web\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_mcp_sandbox
+        - *host_mcp_web
 
   - path_regex: ^secrets[\\/]sso\.yaml$
     key_groups:

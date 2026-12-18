@@ -56,13 +56,13 @@ jq -e --argjson wanted "$wanted" '
 ' "$router" > /dev/null || fail "the rules are not as wanted"
 
 # The rule from before the mark kept its id and place, it was changed and not added again. It has the mark now.
-[[ $(jq -r '."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to mcp") | .".id"' "$router") == "*3" ]] \
-  || fail "labs: edge to mcp was added again, not adopted"
+[[ $(jq -r '."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to mcp-data") | .".id"' "$router") == "*3" ]] \
+  || fail "labs: edge to mcp-data was added again, not adopted"
 # The rule in the wrong place kept its id, it was moved and not added again.
 [[ $(jq -r '."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to auth") | .".id"' "$router") == "*8" ]] \
   || fail "nix-config: labs: edge to auth was added again, not moved"
-[[ $(jq -r '."ip/dns/static"[] | select(.name == "mcp.labs.internal") | .".id"' "$router") == "*2" ]] \
-  || fail "mcp.labs.internal was added again, not adopted"
+[[ $(jq -r '."ip/dns/static"[] | select(.name == "mcp-data.labs.internal") | .".id"' "$router") == "*2" ]] \
+  || fail "mcp-data.labs.internal was added again, not adopted"
 
 # New rules are above the drop for the rest of the edge's traffic, nothing is below it that was not.
 jq -e --argjson wanted "$wanted" '
@@ -90,14 +90,14 @@ homelab-router plan > /dev/null 2>&1 || fail "the second plan has changes"
 put() {
   curl --fail --silent --show-error --request PUT --header "Content-Type: application/json" --data "$2" "$ROUTER_URL/rest/$1" > /dev/null
 }
-put ip/dns/static '{ "name": "mcp.labs.internal", "address": "10.9.9.9", "place-before": "*2" }'
+put ip/dns/static '{ "name": "mcp-data.labs.internal", "address": "10.9.9.9", "place-before": "*2" }'
 cp "$router" "$before"
 homelab-router plan > /dev/null 2>&1 || fail "a record by hand with the name of nix-config's record made changes"
 homelab-router apply --yes --no-snapshot
 untouched . "an apply beside a record by hand"
 put ip/firewall/filter "$(jq -c '."ip/firewall/filter"[] | select(.".id" == "*3") | del(.".id") + { "place-before": "*3" }' "$router")"
 homelab-router apply --yes --no-snapshot
-[[ $(jq '[."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to mcp")] | length' "$router") == 1 ]] \
+[[ $(jq '[."ip/firewall/filter"[] | select(.comment == "nix-config: labs: edge to mcp-data")] | length' "$router") == 1 ]] \
   || fail "the copy of a marked rule is still there"
 homelab-router plan > /dev/null 2>&1 || fail "the plan after a copy of a marked rule has changes"
 

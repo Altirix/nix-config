@@ -7,12 +7,12 @@
   # default graph stays at /memory/mcp. Add one to the edge's `docs` profile by its prefix (it has /memory/*).
   # homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
 
-  # Switchboard's relay for the rea VM's gateway: rea has no egress, so its sessions' branches reach GitHub from here,
+  # Switchboard's relay for the mcp-sandbox VM's gateway: mcp-sandbox has no egress, so its sessions' branches reach GitHub from here,
   # through the gate, each project with a deploy key the relay made (modules/services/switchboard).
   homelab.switchboard.relay = {
     enable = true;
-    gateway = "rea";
-    secretsFile = ../../../secrets/switchboard-rea.yaml;
+    gateway = "mcp-sandbox";
+    secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
   };
 
   homelab.mcp.servers = {
@@ -30,7 +30,7 @@
     router = { enable = true; public = true; };
   };
 
-  # KiCad moved to rea's Switchboard (hosts/virtual/rea). The relay below pushes its sessions' branches.
+  # KiCad moved to mcp-sandbox's Switchboard (hosts/virtual/mcp-sandbox). The relay below pushes its sessions' branches.
   homelab.vm = {
     cpus = 4;
     memory = "8GiB";

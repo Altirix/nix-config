@@ -18,11 +18,11 @@ A VM is the boundary: servers on one share its egress, its root and whatever its
 
 | VM | Address | Servers | Why there |
 |----|---------|---------|-----------|
-| `hosts/virtual/mcp` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router, Switchboard's relay | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the deploy keys, the router's export), only talk to known APIs |
-| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng; playwright-chromium, playwright-firefox (Switchboard, 8400) | read any page an agent names, the playwrights run its code: nothing there to steal |
-| `hosts/virtual/rea` | `10.100.1.12` | rea, KiCad (Switchboard, 8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
+| `hosts/virtual/mcp-data` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router, Switchboard's relay | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the deploy keys, the router's export), only talk to known APIs |
+| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng; playwright-chromium, playwright-firefox (a Switchboard remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
+| `hosts/virtual/mcp-sandbox` | `10.100.1.12` | rea, KiCad; the Switchboard gateway and portal of all three (8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
 
-A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp` otherwise, on a VM of
+A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp-data` otherwise, on a VM of
 its own if it runs what it's given. Both pass through the router's `labs: nothing private`. On its own VM a server
 reaches nothing either (`config/egress.nft`): not another server, Switchboard's gateway or portal (an nftables table of
 its own), or anything else listening there, bar a backend of its own
@@ -46,20 +46,20 @@ Add it to a client:
 claude mcp add --transport http sequential-thinking http://<host>:8100/mcp
 ```
 
-`nix build .#checks.x86_64-linux.mcp` boots the servers `hosts/virtual/mcp` and `mcp-web` enable in a VM and calls each from
+`nix build .#checks.x86_64-linux.mcp` boots the servers `hosts/virtual/mcp-data` and `mcp-web` enable in a VM and calls each from
 a client over the network, see `tests/mcp.nix`.
 
 ## Router (MikroTik)
 
 Everything that keeps the MCP VMs apart is on the router, so it holds with root lost on either VM. The
 hypervisors pin each VM to its address (`security.ipv4_filtering`, networking/README.md), so the router's
-`src-address` matches can't be spoofed from labs. Never give `mcp`, `mcp-web` or `rea` the `labs-mesh` profile:
+`src-address` matches can't be spoofed from labs. Never give `mcp-data`, `mcp-web` or `mcp-sandbox` the `labs-mesh` profile:
 VXLAN goes VM to VM past the router.
 
 Who gets in, and what they open, is on the router. `homelab-router apply` makes the three edge rules from what
-each VM publishes ([modules/networking/router/README.md](../../networking/router/README.md)): `nix-config: labs: edge to mcp` (the public
-servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to rea`. The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
-(no other tunnel peer reaches either VM), `labs: rea opens nothing` (not the router, labs, home or out the
+each VM publishes ([modules/networking/router/README.md](../../networking/router/README.md)): `nix-config: labs: edge to mcp-data` (the public
+servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to mcp-sandbox`. The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
+(no other tunnel peer reaches either VM), `labs: mcp-sandbox opens nothing` (not the router, labs, home or out the
 tunnel) and `labs: nothing private` (mcp and mcp-web reach the internet, for context7, nixos, fetch, searxng and the playwrights,
 but never home, mgmt, labs or the edge's tunnel address). ssh from home still reaches them for deploys (`labs: home ssh, rdp`).
 
@@ -68,30 +68,30 @@ one per machine, just above `labs: only home and tunnel in`:
 
 ```routeros
 /ip firewall filter
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.11 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp" place-before=[find comment="labs: only home and tunnel in"]
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.13 protocol=tcp dst-port=8100-8199,8400 comment="labs: agents to mcp-web" place-before=[find comment="labs: only home and tunnel in"]
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.12 protocol=tcp dst-port=8400 comment="labs: agents to rea" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.11 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp-data" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.13 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp-web" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.12 protocol=tcp dst-port=8400 comment="labs: agents to mcp-sandbox" place-before=[find comment="labs: only home and tunnel in"]
 ```
 
-The `mcp` VM uses `1.1.1.1` for DNS, so it needs nothing from the router itself but time. Every labs NIC drops
+The `mcp-data` VM uses `1.1.1.1` for DNS, so it needs nothing from the router itself but time. Every labs NIC drops
 IPv6 today (`ipv6_filtering`, no pinned v6 address); if labs ever carries IPv6, the same holds for v6 or a VM with
 root egresses over it:
 
 ```routeros
 /ipv6 firewall filter
-add chain=forward action=drop connection-state=new src-address=<rea v6> comment="labs: rea opens nothing (v6)" place-before=0
-add chain=input action=drop connection-state=new src-address=<rea v6> comment="labs: rea opens nothing (v6)" place-before=0
+add chain=forward action=drop connection-state=new src-address=<mcp-sandbox v6> comment="labs: mcp-sandbox opens nothing (v6)" place-before=0
+add chain=input action=drop connection-state=new src-address=<mcp-sandbox v6> comment="labs: mcp-sandbox opens nothing (v6)" place-before=0
 ```
 
-Check with `/ip firewall filter print stats where comment~"mcp|rea"`: the edge's 502s with
-`labs: edge only to its sites` counting mean a port missing from `nix-config: labs: edge to mcp`. If the router
+Check with `/ip firewall filter print stats where comment~"mcp"`: the edge's 502s with
+`labs: edge only to its sites` counting mean a port missing from `nix-config: labs: edge to mcp-data`. If the router
 ever masquerades into labs, the edge arrives as `10.100.0.1` instead of `10.0.0.1` and every edge rule misses.
 
 ## From outside
 
 The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router; fetch,
-searxng and the playwrights on `mcp-web`; REA and KiCad on `rea`) are published (`homelab.publish`), and the edge's `mcp` site
-(`hosts/edge/ionos-de/services.nix`, `from = [ "mcp" "mcp-web" "rea" ]`)
+searxng and the playwrights on `mcp-web`; REA and KiCad on `mcp-sandbox`) are published (`homelab.publish`), and the edge's `mcp` site
+(`hosts/edge/ionos-de/services.nix`, `from = [ "mcp-data" "mcp-web" "mcp-sandbox" ]`)
 serves them at `https://mcp.peacocks.me/<server>/mcp`, proxied over the tunnel (streamable
 HTTP only, SSE is deprecated). A server's `edgeDeny` tools are refused there and left out of its tool list
 (agentgateway): the playwrights' reach past the browser, Node in the server (`browser_run_code`), files off the VM
@@ -101,14 +101,14 @@ request needs `Authorization: Bearer <token>`, one token per client in `hosts/ed
 can be revoked, and the access log (the journal's `nginx_access`, on to the monitoring VM) names the client. OAuth
 sign-in through Kanidm (`modules/services/sso`) is ready to replace the tokens later (`oauth` in place of `tokens` on
 the site, its `mcp` and `mcp-cli` clients already exist), MCP doesn't use it yet. The router only lets the edge's tunnel
-address `10.0.0.1` in on the exposed servers' ports (`nix-config: labs: edge to mcp`), so a compromised edge still
+address `10.0.0.1` in on the exposed servers' ports (`nix-config: labs: edge to mcp-data`), so a compromised edge still
 doesn't reach the others. Never add a wireguard forward to `10.100.1.11`, `.12` or `.13`: forwards arrive from
 `10.0.0.1` too and would skip the token. Exposing another server takes both: `public = true` on it, and
 `homelab-router apply`, which adds its port to its VM's `nix-config: labs: edge to` rule.
 
 REA and KiCad are also routed, `https://mcp.peacocks.me/rea/` and `/kicad/` → their VM's Switchboard
 `10.100.1.12:8400`, on the same token. It runs code a caller hands it but reaches nothing (no secrets, the router drops what it opens,
-snapshot reset), so a leaked token lands in a dead-end sandbox. That rests on `labs: rea opens nothing`
+snapshot reset), so a leaked token lands in a dead-end sandbox. That rests on `labs: mcp-sandbox opens nothing`
 being live, and covering IPv6 too if labs carries it.
 
 Each client reaches only the endpoints of its profiles (`profiles` on the site: `web`, `hw`, `rea` and `docs`,
@@ -116,7 +116,7 @@ Each client reaches only the endpoints of its profiles (`profiles` on the site: 
 four. To add a client, see [web/README.md](../web/README.md), Add a client.
 
 Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add a
-token per client named in the site's `tokens` (`openssl rand -hex 32`), add the router rules (Altirix/Mikrotik), deploy `mcp`, then
+token per client named in the site's `tokens` (`openssl rand -hex 32`), add the router rules (Altirix/Mikrotik), deploy `mcp-data`, then
 `ionos-de`. ionos-de doesn't build with the tokens missing.
 
 ```sh
@@ -188,7 +188,7 @@ Four views, all in VictoriaLogs (`modules/services/monitoring`), in Grafana's Ex
   mcp.error:* | fields _time, mcp.tool.target, mcp.tool.name, mcp.error
   ```
 
-- **Where servers reach out to**: the `mcp` VM logs each server's first TCP or UDP connection to every address and
+- **Where servers reach out to**: the `mcp-data` VM logs each server's first TCP or UDP connection to every address and
   port, then none to that one for an hour (each runs as its own `mcp-<name>` user), kernel lines like
   `mcp-egress fetch: ... DST=1.2.3.4 ... DPT=443`. Addresses only, the name it looked up isn't there.
 
@@ -230,7 +230,7 @@ Up or down: every 5 minutes the edge lists the tools of each endpoint of `mcp.pe
 ## Parts: jlcpcb (8116), digikey (8117)
 
 Distributors' sites are the hardest to browse (Akamai, Cloudflare), their data isn't: parts come from catalogs and
-APIs, never pages. Both are on `mcp` and public, cloud sessions included.
+APIs, never pages. Both are on `mcp-data` and public, cloud sessions included.
 
 **jlcpcb** (`servers/jlcpcb.nix`, [jlcpcb-mcp](https://github.com/Eyalm321/jlcpcb-mcp)): parametric search
 (resistance, capacitance, voltage, package, Basic only, minimum stock) over a local SQLite catalog of every JLC part,
@@ -251,11 +251,11 @@ cat /var/lib/mcp-jlcpcb/catalog/version.txt
 Product Information v4 API, search, details, quantity pricing, substitutes and media, priced on the UK site in GBP
 (`homelab.mcp.digikey.site`, `currency`). Its client credentials (2-legged) reach no orders or account. Make an app on
 [developer.digikey.com](https://developer.digikey.com) (Production, Product Information v4) and put its Client ID and
-Secret in the host's secrets, then turn it on in `hosts/virtual/mcp/default.nix` (`digikey.enable = true`). The host
+Secret in the host's secrets, then turn it on in `hosts/virtual/mcp-data/default.nix` (`digikey.enable = true`). The host
 doesn't build with it on and them missing.
 
 ```sh
-sops hosts/virtual/mcp/secrets.yaml   # digikey-client-id: <id>, digikey-client-secret: <secret>
+sops hosts/virtual/mcp-data/secrets.yaml   # digikey-client-id: <id>, digikey-client-secret: <secret>
 ```
 
 ## Web: searxng (8113), playwright-chromium and playwright-firefox (Switchboard, 8400)
@@ -277,16 +277,16 @@ Datasheets: Chromium shows a PDF in its viewer, text and drawings alike, and get
 dimensions and land patterns are read off a screenshot. The viewer takes `#page=N&zoom=200` on the URL, page N at
 200%, rather than scrolling to it. Firefox downloads a PDF instead of showing it.
 
-Both run behind Switchboard on `mcp-web` ([switchboard/README.md](../switchboard/README.md), `servers/playwright.nix`),
-one kind per browser and no projects. Each MCP session gets its own Playwright and browser in a systemd unit of
+Both run on `mcp-web`, as a remote runner of mcp-sandbox's Switchboard ([switchboard/README.md](../switchboard/README.md),
+`servers/playwright.nix`), one kind per browser and no projects. Each MCP session gets its own Playwright and browser in a systemd unit of
 their own, so agents never see each other's tabs, cookies or downloads. What a browser downloads or saves goes to
 the session's `output/`, gone when the session ends (DELETE or 30 idle minutes). `homelab.mcp.playwright.maxSessions`
 (3) caps the live sessions per browser, `memoryMax` (1500M) each one.
 
 | Browser | MCP |
 |---------|-----|
-| Chromium | `http://10.100.1.13:8400/playwright-chromium/mcp`, `https://mcp.peacocks.me/playwright-chromium/mcp` |
-| Firefox | `http://10.100.1.13:8400/playwright-firefox/mcp`, `https://mcp.peacocks.me/playwright-firefox/mcp` |
+| Chromium | `http://10.100.1.12:8400/playwright-chromium/mcp`, `https://mcp.peacocks.me/playwright-chromium/mcp` |
+| Firefox | `http://10.100.1.12:8400/playwright-firefox/mcp`, `https://mcp.peacocks.me/playwright-firefox/mcp` |
 
 Each browser is headed, on a display of its session's own (`scripts/playwright-display.sh`, a sidecar: Xvnc, IceWM
 and websockify), with real fonts and `config/playwright-<browser>.json` taking off what marks a driven browser
@@ -297,7 +297,7 @@ the driver's protocol still can.
 ### Solving a challenge
 
 The agent stops at the challenge and gives the browser and the page's title. Open
-`https://browser.peacocks.me/mcp-web/views/` (Switchboard's portal, signed in through Kanidm, group
+`https://switchboard.peacocks.me/mcp-sandbox/views/` (Switchboard's portal, signed in through Kanidm, group
 `switchboard_admins`), pick the session and its View: noVNC, connected to that session's display. Solve it there
 and tell the agent to carry on, the clearance stays in its context. IceWM has nothing to start (no menus, programs or
 keys).
@@ -307,13 +307,15 @@ its VNC only on a unix socket that only the portal reaches. The portal takes the
 own pages (the `Origin`). Code an agent runs in a browser reaches no other session's display, and not the gateway or
 the portal (`config/egress.nft` and Switchboard's nftables table).
 
-Cloud sessions and claude.ai get them through `mcp.peacocks.me` (this repo's `.mcp.json`), without the edge's
-`deny` tools (`browser_run_code`, `browser_file_upload`, `browser_install`). Claude Code on a LAN machine can reach
-them directly, with every tool, at the user scope:
+The browsers run on `mcp-web`, as a remote runner of mcp-sandbox's Switchboard ([switchboard/README.md](../switchboard/README.md),
+Remote runners). The sessions, their addresses and their views are mcp-sandbox's. No client gets the tools that reach past
+the browser (`browser_run_code`, `browser_file_upload`, `browser_install`): Switchboard leaves them out of the
+list and refuses a call (`tools.deny`). Cloud sessions and claude.ai get them through `mcp.peacocks.me` (this repo's
+`.mcp.json`). Claude Code on a LAN machine can reach them directly at the user scope:
 
 ```sh
-claude mcp add --scope user --transport http playwright-chromium http://10.100.1.13:8400/playwright-chromium/mcp
-claude mcp add --scope user --transport http playwright-firefox http://10.100.1.13:8400/playwright-firefox/mcp
+claude mcp add --scope user --transport http playwright-chromium http://10.100.1.12:8400/playwright-chromium/mcp
+claude mcp add --scope user --transport http playwright-firefox http://10.100.1.12:8400/playwright-firefox/mcp
 ```
 
 And the order above for the agent, in `~/.claude/CLAUDE.md`:
@@ -328,21 +330,22 @@ And the order above for the agent, in `~/.claude/CLAUDE.md`:
 4. If the page is empty, needs JavaScript or is blocked, use playwright-chromium.
 5. If it's challenged, try playwright-firefox.
 6. If both are challenged, stop, tell me which browser and the page's title, and wait. I solve it in its view
-   at https://browser.peacocks.me/mcp-web/views/.
+   at https://switchboard.peacocks.me/mcp-sandbox/views/.
 ```
 
 ## rea (Switchboard, 8400)
 
-Decompiles with Ghidra, reads APKs with JADX, runs samples and unpacks firmware. It only runs on `hosts/virtual/rea`
+Decompiles with Ghidra, reads APKs with JADX, runs samples and unpacks firmware. It only runs on `hosts/virtual/mcp-sandbox`
 (`10.100.1.12`), behind Switchboard ([switchboard/README.md](../switchboard/README.md)). Each MCP session gets its own
 REA in a systemd unit of its own, so agents never close or replace each other's target. A session idle for 30
 minutes ends, and its REA with it.
 
 | Port | What | Who reaches it (router) |
 |---|---|---|
-| 8400 | MCP, `https://mcp.peacocks.me/rea/<project>/mcp` | the edge (`nix-config: labs: edge to rea`) |
-| 8401 | the relay API | `mcp` only (`labs: mcp to rea relay`) |
-| 8402 | the portal, `https://switchboard.peacocks.me/rea/` behind Kanidm | the edge (`nix-config: labs: edge to rea`) |
+| 8400 | MCP, `https://mcp.peacocks.me/rea/<project>/mcp` | the edge (`nix-config: labs: edge to mcp-sandbox`) |
+| 8401 | the relay API | `mcp-data` only (`labs: mcp-data to mcp-sandbox relay`) |
+| 8402 | the portal, `https://switchboard.peacocks.me/mcp-sandbox/` behind Kanidm | the edge (`nix-config: labs: edge to mcp-sandbox`) |
+| 8403 | the remote runners' TLS listener | `mcp-web` only (`labs: mcp-web to mcp-sandbox runners`) |
 
 A repo's `.mcp.json` points at its project:
 
@@ -355,8 +358,8 @@ and no repo, and nothing in it is kept.
 
 ### Projects and samples
 
-Projects are data in the portal, not nix: add one at `https://switchboard.peacocks.me/rea/projects/new`, with the
-kind `rea` and the repo (`git@github.com:<owner>/<repo>.git`). The relay on `mcp` makes a deploy key for the
+Projects are data in the portal, not nix: add one at `https://switchboard.peacocks.me/mcp-sandbox/projects/new`, with the
+kind `rea` and the repo (`git@github.com:<owner>/<repo>.git`). The relay on `mcp-data` makes a deploy key for the
 project. Add it from the project's page to the repo's deploy keys, with write access. No deploy is needed.
 
 Samples are uploaded in the portal (`/rea/samples`), up to 1G. Sessions read them at
@@ -383,7 +386,7 @@ keeps samples apart, not agents: every client's token opens every project, so ke
 ### Moving from the old layout
 
 Before Switchboard, each project was `/var/lib/rea/<project>/` with `samples/`, `shared/` (evidence, Ghidra
-output), `scratch/` and `home/`. `rea-migrate` moves them, one time, after the first deploy with Switchboard. On rea,
+output), `scratch/` and `home/`. `rea-migrate` moves them, one time, after the first deploy with Switchboard. On mcp-sandbox,
 as root, give each project its repo:
 
 ```sh
@@ -400,7 +403,7 @@ to the project's repo, and remove `/var/lib/rea/legacy` when done.
 
 REA's raw loader and its seeds (`REA_GHIDRA_SEED_FILE`) decode everything as ARM: its own notes list Thumb-only and
 Cortex-M as unsupported, so Thumb code (most ARM firmware since Cortex-M and -R) comes out as bad instructions. With
-`dynamic`, an agent runs Ghidra itself through `capture_process_scenario`, the rea VM's copy at fixed paths:
+`dynamic`, an agent runs Ghidra itself through `capture_process_scenario`, the mcp-sandbox VM's copy at fixed paths:
 
 | Path | What |
 |---|---|
@@ -444,18 +447,19 @@ loader (no nix-ld), Electron apps included. `homelab.mcp.rea.firmware = true` ad
 release REA takes) so `inspect_firmware_regions` and `extract_firmware` work; they parse untrusted blobs with
 their own extractors, which is why they stay on this VM.
 
-The VM serves nothing else (asserted), holds no secrets (it isn't a sops recipient) and is contained:
+The VM serves nothing else (asserted), holds only Switchboard's secrets (the relay's, and the key of the runners' listener) and is contained:
 
-- **Who connects**: the router, `nix-config: labs: edge to rea` (and `labs: agents to rea` per LAN agent), and
-  `labs: mcp to rea relay` for the relay:
+- **Who connects**: the router, `nix-config: labs: edge to mcp-sandbox` (and `labs: agents to mcp-sandbox` per LAN agent),
+  `labs: mcp-data to mcp-sandbox relay` for the relay and `labs: mcp-web to mcp-sandbox runners` for the browsers' runner:
 
   ```routeros
   /ip firewall filter
-  add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp to rea relay" place-before=[find comment="labs: only home and tunnel in"]
+  add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp-data to mcp-sandbox relay" place-before=[find comment="labs: only home and tunnel in"]
+  add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to mcp-sandbox runners" place-before=[find comment="labs: only home and tunnel in"]
   ```
 
-- **Egress**: the router's `labs: rea opens nothing` drops every connection the VM opens but its journal's to the
-  monitoring VM's insert port (`labs: rea ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
+- **Egress**: the router's `labs: mcp-sandbox opens nothing` drops every connection the VM opens but its journal's to the
+  monitoring VM's insert port (`labs: mcp-sandbox ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
   enforces it, so root there changes nothing. It has no DNS or NTP either, and deploys push the closure (no
   `--use-substitutes`).
 
@@ -464,30 +468,30 @@ The VM serves nothing else (asserted), holds no secrets (it isn't a sops recipie
 
   ```sh
   incus storage volume create ceph rea-data --type=block size=100GiB
-  incus config device add rea data disk pool=ceph source=rea-data
-  ssh admin@rea.labs.internal lsblk                           # the new, empty disk, e.g. sdb
-  ssh admin@rea.labs.internal 'sudo mkfs.ext4 -L rea-data /dev/sdb'
+  incus config device add mcp-sandbox data disk pool=ceph source=rea-data
+  ssh admin@mcp-sandbox.labs.internal lsblk                           # the new, empty disk, e.g. sdb
+  ssh admin@mcp-sandbox.labs.internal 'sudo mkfs.ext4 -L rea-data /dev/sdb'
   ```
 
 - **Reset**: snapshot the VM stopped once installed (and again after each deploy), roll its root back when no
   session is running. It restarts every session, the volume (and whatever samples wrote to it) stays:
 
   ```sh
-  incus stop rea && incus snapshot create rea clean --reuse && incus start rea
-  incus snapshot restore rea clean
+  incus stop mcp-sandbox && incus snapshot create mcp-sandbox clean --reuse && incus start mcp-sandbox
+  incus snapshot restore mcp-sandbox clean
   ```
 
-## KiCad (Switchboard on rea, 8400)
+## KiCad (Switchboard on mcp-sandbox, 8400)
 
-`homelab.mcp.kicad` (`servers/kicad.nix`) runs KiCad projects behind rea's Switchboard gateway
+`homelab.mcp.kicad` (`servers/kicad.nix`) runs KiCad projects behind mcp-sandbox's Switchboard gateway
 ([switchboard/README.md](../switchboard/README.md)), beside REA. Each MCP session gets its own KiCad MCP Pro server
 and its own headless KiCad, in a systemd unit of their own, on a branch of its own. Agents never share a server, a
-board or a working tree. They share work through the project's repo: the relay on `mcp` pushes each session's branch.
+board or a working tree. They share work through the project's repo: the relay on `mcp-data` pushes each session's branch.
 
 | What | Where |
 |---|---|
 | MCP | `https://mcp.peacocks.me/kicad/<project>/mcp` |
-| Projects, sessions, branches | `https://switchboard.peacocks.me/rea/` (Kanidm) |
+| Projects, sessions, branches | `https://switchboard.peacocks.me/mcp-sandbox/` (Kanidm) |
 | Limits | `homelab.mcp.kicad.memoryMax` (6G) per session, with all it runs; `maxSessions` (3) per project |
 
 A repo's `.mcp.json` points at its project:
@@ -500,12 +504,12 @@ A repo's `.mcp.json` points at its project:
 
 Projects are data in the portal, not nix. No deploy is needed to add one.
 
-1. Open `https://switchboard.peacocks.me/rea/projects/new`. Give the name, the kind `kicad` and the repo
+1. Open `https://switchboard.peacocks.me/mcp-sandbox/projects/new`. Give the name, the kind `kicad` and the repo
    (`git@github.com:<owner>/<repo>.git`, with something committed).
 2. On the project's page, copy the deploy key that the relay made.
 3. In GitHub, add it to the repo (Settings, Deploy keys, Allow write access).
 
-A project with no repo works too: its work stays on rea, in the gateway's cache, and the relay pushes it nowhere.
+A project with no repo works too: its work stays on mcp-sandbox, in the gateway's cache, and the relay pushes it nowhere.
 
 Put a `.gitignore` in each repo. The gateway's git does not read the system's ignore file, and a save commits every
 change. Copy `config/kicad-gitignore` (KiCad's lock files, view settings, caches and backups, the server's reports).
@@ -534,7 +538,7 @@ run through `kicad-cli`. The `builder` tool set (`mode = "write"`, the default) 
 `readonly` keeps agents to inspecting, checking and exporting. Its outputs still need your review before
 fabrication.
 
-Routing (`mode = "experimental"` on rea, KiCad MCP Pro keeps it behind that) is KiCadRoutingTools
+Routing (`mode = "experimental"` on mcp-sandbox, KiCad MCP Pro keeps it behind that) is KiCadRoutingTools
 (`nix-packages kicad/kicad-routing-tools.nix`, built from source, its Rust router too), in place of FreeRouting.
 `route_krt_start` saves the open board, copies it with its `.kicad_pro` and `.kicad_dru` into `.kicad-mcp/krt/` and
 runs a script there in the background (`autoroute.py` for the whole chain, or one step). `route_krt_status` reports
@@ -565,8 +569,8 @@ flowchart LR
   subgraph edge["ionos-de (edge)"]
     nginx["nginx<br/>token check"] --> gw["agentgateway<br/>MCP calls audited"]
   end
-  gw -->|"router: labs: edge to rea<br/>10.100.1.12:8400"| sb
-  subgraph rea["rea VM"]
+  gw -->|"router: labs: edge to mcp-sandbox<br/>10.100.1.12:8400"| sb
+  subgraph rea["mcp-sandbox VM"]
     sb["Switchboard gateway<br/>a session per agent"] --> unit
     subgraph unit["session unit, as switchboard-server"]
       pro["KiCad MCP Pro"] -->|"IPC socket"| api["headless KiCad<br/>(api sidecar)"]
@@ -575,14 +579,14 @@ flowchart LR
     end
     sb -->|"workspace_save"| cache[("cache.git")]
   end
-  relay["relay on mcp<br/>deploy key per project"] -->|"pulls saved branches<br/>router: labs: mcp to rea relay"| cache
+  relay["relay on mcp-data<br/>deploy key per project"] -->|"pulls saved branches<br/>router: labs: mcp-data to mcp-sandbox relay"| cache
   relay -->|ssh| gh["GitHub: the project's repo"]
 ```
 
 ### Moving from mcp
 
-Before Switchboard, each project was a clone in `/var/lib/kicad/<project>` on `mcp`, with a deploy key in
-`hosts/virtual/mcp/secrets.yaml`. Before the deploy that removes them, push what is not yet on GitHub. On mcp:
+Before Switchboard, each project was a clone in `/var/lib/kicad/<project>` on `mcp-data`, with a deploy key in
+`hosts/virtual/mcp-data/secrets.yaml`. Before the deploy that removes them, push what is not yet on GitHub. On mcp-data:
 
 ```sh
 for d in /var/lib/kicad/*/; do echo "$d"; sudo git -C "$d" status --short; sudo git -C "$d" log --oneline --branches --not --remotes; done
@@ -592,14 +596,14 @@ Then for each project:
 
 1. Make it in the portal, as above, with the same repo. Add the new deploy key to the repo.
 2. In GitHub, remove the old deploy key (`kicad-<project>`).
-3. Remove `kicad-deploy-key-<project>` from the mcp VM's secrets:
+3. Remove `kicad-deploy-key-<project>` from the mcp-data VM's secrets:
 
 ```sh
-sops hosts/virtual/mcp/secrets.yaml
+sops hosts/virtual/mcp-data/secrets.yaml
 ```
 
 The `scratch` project had no repo: copy what is worth keeping from `/var/lib/kicad-sync-scratch/source.git` first.
-After the deploy, remove the old folders on mcp:
+After the deploy, remove the old folders on mcp-data:
 
 ```sh
 sudo rm -rf /var/lib/kicad /var/lib/kicad-sync-*
@@ -642,7 +646,7 @@ homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
 ```
 
 All of them run as `mcp-memory`. The backup takes the whole folder. A new namespace needs its port in the router's
-`labs: edge to mcp` rule, and `nix build .#mcp-json && install -m 644 result .mcp.json` when it is public. The edge's
+`labs: edge to mcp-data` rule, and `nix build .#mcp-json && install -m 644 result .mcp.json` when it is public. The edge's
 `docs` profile has `/memory/*`, so it covers new namespaces.
 
 ## context7 (8104)

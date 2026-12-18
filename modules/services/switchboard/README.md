@@ -7,7 +7,7 @@ session gets its own server process, its own workspace and its own git branch.
 |---|---|
 | Lab settings | `homelab.switchboard` (this directory) |
 | Package and module | `services.switchboard` from [Altirix/nix-packages](https://github.com/Altirix/nix-packages). Upstream `docs/` has all settings. |
-| Users | REA and KiCad on `rea`, the playwrights on `mcp-web` ([mcp/README.md](../mcp/README.md)) |
+| Users | REA and KiCad on `mcp-sandbox`, the playwrights on `mcp-web` as a remote runner of `mcp-sandbox` ([mcp/README.md](../mcp/README.md)) |
 
 ## Parts
 
@@ -16,14 +16,21 @@ session gets its own server process, its own workspace and its own git branch.
 | Gateway | The VM that runs the servers (`homelab.switchboard.gateway`, set by the kinds' modules) | MCP on 8400, the relay API on 8401, the portal on 8402 |
 | Runner | The same VM | Starts each session in a transient unit, with its sidecars in units beside it. As `switchboard-server`, or the kind's user (`runnerKinds.<kind>.user`) |
 | Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project |
+| Remote runner | Another VM (`homelab.switchboard.remoteRunner`, set by the kinds' modules) | Dials the gateway on 8403 over TLS and runs some of its kinds there, with their sidecars |
 
-The gateway's VM reaches nothing. The relay's VM opens the connection to the gateway, so the gateway needs no
-egress and holds no GitHub key.
+There is one gateway and one portal, on `mcp-sandbox`. The gateway's VM reaches nothing. The relay's VM and each remote
+runner open the connection to the gateway, so the gateway needs no egress and holds no GitHub key.
 
-| Host | Kinds | Relay |
-|---|---|---|
-| `rea` | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp` |
-| `mcp-web` | `playwright-chromium`, `playwright-firefox` (no projects) | None: nothing to push |
+| Host | Role | Kinds | Relay |
+|---|---|---|---|
+| `mcp-sandbox` | Gateway, portal, runner | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp-data` |
+| `mcp-web` | Remote runner `mcp-web` | `playwright-chromium`, `playwright-firefox` (no projects) | None: nothing to push |
+
+A remote runner's host sets its kinds in `remoteRunner.kinds.<kind>`: `gateway` (what a session is: capabilities,
+view, times, tool lists), `runner` (what runs: user, caps, server, sidecars) and `endpoint` (published at
+`/<kind>/mcp`). The gateway takes them from that host's config, so a new runner needs only its own host's change
+and a deploy of both. A remote kind can't have a git workspace, a relay or samples (upstream `docs/gateway.md`,
+section 16.3). Its sessions wait 2 minutes for a dropped connection, then the gateway parks them as `runner lost`.
 
 A module that adds kinds sets these:
 
@@ -33,19 +40,19 @@ A module that adds kinds sets these:
 | `gateway.endpoints.<kind>` | A kind with no projects, at `/<kind>/mcp` through agentgateway: `deny`, `timeout` |
 | `gateway.kinds.<kind>` | The kind's settings, as in upstream `docs/gateway.md` |
 | `gateway.runnerKinds.<kind>` | The runner's caps: `memoryMax`, `user`. The portal can only set lower values. |
-| `gateway.relaySecretsFile` | The sops file with the relay's secret. null: no relay. A kind with the `relay` capability needs it. |
+| `gateway.secretsFile` | The sops file with the gateway's secrets (below). Needed with a relay or a remote runner. |
 
 ## Access
 
 | Address | Sign-in | Who |
 |---|---|---|
 | `https://mcp.peacocks.me/<prefix>/<project>/mcp` | A bearer token per client (edge site `mcp`) | Agents |
-| `https://switchboard.peacocks.me/rea/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
-| `https://browser.peacocks.me/mcp-web/` | Kanidm (edge site `browser`, group `switchboard_admins`) | The owner, for the browsers' views |
+| `https://switchboard.peacocks.me/mcp-sandbox/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
 
 The edge sets `X-MCP-Client` (the token's client) and `X-Forwarded-User` (the Kanidm user). The gateway and the
 portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on
-the VM. An nftables table stops the sessions' users from reaching the three ports over loopback.
+the VM. An nftables table stops the sessions' users from reaching the gateway's ports over loopback. On a remote runner,
+upstream's table stops the kinds' users from reaching the gateway's 8403.
 
 ## Projects
 
@@ -59,24 +66,55 @@ Projects are data in the portal, not nix. Add, change and remove them there. No 
 ## Secrets
 
 The gateway and the relay share one secret per gateway, in `secrets/switchboard-<host>.yaml` (recipients in
-`.sops.yaml`: admin, the gateway's host, the relay's host). The key is `switchboard-relay-<host>`, 16 characters
-or more:
+`.sops.yaml`: admin, the gateway's host, the relay's host). The same file holds the key of the runners' listener.
+
+| Key | Format | Who uses it |
+|---|---|---|
+| `switchboard-relay-<host>` | `openssl rand -hex 32` | The gateway and the relay |
+| `switchboard-runners-key` | PEM, the listener's private key | The gateway |
+| `switchboard-runners-cert` | PEM, self-signed for `<host>.labs.internal` | The gateway |
+
+Each remote runner has its own file, `secrets/switchboard-runner-<runner>.yaml` (admin, the gateway's host, the
+runner's host):
+
+| Key | Format | Who uses it |
+|---|---|---|
+| `switchboard-runner-<runner>` | `openssl rand -hex 32`, one for each runner | The gateway and the runner |
+| `switchboard-runners-cert` | The same certificate as the gateway's | The runner, as its only CA |
+
+Make them, for the gateway `mcp-sandbox` and the runner `mcp-web`. The certificate and key:
 
 ```sh
-openssl rand -hex 32
-sops secrets/switchboard-rea.yaml
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=mcp-sandbox.labs.internal -addext subjectAltName=DNS:mcp-sandbox.labs.internal -keyout runners.key -out runners.crt
 ```
 
-The deploy keys are only in `/var/lib/switchboard-relay/keys` on the relay's VM (backed up).
+```sh
+sops secrets/switchboard-mcp-sandbox.yaml
+```
+
+```sh
+sops secrets/switchboard-runner-mcp-web.yaml
+```
+
+Paste the PEM files as YAML block strings (`switchboard-runners-key: |`; the lint checks the key's length), then
+delete `runners.key` and `runners.crt`. The deploy keys are only in `/var/lib/switchboard-relay/keys` on the relay's
+VM (backed up).
 
 ## Router
 
-`homelab-router apply` makes the edge's rules (8400, 8402 on each gateway) from the sites. The relay's rule is by hand, in
-Altirix/Mikrotik, for each gateway:
+`homelab-router apply` makes the edge's rules (8400, 8402 on each gateway) from the sites. The relay's and the runners' rules
+are by hand, in Altirix/Mikrotik, for each gateway:
 
 ```routeros
 /ip firewall filter
-add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp to rea relay" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp-data to mcp-sandbox relay" place-before=[find comment="labs: only home and tunnel in"]
+```
+
+And for each remote runner:
+
+```routeros
+/ip firewall filter
+add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to mcp-sandbox runners" place-before=[find comment="labs: only home and tunnel in"]
 ```
 
 ## Data

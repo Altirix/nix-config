@@ -1,5 +1,7 @@
 # Bifrost (modules/services/bifrost), one API for the model providers, on labs only. Open WebUI
 # (modules/services/open-webui), chat at chat.peacocks.me through the edge, uses it as its only backend.
+{ nodes, ... }:
+
 {
   system.stateVersion = "26.11";
 
@@ -18,21 +20,24 @@
     clients = {
       # The chat is for everyone signed in: OpenRouter only.
       open-webui.providers = [ "openrouter" ];
-      # Agents on the workstation: their worker models. A subscription CLI goes to its vendor directly, not here.
-      # TODO(owner): a Claude Code passthrough (providers.anthropic with no keys) failed a local test with Bifrost
-      # 2.3.2. Add "anthropic" here and that provider only after it works.
-      workstation.providers = [ "openrouter" ];
+      # The agents on dev (modules/services/code): their delegate models. A subscription CLI goes to its vendor
+      # directly, not here.
+      dev.providers = [ "openrouter" ];
     };
-    # The work zone, where Claude Code runs. Open WebUI on this host is let through anyway (127.0.0.1).
-    # TODO(owner): list the workstation's real source address here (the WSL distro's address as the gateway sees it,
-    # after the router/NAT). Until then its requests are refused (403) even with a valid key.
-    allowedClients = [ "10.100.3.0/24" ];
-    # Starting set, change freely: cheap models to take load off a Claude subscription. Clients ask for
-    # openrouter/<model>, Claude Code maps its tiers to these with ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL.
+    # dev, where the agents run. Open WebUI on this host is let through anyway (127.0.0.1).
+    allowedClients = [ nodes.dev.config.homelab.labs.address ];
+    # Cheap models to take load off the subscriptions. Clients ask for openrouter/<model>. The agents module's
+    # delegate models must be here (its build checks this). A `:free` model can log prompts: check its provider's
+    # terms on openrouter.ai before you add one.
     providers.openrouter.keys = [{
       name = "default";
       value = "env.OPENROUTER_API_KEY";
-      models = [ "qwen/qwen3-coder" "deepseek/deepseek-chat" "z-ai/glm-4.6" ];
+      models = [
+        "qwen/qwen4-35b-a3b" # delegate default
+        "z-ai/glm-5.3:free" # delegate fallback, free tier
+        "deepseek/deepseek-v4.1-flash" # delegate fallback, paid
+        "z-ai/glm-5.3" # chat, and an orchestrator with no subscription
+      ];
     }];
   };
 

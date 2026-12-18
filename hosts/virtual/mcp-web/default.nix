@@ -1,9 +1,7 @@
 # MCP servers that take untrusted input from the web (modules/services/mcp/README.md, Where servers run): pages
-# and their scripts, any URL, any file. Kept apart from the ones holding tokens and keys (hosts/virtual/mcp), with
+# and their scripts, any URL, any file. Kept apart from the ones holding tokens and keys (hosts/virtual/mcp-data), with
 # nothing worth taking and no way into the lab, only the internet.
 {
-  system.stateVersion = "26.05";
-
   # Headed browsers, a few sessions each with a display of its own, and SearXNG.
   homelab.vm = {
     cpus = 4;
@@ -16,8 +14,15 @@
     searxng = { enable = true; public = true; };
   };
 
-  # The playwrights, behind Switchboard: a browser and a display per session (servers/playwright.nix), the displays
-  # in the portal (browser.peacocks.me). Public with the tools reaching past the browser refused at the edge: Node in
-  # the server, files off the VM. Agents on the LAN (labs: agents to mcp-web) still have them.
-  homelab.mcp.playwright.browsers = [ "chromium" "firefox" ];
+  # The playwrights: a browser and a display per session (servers/playwright.nix). This VM is a remote runner of
+  # mcp-sandbox's Switchboard: it dials mcp-sandbox (`labs: mcp-web to mcp-sandbox runners`), and the sessions and their displays are in
+  # mcp-sandbox's portal (switchboard.peacocks.me). What reaches past the browser is refused for every client.
+  homelab.mcp.playwright = {
+    gateway = "mcp-sandbox";
+    browsers = [ "chromium" "firefox" ];
+  };
+
+  # Its only secret: the runner's token, shared with rea (modules/services/switchboard/README.md, Secrets).
+
+  system.stateVersion = "26.05";
 }

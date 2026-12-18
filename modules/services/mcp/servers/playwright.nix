@@ -2,6 +2,8 @@
 
 # The playwrights, behind Switchboard (modules/services/switchboard): a kind per browser, playwright-chromium and
 # playwright-firefox, an agent picks one by which it calls: a site that challenges one often lets the other through.
+# This VM is a remote runner of `gateway`'s Switchboard: the browsers run here, the sessions and the portal are the
+# gateway's.
 # Chromium and Firefox from nixpkgs, nothing downloaded. Each MCP session gets its own Playwright and browser, in a
 # systemd unit of its own, so agents never see each other's tabs, cookies or downloads.
 #
@@ -13,9 +15,9 @@
 # session's View in Switchboard's portal, solves it there, and the agent carries on with the clearance.
 #
 # file:// is blocked and uploads stay in roots the client declares, but browser_run_code runs any Node in the server
-# (its vm is no sandbox) and can't be turned off. The edge refuses it and the other tools that reach past the browser
-# (`deny`). The unit is the boundary for LAN agents, which have them: what the kind's user reads (the store,
-# world-readable /etc) can go wherever the VM reaches.
+# (its vm is no sandbox) and can't be turned off in Playwright. Switchboard hides it and the other tools that reach
+# past the browser (`tools.deny`), for every client. The unit is still the boundary: what the kind's user reads (the
+# store, world-readable /etc) can go wherever the VM reaches.
 let
   cfg = config.homelab.mcp.playwright;
 
@@ -32,8 +34,28 @@ let
 
   initScripts = { firefox = ../config/playwright-firefox-init.js; };
 
-  kind = browser: {
+  # The gateway's half of a kind: what a session is and how the portal shows it.
+  gatewayKind = {
     capabilities = [ "workspace" "sidecars" "view" ];
+    view = {
+      type = "vnc";
+      sidecar = "display";
+      web = "${pkgs.novnc}/share/webapps/novnc";
+    };
+    # What reaches past the browser: Node in the server (browser_run_code), files off the VM (browser_file_upload)
+    # and downloads into it (browser_install). A call of them never reaches the server.
+    tools.deny = [ "browser_run_code" "browser_file_upload" "browser_install" ];
+    inherit (cfg) maxSessions;
+    # A page load or a wait for a selector can take minutes, not hours.
+    callTimeout = "10m";
+    idleTimeout = "30m";
+  };
+
+  # The runner's half: what runs, as whom, with what caps.
+  runnerKind = browser: {
+    # Each browser's sessions as a user of its own, named in the egress log (config/egress.nft).
+    user = "mcp-playwright-${browser}";
+    inherit (cfg) memoryMax;
     # Snapshots, console logs and screenshots go to the session's workspace, gone with it.
     server = {
       command = [ (lib.getExe pkgs.playwright-mcp) "--browser" browser "--config" "${../config + "/playwright-${browser}.json"}" ]
@@ -57,15 +79,6 @@ let
     };
     # One /tmp for the browser and its display, no other session's.
     sharedTmp = true;
-    view = {
-      type = "vnc";
-      sidecar = "display";
-      web = "${pkgs.novnc}/share/webapps/novnc";
-    };
-    inherit (cfg) maxSessions;
-    # A page load or a wait for a selector can take minutes, not hours.
-    callTimeout = "10m";
-    idleTimeout = "30m";
   };
 
   kinds = map (b: "playwright-${b}") cfg.browsers;
@@ -74,6 +87,12 @@ in
   imports = [ ../../switchboard ];
 
   options.homelab.mcp.playwright = {
+    gateway = lib.mkOption {
+      type = lib.types.str;
+      example = "mcp-sandbox";
+      description = "The host whose Switchboard gateway the sessions belong to. This VM dials it (a remote runner).";
+    };
+
     browsers = lib.mkOption {
       type = lib.types.listOf (lib.types.enum [ "chromium" "firefox" ]);
       default = [ ];
@@ -95,18 +114,15 @@ in
   };
 
   config = lib.mkIf (cfg.browsers != [ ]) {
-    homelab.switchboard.gateway = {
+    homelab.switchboard.remoteRunner = {
       enable = true;
-      kinds = lib.genAttrs kinds (k: kind (lib.removePrefix "playwright-" k));
-      # Published (mcp.peacocks.me), the edge refuses what reaches past the browser: Node in the server
-      # (browser_run_code), files off the VM (browser_file_upload) and downloads into it (browser_install).
-      endpoints = lib.genAttrs kinds (_: {
-        deny = [ "browser_run_code" "browser_file_upload" "browser_install" ];
-        # Above the kind's callTimeout (10m).
-        timeout = "11m";
+      inherit (cfg) gateway;
+      kinds = lib.genAttrs kinds (k: {
+        gateway = gatewayKind;
+        runner = runnerKind (lib.removePrefix "playwright-" k);
+        # At /<kind>/mcp through agentgateway, which audits each call. Above the kind's callTimeout (10m).
+        endpoint.timeout = "11m";
       });
-      # Each browser's sessions as a user of its own, named in the egress log (config/egress.nft).
-      runnerKinds = lib.genAttrs kinds (k: { inherit (cfg) memoryMax; user = "mcp-${k}"; });
     };
 
     users.users = lib.genAttrs (map (k: "mcp-${k}") kinds) (u: {

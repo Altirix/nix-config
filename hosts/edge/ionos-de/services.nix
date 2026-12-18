@@ -64,8 +64,8 @@ in
         title = "Balance";
         description = "Bill splitting";
       };
-      browser.description = "The MCP playwrights' screens";
       chat.description = "Open WebUI";
+      code.description = "T3 Code, coding agents";
       inventree.description = "Parts and stock";
       ntfy.description = "Phone alerts";
       paperless.description = "Documents";
@@ -106,14 +106,14 @@ in
     mcp = {
       domains = [ "mcp.peacocks.me" ];
       https = true;
-      from = [ "mcp" "mcp-web" "rea" ];
+      from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
       audit = true;
       # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
       # the web with tools that push to git: a page an agent reads must not steer a push.
       profiles = {
         web = [ "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
         hw = [ "/kicad/*" "/jlcpcb/mcp" "/fdfdb/mcp" ]
-          ++ lib.optional nodes.mcp.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
+          ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
         rea = [ "/rea/*" ];
         docs = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
       };
@@ -124,19 +124,11 @@ in
       };
     };
 
-    # The playwrights' sessions and their displays: mcp-web's Switchboard portal (modules/services/mcp/README.md,
-    # Solving a challenge), signed in through Kanidm: the displays drive the browsers with no password of their own.
-    # Named here rather than published by mcp-web, whose publications are the token-checked MCP site's.
-    browser = portal "mcp-web" // {
-      domains = [ "browser.peacocks.me" ];
-      https = true;
-      sso = { title = "Browsers"; groups = [ "switchboard_admins" ]; };
-    };
-
-    # modules/services/switchboard: REA's portal, to add projects, upload samples and see sessions. Named here rather
+    # modules/services/switchboard: the portal, to add projects, upload samples, see sessions and open a browser's
+    # display (modules/services/mcp/README.md, Solving a challenge). Named here rather
     # than published by rea, whose publications are the token-checked MCP site's. The portal trusts the edge's
     # X-Forwarded-User, which the sign-in sets.
-    switchboard = portal "rea" // {
+    switchboard = portal "mcp-sandbox" // {
       domains = [ "switchboard.peacocks.me" ];
       https = true;
       # Projects, samples and drains: the owner only.
@@ -183,6 +175,14 @@ in
       https = true;
       from = [ "llm" ];
       sso.title = "Chat";
+    };
+
+    # modules/services/code: T3 Code on dev. Its own pairing as well, behind the sign-in.
+    code = {
+      domains = [ "code.peacocks.me" ];
+      https = true;
+      from = [ "dev" ];
+      sso.title = "Code";
     };
 
     # modules/services/partdb

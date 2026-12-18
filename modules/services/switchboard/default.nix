@@ -1,4 +1,4 @@
-{ config, inputs, lib, pkgs, ... }:
+{ config, inputs, lib, nodes, pkgs, ... }:
 
 # Switchboard (Altirix/switchboard): one MCP address per project for many agents, each session with its own server
 # process, workspace and git branch. Its package and module come from nix-packages (services.switchboard). This is
@@ -10,13 +10,31 @@
 #   data, added in the portal.
 # - `relay`: on a VM that reaches GitHub, never on the gateway's. It pulls each saved branch from the gateway, checks
 #   it and pushes it with a deploy key that it made itself for the project.
+# - `remoteRunner`: on another VM, which dials the gateway and runs some of its kinds there (the playwrights on
+#   mcp-web). The kinds are set on the runner's host; the gateway takes them from it (`nodes`), so one gateway and
+#   one portal serve every kind.
 let
   cfg = config.homelab.switchboard;
   gw = cfg.gateway;
   inherit (lib) mkOption types;
   hostName = config.networking.hostName;
-  relay = gw.relaySecretsFile != null;
-  ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort;
+  # A relay serves the gateway when a kind pushes.
+  relay = lib.any (k: lib.elem "relay" (k.capabilities or [ ])) (lib.attrValues gw.kinds);
+  rr = cfg.remoteRunner;
+
+  # Another host's config: a system of the flake (nixosConfigurations), or a node of a VM test.
+  nodeConfig = n: if nodes.${n} ? extendModules then nodes.${n}.config else nodes.${n};
+
+  # The remote runners that dial this host's gateway, by name, with their kinds.
+  runners = lib.listToAttrs (lib.concatMap
+    (n:
+      let r = (nodeConfig n).homelab.switchboard.remoteRunner or { enable = false; }; in
+      lib.optional (r.enable && r.gateway == hostName) (lib.nameValuePair r.name r))
+    (lib.attrNames nodes));
+  remote = runners != { };
+  remoteKinds = lib.foldl' (a: r: a // r.kinds) { } (lib.attrValues runners);
+
+  ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort ++ lib.optional remote gw.runnersPort;
 in
 {
   imports = [ inputs.nix-packages.nixosModules.switchboard ../web/publish.nix ../backup ];
@@ -81,12 +99,13 @@ in
         description = "The address that the portal shows for projects: <mcpBase>/<project>/mcp.";
       };
 
-      relaySecretsFile = mkOption {
+      secretsFile = mkOption {
         type = types.nullOr types.path;
         default = null;
         description = ''
-          sops file with the relay's secret under `switchboard-relay-<host>`, shared with the relay's VM. Null for a
-          gateway with no relay: no kind of it may then have the `relay` capability.
+          sops file with the gateway's secrets, shared with the relay's VM: `switchboard-relay-<host>` when a kind
+          has the `relay` capability, and `switchboard-runners-key` and `switchboard-runners-cert` when a remote
+          runner names this host.
         '';
       };
 
@@ -101,6 +120,51 @@ in
         default = { };
         description = "Each kind's unit caps (memoryMax, tasksMax), as in Switchboard's docs/nixos.md, section 4.";
       };
+
+      runnersPort = mkOption {
+        type = types.port;
+        default = 8403;
+        description = "The TLS listener that remote runners dial. Only their VMs may reach it (the router).";
+      };
+    };
+
+    remoteRunner = {
+      enable = lib.mkEnableOption "a Switchboard remote runner, which runs some kinds of another VM's gateway";
+
+      gateway = mkOption {
+        type = types.str;
+        example = "mcp-sandbox";
+        description = "The host whose gateway the runner dials, at <host>.labs.internal:<runnersPort>.";
+      };
+
+      name = mkOption {
+        type = types.strMatching "[a-z0-9-]+";
+        default = hostName;
+        defaultText = lib.literalExpression "config.networking.hostName";
+        description = "The runner's name in the gateway's config and the portal.";
+      };
+
+      kinds = mkOption {
+        type = types.attrsOf (types.submodule {
+          options = {
+            gateway = mkOption {
+              type = types.attrs;
+              description = "The kind as the gateway has it: capabilities, view, times. No server or sidecars.";
+            };
+            runner = mkOption {
+              type = types.attrs;
+              description = "The kind as the runner has it: user, memoryMax, server, sidecars, sharedTmp.";
+            };
+            endpoint = mkOption {
+              type = types.nullOr types.attrs;
+              default = null;
+              description = "The gateway's `endpoints.<kind>` for it: a kind with no projects, at /<kind>/mcp.";
+            };
+          };
+        });
+        default = { };
+        description = "The kinds that run here, as in Switchboard's docs/gateway.md, section 16.";
+      };
     };
 
     relay = {
@@ -108,7 +172,7 @@ in
 
       gateway = mkOption {
         type = types.str;
-        example = "rea";
+        example = "mcp-sandbox";
         description = "The host whose gateway the relay serves. Its relay API is http://<host>.labs.internal:<relayPort>.";
       };
 
@@ -129,8 +193,8 @@ in
     (lib.mkIf gw.enable (lib.mkMerge [
       {
         assertions = [{
-          assertion = relay || lib.all (k: !lib.elem "relay" (k.capabilities or [ ])) (lib.attrValues gw.kinds);
-          message = "switchboard: a kind with the relay capability needs homelab.switchboard.gateway.relaySecretsFile";
+          assertion = (relay || remote) -> gw.secretsFile != null;
+          message = "switchboard: a relay or a remote runner needs homelab.switchboard.gateway.secretsFile";
         }];
 
         services.switchboard = {
@@ -146,7 +210,7 @@ in
                 trustedProxies = config.homelab.publish.proxies ++ [ "127.0.0.1" ];
                 host = hostName;
               } // lib.optionalAttrs (gw.mcpBase != null) { inherit (gw) mcpBase; };
-              inherit (gw) kinds;
+              kinds = gw.kinds // lib.mapAttrs (_: k: k.gateway) remoteKinds;
             };
           };
           # Each session and each sidecar in its own unit: it sees only its own folder, not the relay's secret or
@@ -176,7 +240,8 @@ in
             # As the other MCP servers (homelab.mcp.servers.<name>.requestsPerMinute).
             requestsPerMinute = 120;
           })
-          gw.endpoints;
+          (gw.endpoints // lib.mapAttrs (_: k: { deny = [ ]; timeout = "1h"; } // k.endpoint)
+            (lib.filterAttrs (_: k: k.endpoint != null) remoteKinds));
 
         # The sessions run as the runner's user: they must not reach the gateway's listeners over loopback, where the
         # edge's token check and the router don't apply.
@@ -200,6 +265,35 @@ in
         networking.firewall.allowedTCPPorts = ports;
       }
 
+      (lib.mkIf remote {
+        services.switchboard.gateway = {
+          # mkDefault: a VM test puts its own files in, without sops.
+          runnersCertFile = lib.mkDefault config.sops.secrets.switchboard-runners-cert.path;
+          runnersKeyFile = lib.mkDefault config.sops.secrets.switchboard-runners-key.path;
+          runnerTokenFiles = lib.mapAttrs (n: _: lib.mkDefault config.sops.secrets."switchboard-runner-${n}".path) runners;
+          settings.runners = {
+            listen = "0.0.0.0:${toString gw.runnersPort}";
+            remote = lib.mapAttrs (_: r: { kinds = lib.attrNames r.kinds; }) runners;
+          };
+        };
+
+        sops.secrets = {
+          switchboard-runners-cert = {
+            sopsFile = gw.secretsFile;
+            restartUnits = [ "switchboard-gateway.service" ];
+          };
+          switchboard-runners-key = {
+            sopsFile = gw.secretsFile;
+            restartUnits = [ "switchboard-gateway.service" ];
+          };
+        } // lib.mapAttrs'
+          (n: _: lib.nameValuePair "switchboard-runner-${n}" {
+            sopsFile = ../../../secrets + "/switchboard-runner-${n}.yaml";
+            restartUnits = [ "switchboard-gateway.service" ];
+          })
+          runners;
+      })
+
       (lib.mkIf relay {
         services.switchboard.gateway = {
           # mkDefault: a VM test puts its own file in, without sops.
@@ -208,12 +302,40 @@ in
         };
 
         sops.secrets.switchboard-relay = {
-          sopsFile = gw.relaySecretsFile;
+          sopsFile = gw.secretsFile;
           key = "switchboard-relay-${hostName}";
           restartUnits = [ "switchboard-gateway.service" ];
         };
       })
     ]))
+
+    (lib.mkIf rr.enable (
+      let g = (nodeConfig rr.gateway).homelab.switchboard.gateway; in
+      {
+        services.switchboard.runner.remote = {
+          enable = true;
+          gateway = "https://${rr.gateway}.labs.internal:${toString g.runnersPort}";
+          inherit (rr) name;
+          # mkDefault: a VM test puts its own file in, without sops.
+          tokenFile = lib.mkDefault config.sops.secrets.switchboard-runner.path;
+          # The gateway's own certificate, self-signed for <gateway>.labs.internal, is the only CA.
+          caFile = lib.mkDefault config.sops.secrets.switchboard-runners-cert.path;
+          kinds = lib.mapAttrs (_: k: k.runner) rr.kinds;
+        };
+
+        sops.secrets = {
+          switchboard-runner = {
+            sopsFile = ../../../secrets + "/switchboard-runner-${rr.name}.yaml";
+            key = "switchboard-runner-${rr.name}";
+            restartUnits = [ "switchboard-remote-runner.service" ];
+          };
+          switchboard-runners-cert = {
+            sopsFile = ../../../secrets + "/switchboard-runner-${rr.name}.yaml";
+            restartUnits = [ "switchboard-remote-runner.service" ];
+          };
+        };
+      }
+    ))
 
     (lib.mkIf cfg.relay.enable {
       services.switchboard.relay = {
