@@ -70,7 +70,7 @@ The gateway and the relay share one secret per gateway, in `secrets/switchboard-
 
 | Key | Format | Who uses it |
 |---|---|---|
-| `switchboard-relay-<host>` | 16 characters or more | The gateway and the relay |
+| `switchboard-relay-<host>` | `openssl rand -hex 32` | The gateway and the relay |
 | `switchboard-runners-key` | PEM, the listener's private key | The gateway |
 | `switchboard-runners-cert` | PEM, self-signed for `<host>.labs.internal` | The gateway |
 
@@ -79,14 +79,10 @@ runner's host):
 
 | Key | Format | Who uses it |
 |---|---|---|
-| `switchboard-runner-<runner>` | 32 characters or more | The gateway and the runner |
+| `switchboard-runner-<runner>` | `openssl rand -hex 32`, one for each runner | The gateway and the runner |
 | `switchboard-runners-cert` | The same certificate as the gateway's | The runner, as its only CA |
 
-Make them, for the gateway `mcp-sandbox` and the runner `mcp-web`:
-
-```sh
-openssl rand -hex 32
-```
+Make them, for the gateway `mcp-sandbox` and the runner `mcp-web`. The certificate and key:
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=mcp-sandbox.labs.internal -addext subjectAltName=DNS:mcp-sandbox.labs.internal -keyout runners.key -out runners.crt
@@ -100,8 +96,9 @@ sops secrets/switchboard-mcp-sandbox.yaml
 sops secrets/switchboard-runner-mcp-web.yaml
 ```
 
-Paste the PEM files as YAML block strings (`switchboard-runners-key: |`), then delete `runners.key` and
-`runners.crt`. The deploy keys are only in `/var/lib/switchboard-relay/keys` on the relay's VM (backed up).
+Paste the PEM files as YAML block strings (`switchboard-runners-key: |`; the lint checks the key's length), then
+delete `runners.key` and `runners.crt`. The deploy keys are only in `/var/lib/switchboard-relay/keys` on the relay's
+VM (backed up).
 
 ## Router
 
