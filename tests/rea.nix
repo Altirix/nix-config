@@ -4,7 +4,8 @@ self:
 # REA as hosts/virtual/rea runs it (homelab.mcp.rea): Switchboard's gateway and runner, driven from `client`, which
 # stands in for the edge (it is in homelab.publish.proxies). Projects are made and samples uploaded in the portal,
 # each MCP session gets its own REA in a unit of its own, and sessions reach neither another project's samples nor
-# the gateway over loopback. rea-migrate moves the old layout over. No relay: the push is Switchboard's own VM test.
+# the gateway over loopback. KiCad has a project there too, with its API server as a sidecar. rea-migrate moves the
+# old layout over. No relay: the push is Switchboard's own VM test.
 let
   hello = lib.getExe pkgs.hello;
 in
@@ -30,6 +31,8 @@ in
         firmware = true;
         memoryMax = "3G";
       };
+      # KiCad shares rea's gateway, as on the real host.
+      homelab.mcp.kicad.enable = true;
       homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
       # A test secret in place of the sops one (secrets/switchboard-rea.yaml).
       homelab.switchboard.gateway.relaySecretsFile = pkgs.writeText "unused" "";
@@ -41,8 +44,8 @@ in
       networking.nftables.enable = true;
       users.users.admin.isNormalUser = true;
 
-      # Each session's Ghidra takes a 2G heap, the JVMs are slow without KVM.
-      virtualisation.memorySize = 6144;
+      # Each session's Ghidra takes a 2G heap, the JVMs are slow without KVM; then a KiCad.
+      virtualisation.memorySize = 8192;
       virtualisation.cores = 4;
       virtualisation.diskSize = 4096;
     };
@@ -112,6 +115,20 @@ in
         with subtest("scratch kind"):
             [(text, err)] = call("rea-scratch", [("binary_session", {})])
             assert not err, text
+
+        with subtest("kicad: a project made in the portal, its files, a shell and KiCad's API"):
+            client.succeed(f"curl -fsS {owner} -X POST -d '{{\"name\": \"board\", \"kind\": \"kicad\"}}' {portal}/api/v1/projects")
+            out = call("board", [
+                ("file_write", {"path": "notes.md", "content": "first\n"}),
+                ("file_read", {"path": "notes.md"}),
+                ("file_read", {"path": "../../../etc/passwd"}),
+                ("shell_run", {"command": "kicad-cli version && ngspice -v >/dev/null && echo shell-ok"}),
+                ("kicad_ipc", {"command": "GetVersion"}),
+            ])
+            for text, _ in out:
+                print(f"kicad: {text[:300]!r}")
+            assert [err for _, err in out] == [False, False, True, False, False], out
+            assert "first" in out[1][0] and "shell-ok" in out[3][0] and '"major": 10' in out[4][0], out
     finally:
         print(rea.succeed("journalctl -u 'switchboard-*' -u 'run-*' -o cat | tail -n 60"))
 

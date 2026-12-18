@@ -6,10 +6,12 @@
   "freeDisk": {
     "checks": [
       "mcp",
+      "playwright",
       "rea"
     ],
     "hosts": [
       "mcp",
+      "mcp-web",
       "onyx",
       "quartz",
       "rea",

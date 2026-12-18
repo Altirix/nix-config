@@ -4,9 +4,13 @@
 { config, lib, nodes, ... }:
 
 let
-  mcpWeb = nodes.mcp-web.config;
-  # A playwright's noVNC view on mcp-web (modules/services/mcp/servers/playwright.nix).
-  view = browser: "http://${mcpWeb.homelab.labs.address}:${toString mcpWeb.homelab.mcp.playwright.${browser}.viewPort}/";
+  # A host's Switchboard portal (modules/services/switchboard), for an sso site.
+  portal = host:
+    let c = nodes.${host}.config; in
+    {
+      upstream = "http://${c.homelab.labs.address}:${toString c.homelab.switchboard.gateway.portalPort}";
+      maxBodySize = c.homelab.publish.maxBodySize;
+    };
 in
 {
   # auth.peacocks.me, and sign-in for the `sso` sites (modules/services/sso).
@@ -120,34 +124,24 @@ in
       };
     };
 
-    # The playwrights' displays (modules/services/mcp/README.md, Solving a challenge), signed in through Kanidm: they
-    # drive the browsers with no password of their own. Named here rather than published by mcp-web, whose
-    # publications are the token-checked MCP site's.
-    browser = {
+    # The playwrights' sessions and their displays: mcp-web's Switchboard portal (modules/services/mcp/README.md,
+    # Solving a challenge), signed in through Kanidm: the displays drive the browsers with no password of their own.
+    # Named here rather than published by mcp-web, whose publications are the token-checked MCP site's.
+    browser = portal "mcp-web" // {
       domains = [ "browser.peacocks.me" ];
       https = true;
-      sso.title = "Browsers";
-      # A page linking to both views (browser/index.html), behind the sign-in like the views.
-      root = "${./browser}";
-      locations = {
-        "/chromium/" = view "chromium";
-        "/firefox/" = view "firefox";
-      };
+      sso = { title = "Browsers"; groups = [ "switchboard_admins" ]; };
     };
 
     # modules/services/switchboard: REA's portal, to add projects, upload samples and see sessions. Named here rather
     # than published by rea, whose publications are the token-checked MCP site's. The portal trusts the edge's
     # X-Forwarded-User, which the sign-in sets.
-    switchboard =
-      let rea = nodes.rea.config; in
-      {
-        domains = [ "switchboard.peacocks.me" ];
-        https = true;
-        # Projects, samples and drains: the owner only.
-        sso = { title = "Switchboard"; groups = [ "switchboard_admins" ]; };
-        upstream = "http://${rea.homelab.labs.address}:${toString rea.homelab.switchboard.gateway.portalPort}";
-        maxBodySize = rea.homelab.publish.maxBodySize;
-      };
+    switchboard = portal "rea" // {
+      domains = [ "switchboard.peacocks.me" ];
+      https = true;
+      # Projects, samples and drains: the owner only.
+      sso = { title = "Switchboard"; groups = [ "switchboard_admins" ]; };
+    };
 
     # modules/services/balance. No sign-in in front: it has no accounts, a group opens with its link, for people who
     # aren't in Kanidm too.

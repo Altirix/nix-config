@@ -31,7 +31,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, bearer tokens
                          or Kanidm sign-in), klipper/ (config/mainsail.cfg),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
-                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, REA behind Switchboard;
+                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, REA, KiCad and the playwrights behind Switchboard;
                          what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
                          switchboard/ (Switchboard: one MCP address per project, a session each, projects in its portal),
                          monitoring/ (journal and metrics from every host, collector.nix: VictoriaLogs,

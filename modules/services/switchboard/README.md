@@ -7,29 +7,45 @@ session gets its own server process, its own workspace and its own git branch.
 |---|---|
 | Lab settings | `homelab.switchboard` (this directory) |
 | Package and module | `services.switchboard` from [Altirix/nix-packages](https://github.com/Altirix/nix-packages). Upstream `docs/` has all settings. |
-| Users | REA ([mcp/README.md](../mcp/README.md), rea). KiCad waits for runner sidecars (0.4). |
+| Users | REA and KiCad on `rea`, the playwrights on `mcp-web` ([mcp/README.md](../mcp/README.md)) |
 
 ## Parts
 
 | Part | Where | What it does |
 |---|---|---|
-| Gateway | The VM that runs the servers (`homelab.switchboard.gateway`, set by the kind's module) | MCP on 8400, the relay API on 8401, the portal on 8402 |
-| Runner | The same VM | Starts each session in a transient unit, as `switchboard-server`, with a tmpfs state folder |
+| Gateway | The VM that runs the servers (`homelab.switchboard.gateway`, set by the kinds' modules) | MCP on 8400, the relay API on 8401, the portal on 8402 |
+| Runner | The same VM | Starts each session in a transient unit, with its sidecars in units beside it. As `switchboard-server`, or the kind's user (`runnerKinds.<kind>.user`) |
 | Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project |
 
 The gateway's VM reaches nothing. The relay's VM opens the connection to the gateway, so the gateway needs no
 egress and holds no GitHub key.
+
+| Host | Kinds | Relay |
+|---|---|---|
+| `rea` | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp` |
+| `mcp-web` | `playwright-chromium`, `playwright-firefox` (no projects) | None: nothing to push |
+
+A module that adds kinds sets these:
+
+| Option | What |
+|---|---|
+| `gateway.prefixes` | Paths the edge sends to the gateway whole, for kinds with projects: `/rea`, `/kicad` |
+| `gateway.endpoints.<kind>` | A kind with no projects, at `/<kind>/mcp` through agentgateway: `deny`, `timeout` |
+| `gateway.kinds.<kind>` | The kind's settings, as in upstream `docs/gateway.md` |
+| `gateway.runnerKinds.<kind>` | The runner's caps: `memoryMax`, `user`. The portal can only set lower values. |
+| `gateway.relaySecretsFile` | The sops file with the relay's secret. null: no relay. A kind with the `relay` capability needs it. |
 
 ## Access
 
 | Address | Sign-in | Who |
 |---|---|---|
 | `https://mcp.peacocks.me/<prefix>/<project>/mcp` | A bearer token per client (edge site `mcp`) | Agents |
-| `https://switchboard.peacocks.me/<host>/` | Kanidm (edge site `switchboard`) | The owner |
+| `https://switchboard.peacocks.me/rea/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
+| `https://browser.peacocks.me/mcp-web/` | Kanidm (edge site `browser`, group `switchboard_admins`) | The owner, for the browsers' views |
 
 The edge sets `X-MCP-Client` (the token's client) and `X-Forwarded-User` (the Kanidm user). The gateway and the
 portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on
-the VM. An nftables table stops the sessions' user from reaching the three ports over loopback.
+the VM. An nftables table stops the sessions' users from reaching the three ports over loopback.
 
 ## Projects
 
@@ -55,7 +71,7 @@ The deploy keys are only in `/var/lib/switchboard-relay/keys` on the relay's VM 
 
 ## Router
 
-`homelab-router apply` makes the edge's rule (8400, 8402) from the sites. The relay's rule is by hand, in
+`homelab-router apply` makes the edge's rules (8400, 8402 on each gateway) from the sites. The relay's rule is by hand, in
 Altirix/Mikrotik, for each gateway:
 
 ```routeros

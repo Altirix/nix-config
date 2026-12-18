@@ -1,20 +1,29 @@
 _:
 
-# REA with dynamic analysis: it runs the samples it's given, so it's alone on its own VM and its root is reset
-# from a snapshot after use (modules/services/mcp/README.md). Root in the VM is assumed lost, so nothing in here
-# contains it: the router drops every connection it opens and only lets the edge in on 8400 (MCP) and
-# 8402 (portal), and the mcp VM's relay on 8401. The only
-# REA: one per agent session, behind Switchboard, its state under /var/lib/rea on its own volume (storage.nix), so
-# resets keep it.
+# REA with dynamic analysis, and KiCad, behind Switchboard: a server per agent session. REA runs the samples it's
+# given, so it's alone on its own VM and its root is reset from a snapshot after use (modules/services/mcp/README.md).
+# Root in the VM is assumed lost, so nothing in here contains it: the router drops every connection it opens and only
+# lets the edge in on 8400 (MCP) and 8402 (portal), and the mcp VM's relay on 8401. Switchboard's state lives under
+# /var/lib/rea on its own volume (storage.nix), so resets keep it.
 {
   homelab.mcp.rea = {
     enable = true;
     dynamic = true;
     firmware = true;
-    # 24G VM: a dozen sessions with Ghidra open at 1G (~1.5G each with the JVM's overhead).
+    # Ghidra open at 1G is ~1.5G a session with the JVM's overhead.
     ghidraHeap = "1G";
     memoryMax = "3G";
   };
+
+  # KiCad projects too, at /kicad/<project>/mcp (servers/kicad.nix), with routing: differential pairs and length
+  # tuning for the boards' display lanes, and KiCadRoutingTools.
+  homelab.mcp.kicad = {
+    enable = true;
+    mode = "experimental";
+  };
+
+  # REA's sessions at 3G and KiCad's at 6G, a few of each at once.
+  homelab.vm.memory = "32GiB";
 
   # Its only secret: the relay's, shared with the mcp VM, where the relay runs (modules/services/switchboard). The
   # sessions can't read it (the runner), root can. Samples run here.

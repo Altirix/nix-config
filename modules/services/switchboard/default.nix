@@ -4,15 +4,19 @@
 # process, workspace and git branch. Its package and module come from nix-packages (services.switchboard). This is
 # the lab's part, README.md:
 #
-# - `gateway`: on the VM that runs the servers. The runner starts each session in a transient unit of its own. The
-#   edge publishes the MCP listener under `prefix` and names the client (X-MCP-Client). Projects are data, added in
-#   the portal.
+# - `gateway`: on the VM that runs the servers. The runner starts each session, and each of its sidecars, in a
+#   transient unit of its own. The edge publishes the MCP listener under each of `prefixes` (projects) and at each
+#   of `endpoints` (kinds with no projects, through agentgateway), and names the client (X-MCP-Client). Projects are
+#   data, added in the portal.
 # - `relay`: on a VM that reaches GitHub, never on the gateway's. It pulls each saved branch from the gateway, checks
 #   it and pushes it with a deploy key that it made itself for the project.
 let
   cfg = config.homelab.switchboard;
+  gw = cfg.gateway;
   inherit (lib) mkOption types;
   hostName = config.networking.hostName;
+  relay = gw.relaySecretsFile != null;
+  ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort;
 in
 {
   imports = [ inputs.nix-packages.nixosModules.switchboard ../web/publish.nix ../backup ];
@@ -21,10 +25,35 @@ in
     gateway = {
       enable = lib.mkEnableOption "a Switchboard gateway with its runner";
 
-      prefix = mkOption {
-        type = types.strMatching "/[a-z0-9-]+";
-        example = "/rea";
-        description = "Path on the front door: <prefix>/<project>/mcp, and <prefix>/<kind>/mcp for a kind with no projects.";
+      prefixes = mkOption {
+        type = types.listOf (types.strMatching "/[a-z0-9-]+");
+        default = [ ];
+        example = [ "/rea" ];
+        description = ''
+          Paths on the front door for the gateway's projects: <prefix>/<project>/mcp. Each one reaches every project
+          of the gateway, so the edge's profiles keep clients apart only by prefix.
+        '';
+      };
+
+      endpoints = mkOption {
+        type = types.attrsOf (types.submodule {
+          options.deny = mkOption {
+            type = types.listOf types.str;
+            default = [ ];
+            description = "Tools that the edge refuses and leaves out of the tool list (agentgateway).";
+          };
+          options.timeout = mkOption {
+            type = types.str;
+            default = "1h";
+            description = "The edge's timeout for one request. Keep it above the kind's callTimeout.";
+          };
+        });
+        default = { };
+        example = { playwright-chromium.deny = [ "browser_run_code" ]; };
+        description = ''
+          Kinds with no projects, by name, published at /<kind>/mcp through agentgateway, which audits each call and
+          refuses the `deny` tools.
+        '';
       };
 
       port = mkOption {
@@ -45,9 +74,20 @@ in
         description = "The portal. Only the front door may reach it.";
       };
 
+      mcpBase = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "https://mcp.example.com/rea";
+        description = "The address that the portal shows for projects: <mcpBase>/<project>/mcp.";
+      };
+
       relaySecretsFile = mkOption {
-        type = types.path;
-        description = "sops file with the relay's secret under `switchboard-relay-<host>`, shared with the relay's VM.";
+        type = types.nullOr types.path;
+        default = null;
+        description = ''
+          sops file with the relay's secret under `switchboard-relay-<host>`, shared with the relay's VM. Null for a
+          gateway with no relay: no kind of it may then have the `relay` capability.
+        '';
       };
 
       kinds = mkOption {
@@ -59,7 +99,7 @@ in
       runnerKinds = mkOption {
         type = types.attrsOf types.attrs;
         default = { };
-        description = "Each kind's unit limits (memoryMax, tasksMax), as in Switchboard's docs/nixos.md, section 4.";
+        description = "Each kind's unit caps (memoryMax, tasksMax), as in Switchboard's docs/nixos.md, section 4.";
       };
     };
 
@@ -86,70 +126,94 @@ in
   };
 
   config = lib.mkMerge [
-    (lib.mkIf cfg.gateway.enable {
-      services.switchboard = {
-        gateway = {
-          enable = true;
-          # mkDefault: a VM test puts its own file in, without sops.
-          relaySecretFile = lib.mkDefault config.sops.secrets.switchboard-relay.path;
-          settings = {
-            listen = "0.0.0.0:${toString cfg.gateway.port}";
-            # Only the front door names the client: from anywhere else, the gateway ignores X-MCP-Client.
-            trustedProxies = config.homelab.publish.proxies;
-            relay.listen = "0.0.0.0:${toString cfg.gateway.relayPort}";
-            portal = {
-              listen = "0.0.0.0:${toString cfg.gateway.portalPort}";
-              # And the host itself, for root's scripts (rea-migrate). The sessions can't reach it (nftables below).
-              trustedProxies = config.homelab.publish.proxies ++ [ "127.0.0.1" ];
-              host = hostName;
+    (lib.mkIf gw.enable (lib.mkMerge [
+      {
+        assertions = [{
+          assertion = relay || lib.all (k: !lib.elem "relay" (k.capabilities or [ ])) (lib.attrValues gw.kinds);
+          message = "switchboard: a kind with the relay capability needs homelab.switchboard.gateway.relaySecretsFile";
+        }];
+
+        services.switchboard = {
+          gateway = {
+            enable = true;
+            settings = {
+              listen = "0.0.0.0:${toString gw.port}";
+              # Only the front door names the client: from anywhere else, the gateway ignores X-MCP-Client.
+              trustedProxies = config.homelab.publish.proxies;
+              portal = {
+                listen = "0.0.0.0:${toString gw.portalPort}";
+                # And the host itself, for root's scripts (rea-migrate). The sessions can't reach it (nftables below).
+                trustedProxies = config.homelab.publish.proxies ++ [ "127.0.0.1" ];
+                host = hostName;
+              } // lib.optionalAttrs (gw.mcpBase != null) { inherit (gw) mcpBase; };
+              inherit (gw) kinds;
             };
-            inherit (cfg.gateway) kinds;
+          };
+          # Each session and each sidecar in its own unit: it sees only its own folder, not the relay's secret or
+          # other sessions.
+          runner = {
+            enable = true;
+            kinds = gw.runnerKinds;
           };
         };
-        # Each session in its own unit: it sees only its own folder, not the relay's secret or other sessions.
-        runner = {
-          enable = true;
-          kinds = cfg.gateway.runnerKinds;
+
+        homelab.publish.locations = lib.listToAttrs
+          (map
+            (prefix: lib.nameValuePair "${prefix}/" {
+              inherit (gw) port;
+              path = "/";
+              # Decompiles, firmware unpacks and board routing take long.
+              timeout = "1h";
+            })
+            gw.prefixes)
+        # Not through agentgateway: projects come and go without a deploy, and Switchboard audits each call itself.
+        // lib.mapAttrs'
+          (kind: e: lib.nameValuePair "/${kind}/mcp" {
+            inherit (gw) port;
+            path = "/${kind}/mcp";
+            mcp = true;
+            inherit (e) deny timeout;
+            # As the other MCP servers (homelab.mcp.servers.<name>.requestsPerMinute).
+            requestsPerMinute = 120;
+          })
+          gw.endpoints;
+
+        # The sessions run as the runner's user: they must not reach the gateway's listeners over loopback, where the
+        # edge's token check and the router don't apply.
+        networking.nftables.tables.switchboard-local = {
+          family = "inet";
+          content = ''
+            chain output {
+              type filter hook output priority 0; policy accept;
+              meta skuid "${config.services.switchboard.runner.user}" tcp dport { ${lib.concatMapStringsSep ", " toString ports} } reject
+            }
+          '';
         };
-      };
-
-      sops.secrets.switchboard-relay = {
-        sopsFile = cfg.gateway.relaySecretsFile;
-        key = "switchboard-relay-${hostName}";
-        restartUnits = [ "switchboard-gateway.service" ];
-      };
-
-      # Every project and kind under the prefix, as Switchboard serves them. Not through agentgateway: projects
-      # come and go without a deploy, and Switchboard audits each call itself.
-      homelab.publish.locations."${cfg.gateway.prefix}/" = {
-        inherit (cfg.gateway) port;
-        path = "/";
-        # Decompiles and firmware unpacks take long.
-        timeout = "1h";
-      };
-
-      # The sessions run as the runner's user: they must not reach the gateway's listeners over loopback, where the
-      # edge's token check and the router don't apply.
-      networking.nftables.tables.switchboard-local = {
-        family = "inet";
-        content = ''
-          chain output {
-            type filter hook output priority 0; policy accept;
-            meta skuid "${config.services.switchboard.runner.user}" tcp dport { ${lib.concatMapStringsSep ", " toString
-              [ cfg.gateway.port cfg.gateway.relayPort cfg.gateway.portalPort ]} } reject
-          }
+        # The build's ruleset check has no such user.
+        networking.nftables.preCheckRuleset = ''
+          sed 's/"${config.services.switchboard.runner.user}"/root/g' -i ruleset.conf
         '';
-      };
-      # The build's ruleset check has no such user.
-      networking.nftables.preCheckRuleset = ''
-        sed 's/"${config.services.switchboard.runner.user}"/root/g' -i ruleset.conf
-      '';
 
-      # Sessions' work that the relay has not pushed yet, and the samples.
-      homelab.backup.paths = [ config.services.switchboard.gateway.settings.stateDir ];
+        # Sessions' work that the relay has not pushed yet, and the samples.
+        homelab.backup.paths = [ config.services.switchboard.gateway.settings.stateDir ];
 
-      networking.firewall.allowedTCPPorts = [ cfg.gateway.port cfg.gateway.relayPort cfg.gateway.portalPort ];
-    })
+        networking.firewall.allowedTCPPorts = ports;
+      }
+
+      (lib.mkIf relay {
+        services.switchboard.gateway = {
+          # mkDefault: a VM test puts its own file in, without sops.
+          relaySecretFile = lib.mkDefault config.sops.secrets.switchboard-relay.path;
+          settings.relay.listen = "0.0.0.0:${toString gw.relayPort}";
+        };
+
+        sops.secrets.switchboard-relay = {
+          sopsFile = gw.relaySecretsFile;
+          key = "switchboard-relay-${hostName}";
+          restartUnits = [ "switchboard-gateway.service" ];
+        };
+      })
+    ]))
 
     (lib.mkIf cfg.relay.enable {
       services.switchboard.relay = {

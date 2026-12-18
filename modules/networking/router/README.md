@@ -93,7 +93,7 @@ Run `apply` after each of these:
 |---|---|
 | A new host | Adds its DNS name |
 | A site on the edge that takes `from` a new host | Adds `nix-config: labs: edge to <host>` |
-| A new published port: an MCP server with `public = true`, a KiCad or REA project | Changes the ports of the host's rule |
+| A new published port: an MCP server with `public = true`, a Switchboard gateway | Changes the ports of the host's rule |
 | A host or a port removed | Removes the name, the rule or the port |
 | A marked name or rule that was changed or moved by hand | Changes it back |
 
