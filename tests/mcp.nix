@@ -6,7 +6,7 @@ self:
 # The VMs have no internet, so tools are only called where they stay on the test network.
 let
   servers = host: lib.filterAttrs (_: s: s.enable) self.nixosConfigurations.${host}.config.homelab.mcp.servers;
-  enabled = lib.attrNames (servers "mcp" // servers "mcp-web");
+  enabled = lib.attrNames (servers "mcp-data" // servers "mcp-web");
   # And a memory namespace of the test's own, beside the default graph.
   checked = enabled ++ lib.optional (lib.elem "memory" enabled) "memory-t";
 
