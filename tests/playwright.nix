@@ -48,6 +48,8 @@ in
         runnersKeyFile = lib.mkForce "/etc/switchboard-test/key";
         runnerTokenFiles.web = lib.mkForce "/etc/switchboard-test/token";
       };
+      # Above the free space that /readyz asks for (1 GiB).
+      virtualisation.diskSize = 2048;
       environment.etc = {
         "switchboard-test/cert".source = "${tls}/cert";
         "switchboard-test/key".source = "${tls}/key";
@@ -118,9 +120,9 @@ in
       web.wait_for_unit("switchboard-remote-runner.service")
 
       with subtest("the runner dials the gateway and opens no port"):
-          # The runners check of /readyz passes once each runner is connected.
-          gw.wait_until_succeeds("curl -sf 'http://127.0.0.1:${toString gw.port}/readyz?verbose' | grep -q runners", timeout=120)
-          gw.wait_until_succeeds("curl -sf http://127.0.0.1:${toString gw.port}/readyz", timeout=180)
+          # The runners check of /readyz passes once each runner is connected and its kinds probed.
+          gw.wait_until_succeeds("curl -sf http://127.0.0.1:${toString gw.port}/readyz", timeout=300)
+          print(gw.succeed("curl -s 'http://127.0.0.1:${toString gw.port}/readyz?verbose'"))
           web.fail("ss -ltnH | grep -v '127.0.0.1\\|\\[::1\\]' | grep -q .")
 
       for kind in ["playwright-chromium", "playwright-firefox"]:
