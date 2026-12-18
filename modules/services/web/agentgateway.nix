@@ -4,8 +4,115 @@
 # nginx's locations for them proxy to it (default.nix).
 let
   cfg = config.homelab.web;
-  inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes gatewayPort;
+  inherit (import ./sites.nix { inherit config lib nodes; }) authSites gatewayRoutes gatewayPort probePort probeClient;
   statsPort = 15020;
+
+  # The issuers' signing keys. A URL is fetched to a file here (mcp-jwks below), so agentgateway starts without the
+  # issuer, and the build can check the config against a stub.
+  jwksDir = "/var/lib/mcp-jwks";
+  jwksUrls = lib.mapAttrs (_: s: s.mcpAuth.jwks) (lib.filterAttrs (_: s: !lib.hasPrefix "/" s.mcpAuth.jwks) authSites);
+  jwksFile = site: jwks: if lib.hasPrefix "/" jwks then jwks else "${jwksDir}/${site}.json";
+
+  # Who a request is, for the rate limits, which run before the routes' transformations: the token's subject, or the
+  # scope that nginx's check of a scope key named. Logs and metrics read X-MCP-Client, which every route sets.
+  identity = ''default(jwt.sub, default("scope:" + request.headers["x-switchboard-scope"], ""))'';
+  client = ''default(request.headers["x-mcp-client"], "")'';
+  scopeHeader = "x-switchboard-scope";
+  wellKnown = "/.well-known/oauth-protected-resource";
+
+  # A prefix ending in / is a tree (Switchboard's projects), anything else one endpoint.
+  pathMatch = prefix: if lib.hasSuffix "/" prefix then { pathPrefix = prefix; } else { exact = prefix; };
+
+  # What every route of an endpoint shares: its timeout, its upstreams, its denied tools and its rate limit.
+  common = r: lib.foldl' lib.recursiveUpdate
+    {
+      # The route's own timeout (`limits`): 1h for tool calls that take as long as they take (a schematic render,
+      # REA's decompiles), minutes for quick ones. Its own default cuts them off at 10s. Same as nginx in front.
+      policies.timeout = {
+        requestTimeout = r.timeout;
+        backendRequestTimeout = r.timeout;
+        responseIdleTimeout = r.timeout;
+      };
+      backends =
+        if r.mcp then [{ mcp.targets = map (t: { inherit (t) name; mcp.host = t.url; }) r.targets; }]
+        else
+          let m = builtins.match "http://([^/]+)(/.*)" (lib.head r.targets).url; in
+          [{ host = lib.elemAt m 0; }];
+    }
+    [
+      (lib.optionalAttrs (!r.mcp) {
+        # Plain HTTP (Switchboard's projects): the prefix becomes the upstream's path.
+        policies.urlRewrite.path.prefix = lib.elemAt (builtins.match "http://[^/]+(/.*)" (lib.head r.targets).url) 0;
+      })
+      (lib.optionalAttrs (lib.any (t: t.deny != [ ]) r.targets) {
+        # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
+        # One rule: a tool passes when any rule matches.
+        policies.mcpAuthorization.rules = [
+          (lib.concatMapStringsSep " && "
+            (t: ''!(mcp.tool.target == "${t.name}" && mcp.tool.name in ${builtins.toJSON t.deny})'')
+            (lib.filter (t: t.deny != [ ]) r.targets))
+        ];
+      })
+      (lib.optionalAttrs (r.requestsPerMinute != null) {
+        # A bucket per client for this route. Past it, a JSON-RPC error with HTTP 200.
+        policies.localRateLimit = [{
+          maxTokens = r.requestsPerMinute;
+          tokensPerFill = r.requestsPerMinute;
+          fillInterval = "60s";
+          key = identity;
+        }];
+      })
+    ];
+
+  # An endpoint's routes. Without `mcpAuth`, one that names nobody. With it, one that takes an access token with a
+  # profile's scope (401 with where to get one, 403 without the scope), and one for a scope key, matched by the scope
+  # that only nginx sets after its check. The upstream sees neither credential, only X-MCP-Client.
+  routesOf = r:
+    if r.auth == null then [
+      (lib.recursiveUpdate (common r) {
+        inherit (r) name;
+        gateways = "mcp";
+        matches = [{ path = pathMatch r.prefix; }];
+        policies.transformations.request.remove = [ "x-mcp-client" scopeHeader ];
+      })
+    ] else [
+      (lib.recursiveUpdate (common r) {
+        inherit (r) name;
+        gateways = "mcp";
+        # The RFC 9728 metadata too: agentgateway answers it from the route's mcpAuthentication.
+        matches = [{ path = pathMatch r.prefix; } { path = pathMatch "${wellKnown}${r.prefix}"; }];
+        policies = {
+          mcpAuthentication = {
+            inherit (r.auth) issuer;
+            audiences = [ r.auth.audience ];
+            jwks.file = jwksFile r.site r.auth.jwks;
+            # `resource` is left out: agentgateway gives the URL the client asked for, as RFC 9728 wants.
+            resourceMetadata = {
+              scopes_supported = r.auth.scopes;
+              bearer_methods_supported = [ "header" ];
+            };
+          };
+          # Kanidm puts the scopes in one string. A location of no profile opens to nobody.
+          authorization.rules = [
+            (if r.auth.scopes == [ ] then "false"
+            else lib.concatMapStringsSep " || " (sc: ''jwt.scope.matches("(^| )${lib.escapeRegex sc}( |$)")'') r.auth.scopes)
+          ];
+          transformations.request = {
+            remove = [ "authorization" scopeHeader ];
+            set.x-mcp-client = "jwt.sub";
+          };
+        };
+      })
+    ] ++ lib.optional r.auth.keys (lib.recursiveUpdate (common r) {
+      name = "${r.name}-key";
+      gateways = "mcp";
+      matches = [{ path = pathMatch r.prefix; headers = [{ name = scopeHeader; value.regex = ".+"; }]; }];
+      policies.transformations.request = {
+        # Switchboard's gateway checks the scope again, and names the session's client after it.
+        remove = [ "authorization" ] ++ lib.optional (!r.auth.project) scopeHeader;
+        set.x-mcp-client = ''"scope:" + request.headers["${scopeHeader}"]'';
+      };
+    });
 
   gatewayConfig = {
     config = {
@@ -13,82 +120,68 @@ let
       readinessAddr = "off";
       # Its Prometheus metrics, scraped by vmagent (modules/services/monitoring).
       statsAddr = "127.0.0.1:${toString statsPort}";
-      # Every series names the client, as nginx put it in X-Web-User (token client or signed-in user, `mcp-probe` for
-      # the probe). The values are the lab's clients, a short list.
-      metrics.fields.add.client = ''request.headers["x-web-user"]'';
+      # Every series names the client. The values are the lab's users and scopes, and the probe: a short list.
+      metrics.fields.add.client = client;
       logging.format = "json";
     };
     # MCP messages are buffered whole to read them, results run to megabytes (REA's decompiles, browser screenshots).
     frontendPolicies.http.maxBufferSize = 64 * 1024 * 1024;
-    # nginx names the client (token-check.conf) or user in X-Web-User, nothing else sets it.
     frontendPolicies.accessLog = {
-      add."web.user" = ''request.headers["x-web-user"]'';
+      add."mcp.client" = client;
     } // lib.optionalAttrs (config.homelab.monitoring.insertUrl != null) {
       otlp = {
         host = lib.removePrefix "http://" config.homelab.monitoring.insertUrl;
         protocol = "http";
         path = "/insert/opentelemetry/v1/logs";
         fields.add = {
-          "web.user" = ''request.headers["x-web-user"]'';
+          "mcp.client" = client;
           "mcp.arguments" = "mcp.tool.arguments";
           "mcp.result" = "mcp.tool.result";
           "mcp.error" = "mcp.tool.error";
         };
       };
     };
-    # Loopback only, for nginx: nothing reaches the endpoints behind it without nginx's token check, whatever the
-    # firewall allows.
-    gateways.mcp = {
-      port = gatewayPort;
-      bindAddress = "127.0.0.1";
-      protocol = "HTTP";
+    # Loopback only. nginx sends everything to `mcp`, and nothing reaches an endpoint behind it without its check.
+    # The probe has `probe`, which nginx never uses.
+    gateways = {
+      mcp = {
+        port = gatewayPort;
+        bindAddress = "127.0.0.1";
+        protocol = "HTTP";
+      };
+      probe = {
+        port = probePort;
+        bindAddress = "127.0.0.1";
+        protocol = "HTTP";
+      };
     };
-    routes = map
-      (r: lib.foldl' lib.recursiveUpdate
-        {
-          inherit (r) name;
-          gateways = "mcp";
-          matches = [{ path.pathPrefix = r.prefix; }];
-          # The route's own timeout (`limits`): 1h for tool calls that take as long as they take (a schematic render,
-          # REA's decompiles), minutes for quick ones. Its own default cuts them off at 10s. Same as nginx in front.
-          policies.timeout = {
-            requestTimeout = r.timeout;
-            backendRequestTimeout = r.timeout;
-            responseIdleTimeout = r.timeout;
-          };
-          backends = [{ mcp.targets = [{ name = r.target; mcp.host = r.url; }]; }];
-        }
-        [
-          (lib.optionalAttrs (r.deny != [ ]) {
-            # Every tool but these: agentgateway refuses them and leaves them out of tools/list.
-            policies.mcpAuthorization.rules = [ "!(mcp.tool.name in ${builtins.toJSON r.deny})" ];
-          })
-          (lib.optionalAttrs (r.requestsPerMinute != null) {
-            # A bucket per client (nginx's X-Web-User) for this route. Past it, a JSON-RPC error with HTTP 200.
-            policies.localRateLimit = [{
-              maxTokens = r.requestsPerMinute;
-              tokensPerFill = r.requestsPerMinute;
-              fillInterval = "60s";
-              key = ''request.headers["x-web-user"]'';
-            }];
-          })
-          (lib.optionalAttrs (r.clients != null) {
-            # Only the token clients whose profiles reach the route, as nginx named them (403 otherwise). nginx
-            # checked first: this holds if its map ever lets more through. No header, no match: refused.
-            policies.authorization.rules = [ ''request.headers["x-web-user"] in ${builtins.toJSON r.clients}'' ];
-          })
-        ])
-      gatewayRoutes;
+    routes = lib.concatMap routesOf gatewayRoutes
+      ++ map
+      (r: lib.recursiveUpdate (common r) {
+        name = "${r.name}-probe";
+        gateways = "probe";
+        matches = [{ path = pathMatch r.prefix; }];
+        policies.transformations.request.set.x-mcp-client = ''"${probeClient}"'';
+      })
+      (lib.filter (r: r.probe) gatewayRoutes);
   };
   inherit (homelabPackages) agentgateway;
-  # Checked by agentgateway itself at build, a config it would refuse never deploys.
+  # Checked by agentgateway itself at build, a config it would refuse never deploys. The fetched keys aren't there
+  # yet: the check reads a stub in their place.
   gatewayConfigFile = pkgs.runCommand "agentgateway.yaml"
     {
       config = (pkgs.formats.yaml { }).generate "agentgateway-unchecked.yaml" gatewayConfig;
     } ''
-    ${lib.getExe agentgateway} --validate-only -f "$config"
+    sed 's|${jwksDir}/[^ ]*\.json|${./config/jwks-stub.json}|g' "$config" > checked.yaml
+    ${lib.getExe agentgateway} --validate-only -f checked.yaml
     cp "$config" $out
   '';
+
+  fetchJwks = pkgs.writeShellApplication {
+    name = "mcp-jwks";
+    runtimeInputs = [ pkgs.curl pkgs.jq pkgs.coreutils ];
+    text = builtins.readFile ./scripts/mcp-jwks.sh;
+  };
 in
 {
   config = lib.mkIf (cfg.enable && gatewayRoutes != [ ]) {
@@ -100,11 +193,61 @@ in
     # Requests, tool calls and errors per route, next to the host's own metrics.
     homelab.monitoring.metrics.scrape.agentgateway.port = statsPort;
 
+    # The issuers' keys: at boot, then hourly. A failed fetch keeps the last keys. New keys restart agentgateway
+    # (mcp-jwks.path), which reads them only at start.
+    systemd.services.mcp-jwks = lib.mkIf (jwksUrls != { }) {
+      description = "The MCP issuers' signing keys, for agentgateway";
+      startLimitIntervalSec = 0;
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.mapAttrsToList (site: url: "${lib.getExe fetchJwks} ${url} ${jwksDir}/${site}.json") jwksUrls;
+        # Without any keys yet (the first boot, the issuer down), again until it has them.
+        Restart = "on-failure";
+        RestartSec = 30;
+        # Not a DynamicUser: its state would be under /var/lib/private, which agentgateway's own user can't read.
+        # Root without capabilities, writing only there.
+        CapabilityBoundingSet = "";
+        PrivateDevices = true;
+        PrivateTmp = true;
+        StateDirectory = "mcp-jwks";
+        StateDirectoryMode = "0755";
+        UMask = "0022";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        NoNewPrivileges = true;
+        # AF_UNIX for name lookups (nscd).
+        RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" ];
+      };
+    };
+    systemd.timers.mcp-jwks = lib.mkIf (jwksUrls != { }) {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "0";
+        OnUnitActiveSec = "1h";
+      };
+    };
+    systemd.paths.mcp-jwks = lib.mkIf (jwksUrls != { }) {
+      wantedBy = [ "multi-user.target" ];
+      pathConfig = {
+        PathChanged = map (site: "${jwksDir}/${site}.json") (lib.attrNames jwksUrls);
+        Unit = "agentgateway-restart.service";
+      };
+    };
+    systemd.services.agentgateway-restart = lib.mkIf (jwksUrls != { }) {
+      description = "Restart agentgateway for new signing keys";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.systemd}/bin/systemctl try-restart agentgateway.service";
+      };
+    };
+
     systemd.services.agentgateway = {
       description = "agentgateway, the audited sites' MCP endpoints";
       wantedBy = [ "multi-user.target" ];
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ] ++ lib.optional (jwksUrls != { }) "mcp-jwks.service";
+      after = [ "network-online.target" ] ++ lib.optional (jwksUrls != { }) "mcp-jwks.service";
       serviceConfig = {
         ExecStart = "${lib.getExe agentgateway} -f ${gatewayConfigFile}";
         DynamicUser = true;

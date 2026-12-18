@@ -43,37 +43,113 @@ let
           and uploads pass straight through. Redirects to the path of the upstream go back under the prefix.
         '';
       };
-      tokens = mkOption {
-        type = types.nullOr (types.either (types.listOf types.str) (types.attrsOf (types.listOf types.str)));
+      mcpAuth = mkOption {
+        type = types.nullOr (types.submodule {
+          options = {
+            issuer = mkOption {
+              type = types.str;
+              example = "https://auth.example.com/oauth2/openid/mcp";
+              description = "The OAuth issuer whose access tokens open the site. Clients are sent there (RFC 9728).";
+            };
+            audience = mkOption {
+              type = types.str;
+              example = "mcp";
+              description = "The `aud` a token must have: the issuer's client id.";
+            };
+            jwks = mkOption {
+              type = types.str;
+              example = "https://auth.example.com/oauth2/openid/mcp/public_key.jwk";
+              description = "Where agentgateway gets the issuer's signing keys: a URL, or a path to a file.";
+            };
+            profiles = mkOption {
+              type = types.attrsOf (types.submodule ({ name, ... }: {
+                options = {
+                  scope = mkOption {
+                    type = types.strMatching "[a-z0-9_]+:[a-z0-9_]+";
+                    default = "mcp:${name}";
+                    description = "The OAuth scope that opens the profile. The issuer grants it to a group.";
+                  };
+                  description = mkOption {
+                    type = types.str;
+                    default = name;
+                    description = "What the profile's servers do, for Switchboard's Scopes page.";
+                  };
+                  paths = mkOption {
+                    type = types.listOf types.str;
+                    example = [ "/searxng/mcp" "/browser-*/mcp" ];
+                    description = ''
+                      `locations` prefixes of the profile. An item is a prefix, or a pattern where `*` matches any
+                      characters, `/` included. Each item must match a location.
+                    '';
+                  };
+                  combined = mkOption {
+                    type = types.bool;
+                    default = true;
+                    description = ''
+                      Also serve the profile's MCP endpoints as one, at /<profile>/mcp, with each tool's name after its
+                      endpoint's (`searxng_search`). A profile whose locations are not all MCP endpoints sets false.
+                    '';
+                  };
+                  key = mkOption {
+                    type = types.bool;
+                    default = true;
+                    description = ''
+                      A Switchboard scope key may open the profile (`scopeKeys`): it is a profile on the Scopes page. A
+                      profile of Switchboard's own projects sets false: a scope holds them as members.
+                    '';
+                  };
+                  web = mkOption {
+                    type = types.bool;
+                    default = false;
+                    description = "Its tools read untrusted content from the web. Switchboard keeps it from `data`.";
+                  };
+                  data = mkOption {
+                    type = types.bool;
+                    default = false;
+                    description = "Its tools reach the owner's private data. Switchboard keeps it from `web`.";
+                  };
+                };
+              }));
+              default = { };
+              description = "Named sets of `locations`, each opened by its own scope.";
+            };
+            scopeKeys = mkOption {
+              type = types.nullOr (types.submodule {
+                options = {
+                  check = mkOption {
+                    type = types.str;
+                    example = "http://192.0.2.12:8402/_scope/check";
+                    description = "Switchboard's check of a scope key, on the hub's portal listener.";
+                  };
+                  projects = mkOption {
+                    type = types.attrsOf types.str;
+                    default = { };
+                    example = { "/rea/" = "/lab/"; };
+                    description = ''
+                      `locations` prefixes of Switchboard's projects, each to the hub's prefix of their gateway. The
+                      check gets the path under the hub's prefix, and agentgateway passes the scope on to the gateway,
+                      which checks it again.
+                    '';
+                  };
+                };
+              });
+              default = null;
+              description = ''
+                Switchboard 0.5 scope keys (`Bearer sbk_...`) beside the tokens. nginx asks `check` for each request
+                with one: 200 names the scope, 401 or 403 is the answer. A scope opens its projects and the profiles
+                with `key` that the owner ticks in the portal. null takes no keys.
+              '';
+            };
+          };
+        });
         default = null;
-        example = { laptop = [ "docs" ]; agent = [ "web" "docs" ]; };
         description = ''
-          Clients with a bearer token each, read from <site>-token-<client> in the secrets.yaml of the host. Tokens
-          are hex, because nginx matches them case-insensitively. `locations` answer 401 without a token. The upstream
-          never sees the token, and the access log names the client. Remove a client and its secret to revoke it.
-          Edit the secret to rotate it. null checks no tokens.
-
-          A list of clients gives each client every location. An attribute set gives each client the locations of
-          its `profiles`, by name: other locations answer 403. On `audit` sites agentgateway also refuses them.
-        '';
-      };
-      profiles = mkOption {
-        type = types.attrsOf (types.listOf types.str);
-        default = { };
-        example = { web = [ "/fetch/mcp" "/playwright-*/mcp" ]; };
-        description = ''
-          Named groups of `locations` prefixes, for `tokens` clients. An item is a prefix, or a pattern where `*`
-          matches any characters, `/` included. Each item must match a location.
-        '';
-      };
-      oauth = mkOption {
-        type = types.bool;
-        default = false;
-        description = ''
-          Make `locations` an OAuth protected resource (MCP authorization). Without an access token from one of the
-          `oauth` issuers, they answer 401. The 401 points to /.well-known/oauth-protected-resource/<path> (RFC 9728),
-          which tells where to get a token. oauth2-proxy checks the token. The upstream never sees it, and the access
-          log names the user. It is ready for MCP to use instead of `tokens`, but not used yet.
+          OAuth for an `audit` site's `locations` (MCP authorization), checked by agentgateway. A request needs an
+          access token from `issuer` with the scope of a profile that holds the location, or a scope key
+          (`scopeKeys`). Without one it answers 401, pointing to /.well-known/oauth-protected-resource/<path>
+          (RFC 9728). With the wrong scope it answers 403. The upstream never sees the token or the key. agentgateway
+          names the user (the token's `sub`) or `scope:<name>` to the upstream in X-MCP-Client, and in its log. null
+          checks nothing.
         '';
       };
       sso = mkOption {
@@ -212,28 +288,36 @@ in
       '';
     };
 
-    oauth = {
-      issuer = mkOption {
-        type = types.str;
-        description = ''
-          Issuer of the `oauth` client, e.g. Kanidm's https://auth.example.com/oauth2/openid/<client>. `oauth` sites
-          also send clients there (RFC 9728), with the scopes to ask for.
-        '';
-      };
-      clientId = mkOption {
-        type = types.str;
-        description = "The client whose access tokens open `oauth` sites. The issuer decides who gets a token.";
-      };
-      scopes = mkOption {
-        type = types.listOf types.str;
-        default = [ "openid" ];
-        description = "Scopes that `oauth` sites tell clients to ask for.";
-      };
-      extraIssuers = mkOption {
-        type = types.attrsOf types.str;
-        default = { };
-        description = "More clients whose bearer tokens count, issuer to client id.";
-      };
+    switchboardProfiles = mkOption {
+      readOnly = true;
+      default = lib.foldl'
+        (all: s: all // lib.mapAttrs
+          (n: p: {
+            inherit (p) description web data;
+            # The combined endpoint too, which a key reaches like the profile's own.
+            paths = p.paths ++ lib.optional p.combined "/${n}/mcp";
+          })
+          (lib.filterAttrs (_: p: p.key) s.mcpAuth.profiles))
+        { }
+        (lib.filter (s: s.mcpAuth != null && s.mcpAuth.scopeKeys != null) (lib.attrValues config.homelab.web.sites));
+      description = ''
+        The profiles that scope keys may open, for Switchboard's `gateway.profiles` on the hub:
+        name to { description; paths; web; data; }.
+      '';
+    };
+
+    mcpScopes = mkOption {
+      readOnly = true;
+      default = lib.foldl'
+        (all: s: lib.recursiveUpdate all {
+          ${s.mcpAuth.audience} = lib.mapAttrs (_: p: p.scope) s.mcpAuth.profiles;
+        })
+        { }
+        (lib.filter (s: s.mcpAuth != null) (lib.attrValues config.homelab.web.sites));
+      description = ''
+        The scopes that `mcpAuth` sites need, client (`audience`) to profile to scope. The issuer reads them to grant
+        each scope to the profile's group.
+      '';
     };
   };
 }

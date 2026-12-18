@@ -10,7 +10,7 @@ import urllib.parse
 import http.client
 from concurrent.futures import ThreadPoolExecutor
 
-# The name agentgateway knows the probe by (homelab.web.probe), in its log and its rules.
+# The probe's name for the servers. agentgateway names it mcp-probe on the probe's own listener.
 USER = "mcp-probe"
 TIMEOUT = 60
 
@@ -31,7 +31,7 @@ def read(res, want):
 def probe(base, prefix):
     """Number of tools the endpoint lists. Raises on any HTTP or JSON-RPC error."""
     url = urllib.parse.urlsplit(base)
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "X-Web-User": USER}
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 
     def post(message):
         conn = http.client.HTTPConnection(url.hostname, url.port, timeout=TIMEOUT)

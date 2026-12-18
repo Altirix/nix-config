@@ -94,7 +94,7 @@ before the push, or on a branch against where it left `main`.
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
 | `mcp`, `rea`, `playwright` | the MCP servers, REA and KiCad, and the playwrights on a remote runner, in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
-| `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
+| `web` | the edge's front door: MCP auth (Kanidm tokens, scope keys), `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, only through its site; Kanidm's app list sends the browser home, its other pages pass through |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |

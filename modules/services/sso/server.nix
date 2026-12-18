@@ -9,11 +9,15 @@ let
 
   # The gateways' sso sites, client -> { title; groups; domain; }.
   siteClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.ssoClients) { } cfg.gateways;
-  # The groups sites and `mcp` use, and web_users (sso sites' default) even before one does. Kanidm's module
-  # refuses people in any other, a typo fails the build.
+  # The gateways' `mcpAuth` sites, client -> profile -> scope (homelab.web.mcpScopes).
+  mcpClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.mcpScopes) { } cfg.gateways;
+  # A profile's group: its members get the profile's scope.
+  mcpGroup = profile: "mcp_${profile}";
+  # The groups sites, apps and MCP's profiles use, and web_users (sso sites' default) even before one does. Kanidm's
+  # module refuses people in any other, a typo fails the build.
   groups = lib.unique ([ "web_users" ] ++ lib.concatMap (c: c.groups) (lib.attrValues siteClients)
     ++ lib.concatMap (a: a.groups) (lib.attrValues cfg.apps)
-    ++ lib.optional cfg.mcp "mcp_users");
+    ++ lib.concatMap (c: map mcpGroup (lib.attrNames c)) (lib.attrValues mcpClients));
 in
 {
   imports = [ ../web/publish.nix ../backup ];
@@ -70,8 +74,8 @@ in
             type = types.listOf types.str;
             default = [ "web_users" ];
             description = ''
-              Groups of the person: the groups that the `sso` sites of the gateways name, and mcp_users for MCP
-              (with `mcp`).
+              Groups of the person: the groups that the `sso` sites of the gateways and the apps name, and
+              mcp_<profile> for each MCP profile that the person may use.
             '';
           };
         };
@@ -114,10 +118,6 @@ in
         https://<domain>/oauth2/openid/<client>.
       '';
     };
-
-    # The clients MCP's OAuth sign-in needs (modules/services/mcp/README.md), ready before mcp.peacocks.me switches
-    # from bearer tokens.
-    mcp = lib.mkEnableOption "Kanidm's clients for MCP: mcp (Claude's connectors) and mcp-cli (Claude Code)";
   };
 
   config = lib.mkIf cfg.enable {
@@ -170,24 +170,22 @@ in
             originLanding = "${a.url}/";
             scopeMaps = lib.genAttrs a.groups (_: [ "openid" ]);
           })
-          cfg.apps // lib.optionalAttrs cfg.mcp {
-          # Claude's connectors (claude.ai, the apps). Its secret is Kanidm's own, README.md.
-          mcp = {
+          cfg.apps // lib.mapAttrs
+          (_: profiles: {
+            # Each gateway's `mcpAuth` site: Claude's connectors and Claude Code, with PKCE and no secret, so one
+            # client serves both (modules/services/mcp/README.md). A member of mcp_<profile> gets the profile's scope.
             displayName = "MCP";
-            originUrl = [ "https://claude.ai/api/mcp/auth_callback" "https://claude.com/api/mcp/auth_callback" ];
-            originLanding = "https://claude.ai/";
-            scopeMaps.mcp_users = [ "openid" ];
-          };
-          # Claude Code, PKCE without a secret and a callback on any localhost port.
-          mcp-cli = {
-            displayName = "MCP (Claude Code)";
             public = true;
             enableLocalhostRedirects = true;
-            originUrl = "http://localhost/callback";
-            originLanding = "http://localhost/";
-            scopeMaps.mcp_users = [ "openid" ];
-          };
-        };
+            originUrl = [
+              "https://claude.ai/api/mcp/auth_callback"
+              "https://claude.com/api/mcp/auth_callback"
+              "http://localhost/callback"
+            ];
+            originLanding = "https://claude.ai/";
+            scopeMaps = lib.mapAttrs' (profile: scope: lib.nameValuePair (mcpGroup profile) [ "openid" scope ]) profiles;
+          })
+          mcpClients;
       };
     };
 

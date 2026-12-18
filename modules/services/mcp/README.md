@@ -2,7 +2,7 @@
 
 `homelab.mcp.servers` runs MCP servers for agents, each as its own `mcp-<name>` unit and port. stdio servers
 sit behind mcp-proxy: streamable HTTP on `http://<host>:<port>/mcp`, SSE on `/sse`. Nothing authenticates, so
-the router decides who reaches which port (Altirix/Mikrotik), and only the edge's nginx (with tokens) puts the low-risk
+the router decides who reaches which port (Altirix/Mikrotik), and only the edge (with sign-in) puts the low-risk
 ones on the internet (From outside). The VMs open every port they serve: a firewall on a VM is gone with root
 on it, so none of what keeps them apart lives there. stdio servers share one process, and with it any state,
 between clients. They run on labs, split by what a compromise of one gives away (Where servers run).
@@ -19,7 +19,7 @@ A VM is the boundary: servers on one share its egress, its root and whatever its
 | VM | Address | Servers | Why there |
 |----|---------|---------|-----------|
 | `hosts/virtual/mcp-data` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router, Switchboard's relay | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the deploy keys, the router's export), only talk to known APIs |
-| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng; playwright-chromium, playwright-firefox (a Switchboard remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
+| `hosts/virtual/mcp-web` | `10.100.1.13` | searxng; playwright-chromium, playwright-firefox (a Switchboard remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
 | `hosts/virtual/mcp-sandbox` | `10.100.1.12` | rea, KiCad; the Switchboard gateway and portal of all three (8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
 
 A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp-data` otherwise, on a VM of
@@ -60,18 +60,11 @@ Who gets in, and what they open, is on the router. `homelab-router apply` makes 
 each VM publishes ([modules/networking/router/README.md](../../networking/router/README.md)): `nix-config: labs: edge to mcp-data` (the public
 servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to mcp-sandbox`. The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
 (no other tunnel peer reaches either VM), `labs: mcp-sandbox opens nothing` (not the router, labs, home or out the
-tunnel) and `labs: nothing private` (mcp and mcp-web reach the internet, for context7, nixos, fetch, searxng and the playwrights,
+tunnel) and `labs: nothing private` (mcp-data and mcp-web reach the internet, for context7, nixos, searxng and the playwrights,
 but never home, mgmt, labs or the edge's tunnel address). ssh from home still reaches them for deploys (`labs: home ssh, rdp`).
 
-Agents on the LAN that should reach the servers directly (every port, the playwrights included; their views are in the portal),
-one per machine, just above `labs: only home and tunnel in`:
-
-```routeros
-/ip firewall filter
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.11 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp-data" place-before=[find comment="labs: only home and tunnel in"]
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.13 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp-web" place-before=[find comment="labs: only home and tunnel in"]
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.12 protocol=tcp dst-port=8400 comment="labs: agents to mcp-sandbox" place-before=[find comment="labs: only home and tunnel in"]
-```
+Agents reach the servers only through the edge (From outside), on the LAN too. A direct rule would skip the sign-in,
+the audit and the denied tools.
 
 The `mcp-data` VM uses `1.1.1.1` for DNS, so it needs nothing from the router itself but time. Every labs NIC drops
 IPv6 today (`ipv6_filtering`, no pinned v6 address); if labs ever carries IPv6, the same holds for v6 or a VM with
@@ -89,84 +82,77 @@ ever masquerades into labs, the edge arrives as `10.100.0.1` instead of `10.0.0.
 
 ## From outside
 
-The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router; fetch,
-searxng and the playwrights on `mcp-web`; REA and KiCad on `mcp-sandbox`) are published (`homelab.publish`), and the edge's `mcp` site
+The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router; searxng and
+the playwrights on `mcp-web`; REA and KiCad on `mcp-sandbox`) are published (`homelab.publish`), and the edge's `mcp` site
 (`hosts/edge/ionos-de/services.nix`, `from = [ "mcp-data" "mcp-web" "mcp-sandbox" ]`)
 serves them at `https://mcp.peacocks.me/<server>/mcp`, proxied over the tunnel (streamable
 HTTP only, SSE is deprecated). A server's `edgeDeny` tools are refused there and left out of its tool list
 (agentgateway): the playwrights' reach past the browser, Node in the server (`browser_run_code`), files off the VM
 (`browser_file_upload`) and downloads into it (`browser_install`). Their views are in the Switchboard portal
-behind Kanidm (Solving a challenge). Every
-request needs `Authorization: Bearer <token>`, one token per client in `hosts/edge/ionos-de/secrets.yaml` so each
-can be revoked, and the access log (the journal's `nginx_access`, on to the monitoring VM) names the client. OAuth
-sign-in through Kanidm (`modules/services/sso`) is ready to replace the tokens later (`oauth` in place of `tokens` on
-the site, its `mcp` and `mcp-cli` clients already exist), MCP doesn't use it yet. The router only lets the edge's tunnel
-address `10.0.0.1` in on the exposed servers' ports (`nix-config: labs: edge to mcp-data`), so a compromised edge still
-doesn't reach the others. Never add a wireguard forward to `10.100.1.11`, `.12` or `.13`: forwards arrive from
-`10.0.0.1` too and would skip the token. Exposing another server takes both: `public = true` on it, and
-`homelab-router apply`, which adds its port to its VM's `nix-config: labs: edge to` rule.
+behind Kanidm (Solving a challenge). The router only lets the edge's tunnel address `10.0.0.1` in on the exposed
+servers' ports (`nix-config: labs: edge to mcp-data`), so a compromised edge still doesn't reach the others. Never add
+a wireguard forward to `10.100.1.11`, `.12` or `.13`: forwards arrive from `10.0.0.1` too and would skip the sign-in.
+Exposing another server takes both: `public = true` on it, and `homelab-router apply`, which adds its port to its
+VM's `nix-config: labs: edge to` rule.
 
-REA and KiCad are also routed, `https://mcp.peacocks.me/rea/` and `/kicad/` → their VM's Switchboard
-`10.100.1.12:8400`, on the same token. It runs code a caller hands it but reaches nothing (no secrets, the router drops what it opens,
-snapshot reset), so a leaked token lands in a dead-end sandbox. That rests on `labs: mcp-sandbox opens nothing`
+REA and KiCad are also routed, `https://mcp.peacocks.me/rea/<project>/mcp` and `/kicad/<project>/mcp` → mcp-sandbox's
+Switchboard `10.100.1.12:8400`. It runs code a caller hands it but reaches nothing (no secrets, the router drops what
+it opens, snapshot reset), so a leaked key lands in a dead-end sandbox. That rests on `labs: mcp-sandbox opens nothing`
 being live, and covering IPv6 too if labs carries it.
 
-Each client reaches only the endpoints of its profiles (`profiles` on the site: `web`, `hw`, `rea` and `docs`,
-[web/README.md](../web/README.md), Profiles). Others answer 403, at nginx and at agentgateway. `cloud` has all
-four. To add a client, see [web/README.md](../web/README.md), Add a client.
+### Who gets in
 
-Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add a
-token per client named in the site's `tokens` (`openssl rand -hex 32`), add the router rules (Altirix/Mikrotik), deploy `mcp-data`, then
-`ionos-de`. ionos-de doesn't build with the tokens missing.
+The site has `mcpAuth` ([web/README.md](../web/README.md), MCP auth). A request needs one of these:
+
+| Client | Credential | Opens |
+|---|---|---|
+| claude.ai, the Claude apps, Claude Code on a laptop | Sign-in with Kanidm (OAuth, client `mcp`). The client does it by itself on the first 401. | The profiles of the person's `mcp_<profile>` groups |
+| An agent on one project, a cloud session | A Switchboard scope key, `Authorization: Bearer sbk_...` | The scope's projects, and the profiles ticked on it |
+
+| Profile | Servers | Endpoint of all of them | Kind |
+|---|---|---|---|
+| `web` | searxng, playwright-chromium, playwright-firefox | `/web/mcp` | reads the web |
+| `hw` | jlcpcb, fdfdb, digikey | `/hw/mcp` | private data (keys) |
+| `docs` | nixos, context7, time, paperless, memory | `/docs/mcp` | private data |
+| `projects` | `/rea/*`, `/kicad/*` | none | Switchboard's projects |
+
+A web profile and a data profile or a project never go in one scope: Switchboard refuses it. A person can have both
+kinds of group. Each server also has its own endpoint, `/<server>/mcp`, in the same profile. The router endpoint is
+in no profile: nothing outside opens it.
+
+Make a scope key in the portal: `https://switchboard.peacocks.me/mcp-sandbox/scopes`. A new project gets one of its
+own. The key shows once. Revoke or rotate it there. The edge stops an old key within 30 seconds. No deploy.
+
+Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add the router
+rules (Altirix/Mikrotik), deploy `auth` (the `mcp` client and the `mcp_*` groups), `mcp-data`, `mcp-sandbox`, then
+`ionos-de`.
+
+Check from anywhere, without a credential (401 and the metadata URL), then with a scope key:
 
 ```sh
-sops hosts/edge/ionos-de/secrets.yaml   # mcp-token-cloud: <hex>
+curl -i https://mcp.peacocks.me/docs/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 ```
-
-Revoke one by removing it from the site's `tokens` and from `hosts/edge/ionos-de/secrets.yaml`, rotate one by
-editing the secret alone (nginx reloads on deploy). Check from anywhere:
 
 ```sh
-curl -i https://mcp.peacocks.me/time/mcp -H "Authorization: Bearer $MCP_TOKEN" \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+curl -i https://mcp.peacocks.me/docs/mcp -H "Authorization: Bearer $SWITCHBOARD_KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 ```
 
-Claude Code on a laptop, per server:
+claude.ai: Settings, Connectors, Add custom connector, URL `https://mcp.peacocks.me/docs/mcp` (and `/web/mcp`,
+`/hw/mcp`), OAuth client ID `mcp`, no secret. It signs in with Kanidm.
+
+Claude Code on a laptop, then `/mcp` to sign in:
 
 ```sh
-claude mcp add --transport http time https://mcp.peacocks.me/time/mcp --header "Authorization: Bearer $MCP_TOKEN"
+claude mcp add --transport http docs https://mcp.peacocks.me/docs/mcp --client-id mcp
 ```
 
-Or in a repo's `.mcp.json`, reading the token from the environment when Claude Code starts. This repo's own
-`.mcp.json` leaves out the `headers`, for cloud sessions (below). It lists every endpoint the edge publishes and is
-generated (`mcp-json.nix`): after adding or removing a server or project, run
-`nix build .#mcp-json && install -m 644 result .mcp.json`. The lint check fails until you do.
+This repo's `.mcp.json` lists the combined endpoints. It is generated (`mcp-json.nix`): after adding or removing a
+profile, run `nix build .#mcp-json && install -m 644 result .mcp.json`. The lint check fails until you do.
 
-```json
-{
-  "mcpServers": {
-    "nixos": {
-      "type": "http",
-      "url": "https://mcp.peacocks.me/nixos/mcp",
-      "headers": { "Authorization": "Bearer ${MCP_TOKEN}" }
-    },
-    "time": {
-      "type": "http",
-      "url": "https://mcp.peacocks.me/time/mcp",
-      "headers": { "Authorization": "Bearer ${MCP_TOKEN}" }
-    }
-  }
-}
-```
-
-Claude Code cloud sessions read the same `.mcp.json` from the repo they run in. In the cloud environment's
-settings, allow `mcp.peacocks.me` under Network access (Allowed domains, or Full), and add the `cloud` token
-as a network secret for `mcp.peacocks.me` so the agent proxy adds `Authorization: Bearer <token>` outside the VM
-and the token never reaches the session. Leave out the `headers` then. That the proxy injects it for MCP traffic
-isn't documented, so check after deploy that requests show up as `cloud` in ionos-de's access log
-(`journalctl -t nginx_access`). If they arrive as 401, set `MCP_TOKEN` as an environment variable of the environment instead and keep
-the `headers` (the session can then read the token).
+Claude Code cloud sessions read the same `.mcp.json`. They can't sign in, so they use a scope key: in the cloud
+environment's settings, allow `mcp.peacocks.me` under Network access, and add the key as a network secret for
+`mcp.peacocks.me`. The agent proxy adds `Authorization: Bearer sbk_...` outside the VM, and the key never reaches
+the session. Check that requests show up with the scope as `user` in ionos-de's access log (`journalctl -t nginx_access`).
 
 ## Usage
 
@@ -177,14 +163,15 @@ Four views, all in VictoriaLogs (`modules/services/monitoring`), in Grafana's Ex
 - **Every client, per tool call**: `mcp.peacocks.me` is audited (`audit = true` in
   `hosts/edge/ionos-de/services.nix`): its MCP endpoints go through agentgateway on the edge, which understands
   MCP. Each call goes to the monitoring VM over OTLP with the tool (`mcp.tool.name`, `mcp.tool.target` the server), its
-  arguments and result (`mcp.arguments`, `mcp.result`, `mcp.error`) and the client (`web.user`, from the token);
+  arguments and result (`mcp.arguments`, `mcp.result`, `mcp.error`) and the client (`mcp.client`: the Kanidm
+  user's UUID, or `scope:<name>`);
   a shorter line without arguments and results goes to the edge's journal (`_SYSTEMD_UNIT:agentgateway.service`).
   Arguments and results can hold whatever the tools were given or fetched, the monitoring VM keeps them for its
   retention. REA's uploads and shared files aren't MCP and pass straight through.
 
   ```
-  mcp.tool.name:* | fields _time, web.user, mcp.tool.target, mcp.tool.name, mcp.arguments, mcp.result
-  mcp.tool.name:* | stats by (web.user, mcp.tool.target, mcp.tool.name) count()
+  mcp.tool.name:* | fields _time, mcp.client, mcp.tool.target, mcp.tool.name, mcp.arguments, mcp.result
+  mcp.tool.name:* | stats by (mcp.client, mcp.tool.target, mcp.tool.name) count()
   mcp.error:* | fields _time, mcp.tool.target, mcp.tool.name, mcp.error
   ```
 
@@ -267,13 +254,12 @@ On `mcp-web`, an agent goes from cheapest to heaviest:
    with `engines` or a bang in the query (`!go`, `!bi`, `!br`, `!qw`): Bing, Mojeek, Qwant, Google and Brave are on,
    DuckDuckGo and Startpage off, they answer it with CAPTCHAs (`servers/searxng.nix`). Its `web_url_read` reads a page, private
    addresses refused. Public, so cloud sessions search through it too.
-2. **fetch** reads plain pages.
-3. **playwright-chromium**, then **playwright-firefox**, for pages that need JavaScript or turn fetch away. A site that
-   challenges one browser often lets the other through.
-4. A challenge neither passes (a captcha, Turnstile) is for a person, below.
+2. **playwright-chromium**, then **playwright-firefox**, to open a page. A site that challenges one browser often
+   lets the other through.
+3. A challenge neither passes (a captcha, Turnstile) is for a person, below.
 
 Datasheets: Chromium shows a PDF in its viewer, text and drawings alike, and gets past sites that refuse plain fetches
-(LCSC answers fetch 403). `browser_take_screenshot` returns the screen to the agent as an image, so pinouts, package
+(LCSC answers them 403). `browser_take_screenshot` returns the screen to the agent as an image, so pinouts, package
 dimensions and land patterns are read off a screenshot. The viewer takes `#page=N&zoom=200` on the URL, page N at
 200%, rather than scrolling to it. Firefox downloads a PDF instead of showing it.
 
@@ -310,13 +296,7 @@ the portal (`config/egress.nft` and Switchboard's nftables table).
 The browsers run on `mcp-web`, as a remote runner of mcp-sandbox's Switchboard ([switchboard/README.md](../switchboard/README.md),
 Remote runners). The sessions, their addresses and their views are mcp-sandbox's. No client gets the tools that reach past
 the browser (`browser_run_code`, `browser_file_upload`, `browser_install`): Switchboard leaves them out of the
-list and refuses a call (`tools.deny`). Cloud sessions and claude.ai get them through `mcp.peacocks.me` (this repo's
-`.mcp.json`). Claude Code on a LAN machine can reach them directly at the user scope:
-
-```sh
-claude mcp add --scope user --transport http playwright-chromium http://10.100.1.12:8400/playwright-chromium/mcp
-claude mcp add --scope user --transport http playwright-firefox http://10.100.1.12:8400/playwright-firefox/mcp
-```
+list and refuses a call (`tools.deny`). Every client gets them through `mcp.peacocks.me`, in the `web` profile.
 
 And the order above for the agent, in `~/.claude/CLAUDE.md`:
 
@@ -324,9 +304,8 @@ And the order above for the agent, in `~/.claude/CLAUDE.md`:
 ## Web access
 1. For parts, use jlcpcb (JLC/LCSC) and digikey before any website.
 2. Search with searxng; add a bang (!go, !bi, !br, !qw) to target one engine.
-3. Open results with fetch. Read a datasheet in playwright-chromium's PDF viewer, which also gets past sites that
-   refuse fetch (LCSC answers 403): go to <pdf url>#page=N&zoom=200 for page N at 200%, and take a screenshot to
-   see a pinout, package drawing or land pattern.
+3. Open results in playwright-chromium. Read a datasheet in its PDF viewer: go to <pdf url>#page=N&zoom=200 for
+   page N at 200%, and take a screenshot to see a pinout, package drawing or land pattern.
 4. If the page is empty, needs JavaScript or is blocked, use playwright-chromium.
 5. If it's challenged, try playwright-firefox.
 6. If both are challenged, stop, tell me which browser and the page's title, and wait. I solve it in its view
@@ -381,7 +360,8 @@ and at most `homelab.mcp.rea.memoryMax` (its unit's MemoryMax): past it the kern
 `homelab.mcp.rea.maxSessions` caps the live sessions of each project.
 
 All sessions run as one user (`switchboard-server`) and only see their own folder and their project's samples. That
-keeps samples apart, not agents: every client's token opens every project, so keep apart there by client.
+keeps samples apart, not agents. A scope key opens only its scope's projects, and Switchboard checks the scope again.
+A Kanidm sign-in with `mcp_projects` opens every project.
 
 ### Moving from the old layout
 
@@ -449,7 +429,7 @@ their own extractors, which is why they stay on this VM.
 
 The VM serves nothing else (asserted), holds only Switchboard's secrets (the relay's, and the key of the runners' listener) and is contained:
 
-- **Who connects**: the router, `nix-config: labs: edge to mcp-sandbox` (and `labs: agents to mcp-sandbox` per LAN agent),
+- **Who connects**: the router, `nix-config: labs: edge to mcp-sandbox`,
   `labs: mcp-data to mcp-sandbox relay` for the relay and `labs: mcp-web to mcp-sandbox runners` for the browsers' runner:
 
   ```routeros
@@ -565,9 +545,9 @@ KiCad master). Bump KiCad and kicad-python together, their API definitions have 
 
 ```mermaid
 flowchart LR
-  agent["Agent (Claude)"] -->|"https://mcp.peacocks.me/kicad/&lt;project&gt;/mcp<br/>Bearer token"| edge
+  agent["Agent (Claude)"] -->|"https://mcp.peacocks.me/kicad/&lt;project&gt;/mcp<br/>scope key or Kanidm token"| edge
   subgraph edge["ionos-de (edge)"]
-    nginx["nginx<br/>token check"] --> gw["agentgateway<br/>MCP calls audited"]
+    nginx["nginx<br/>scope key check at the hub"] --> gw["agentgateway<br/>token check, MCP calls audited"]
   end
   gw -->|"router: labs: edge to mcp-sandbox<br/>10.100.1.12:8400"| sb
   subgraph rea["mcp-sandbox VM"]

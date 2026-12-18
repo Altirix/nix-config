@@ -1,5 +1,5 @@
 # What the web modules share: the sites with what their `from` hosts publish filled in, and the names derived from
-# them. Imported by default.nix, oauth2-proxy.nix and agentgateway.nix.
+# them. Imported by default.nix, options.nix, oauth2-proxy.nix, agentgateway.nix and probe.nix.
 { config, lib, nodes }:
 let
   cfg = config.homelab.web;
@@ -77,65 +77,122 @@ rec {
     ++ map (pre: "web: site ${name} has limits for ${pre}, which is none of its locations")
       (lib.attrNames (removeAttrs s.limits (prefixes ++ lib.attrNames s.locations)));
 
-  tokenSites = lib.filterAttrs (_: s: s.tokens != null) sites;
-  tokenSecret = name: client: "${name}-token-${client}";
-  tokenClients = s: if lib.isList s.tokens then s.tokens else lib.attrNames s.tokens;
-  # Sites whose clients reach only their `profiles`.
-  scoped = s: lib.isAttrs s.tokens;
-
-  # A `profiles` item matches a prefix: the same string, or `*` for any characters.
+  # A pattern of `mcpAuth.profiles` matches a prefix: the same string, or `*` for any characters.
   matches = pattern: prefix:
     builtins.match (lib.replaceStrings [ "\\*" ] [ ".*" ] (lib.escapeRegex pattern)) prefix != null;
-  # The clients of a tokens site that reach one of its locations: all of a list, else those with a profile that
-  # matches it.
-  reaching = s: prefix:
-    if lib.isList s.tokens then s.tokens
-    else
-      lib.attrNames (lib.filterAttrs
-        (_: names: lib.any (n: lib.any (pattern: matches pattern prefix) (s.profiles.${n} or [ ])) names)
-        s.tokens);
 
-  # What's wrong with a site's `tokens` and `profiles`: a client named like the probe, a profile no client may
-  # have, or an item that matches no location (a typo would quietly reach nothing).
-  tokenProblems = name: s:
-    lib.optional (lib.elem probeClient (tokenClients s)) "web: site ${name} has a client named ${probeClient}, the probe's"
-    ++ lib.optionals (scoped s) (
-      map (n: "web: site ${name} gives a client the profile ${n}, which it does not define")
-        (lib.unique (lib.filter (n: !(s.profiles ? ${n})) (lib.concatLists (lib.attrValues s.tokens))))
-      ++ lib.concatLists (lib.mapAttrsToList
-        (n: patterns: map (pattern: "web: site ${name}'s profile ${n} has ${pattern}, which matches no location")
-          (lib.filter (pattern: !lib.any (matches pattern) (lib.attrNames s.locations)) patterns))
-        s.profiles)
-    );
-  # The name agentgateway knows the probe by (probe.nix), from loopback. No token client may take it.
+  authSites = lib.filterAttrs (_: s: s.mcpAuth != null) sites;
+  keySites = lib.filterAttrs (_: s: s.mcpAuth.scopeKeys != null) authSites;
+  # A prefix of Switchboard's projects (`scopeKeys.projects`), whose requests carry the scope on to the gateway.
+  isProject = s: prefix: s.mcpAuth != null && s.mcpAuth.scopeKeys != null && s.mcpAuth.scopeKeys.projects ? ${prefix};
+  # The profiles of an mcpAuth site that hold a prefix.
+  profilesOf = s: prefix: lib.attrNames (lib.filterAttrs (_: p: lib.any (pattern: matches pattern prefix) p.paths)
+    s.mcpAuth.profiles);
+  # A profile's own endpoint, all its MCP endpoints as one.
+  combinedPrefix = profile: "/${profile}/mcp";
+  combinedProfiles = s: lib.filterAttrs (_: p: p.combined) s.mcpAuth.profiles;
+  # A combined profile's members: its MCP endpoints.
+  membersOf = s: p: lib.filter (prefix: lib.any (pattern: matches pattern prefix) p.paths) s.mcp;
+  # The combined endpoints of a site, prefix -> limits: the longest timeout of the members, and the first rate.
+  combinedLimits = s: lib.optionalAttrs (s.mcpAuth != null) (lib.mapAttrs'
+    (profile: p:
+      let members = membersOf s p; in
+      lib.nameValuePair (combinedPrefix profile) {
+        timeout = longest (map (prefix: s.limits.${prefix}.timeout) members);
+        requestsPerMinute = lib.findFirst (v: v != null) null (map (prefix: s.limits.${prefix}.requestsPerMinute) members);
+        maxBodySize = null;
+      })
+    (combinedProfiles s));
+
+  # What's wrong with a site's `mcpAuth`: an item that matches no location (a typo would quietly reach nothing), a
+  # combined profile with a location that is not MCP, a combined endpoint that is also a location, a project prefix
+  # that is no location, or a profile for keys that mixes the web with data.
+  authProblems = name: s:
+    let a = s.mcpAuth; in
+    lib.optional (!s.audit || !s.https) "web: site ${name} has mcpAuth without audit and https"
+    ++ lib.concatLists (lib.mapAttrsToList
+      (n: p: map (pattern: "web: site ${name}'s profile ${n} has ${pattern}, which matches no location")
+        (lib.filter (pattern: !lib.any (matches pattern) (lib.attrNames s.locations)) p.paths)
+      ++ lib.optionals p.combined (map (prefix: "web: site ${name}'s combined profile ${n} holds ${prefix}, which is not MCP")
+        (lib.filter (prefix: lib.any (pattern: matches pattern prefix) p.paths && !lib.elem prefix s.mcp)
+          (lib.attrNames s.locations)))
+      ++ lib.optional (p.combined && s.locations ? ${combinedPrefix n})
+        "web: site ${name}'s combined profile ${n} is also the location ${combinedPrefix n}")
+      a.profiles)
+    ++ lib.optionals (a.scopeKeys != null) (map (prefix: "web: site ${name}'s scopeKeys.projects has ${prefix}, which is no location")
+      (lib.filter (prefix: !(s.locations ? ${prefix})) (lib.attrNames a.scopeKeys.projects)))
+    ++ lib.mapAttrsToList (n: _: "web: site ${name}'s profile ${n} is both web and data")
+      (lib.filterAttrs (_: p: p.web && p.data) a.profiles);
+  # The name agentgateway knows the probe by (probe.nix), on its own loopback listener. Kanidm's subs are UUIDs and
+  # scopes are scope:<name>, so no client takes it.
   probeClient = "mcp-probe";
 
   https = lib.any (s: s.https) (lib.attrValues sites);
-  oauth = lib.any (s: s.oauth) (lib.attrValues sites);
   ssoSites = lib.filterAttrs (_: s: s.sso != null) sites;
-  tokens = tokenSites != { };
 
-  # agentgateway's routes: each audited site's MCP endpoints, one target each.
-  # Targets are named after the prefix without /mcp (time, rea-default-cli), the log's mcp.tool.target.
+  # A timeout as seconds ("2m" -> 120), to pick the longest.
+  seconds = t:
+    let m = builtins.match "([0-9]+)([smh])" t;
+    in lib.toInt (lib.elemAt m 0) * { s = 1; m = 60; h = 3600; }.${lib.elemAt m 1};
+  longest = ts: lib.foldl' (a: b: if seconds b > seconds a then b else a) (lib.head ts) ts;
+
+  # agentgateway's routes. On audited sites each MCP endpoint is a route with one target. On mcpAuth sites, every
+  # other location is a route too (plain HTTP, Switchboard's projects), and each combined profile a route with the
+  # targets of its MCP endpoints. Targets are named after the prefix without /mcp (time, playwright-chromium), the
+  # log's mcp.tool.target and the prefix of the tools of a combined endpoint.
+  targetOf = prefix: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
+  routeName = site: prefix: "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
+  # Who may use a route on an mcpAuth site: a token with the scope of a profile that holds it, or, when a scope key
+  # can open it (a project, or a profile with `key`), the scope that nginx's check named. Switchboard's projects get
+  # the scope too.
+  authFor = s: prefix: profiles: lib.optionalAttrs (s.mcpAuth != null) {
+    auth = {
+      inherit (s.mcpAuth) issuer audience jwks;
+      scopes = map (n: s.mcpAuth.profiles.${n}.scope) profiles;
+      keys = s.mcpAuth.scopeKeys != null && (isProject s prefix || lib.any (n: s.mcpAuth.profiles.${n}.key) profiles);
+      project = isProject s prefix;
+    };
+  };
   gatewayRoutes = lib.concatLists (lib.mapAttrsToList
-    (site: s: map
-      (prefix: {
-        name = "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
-        target = lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
-        inherit site prefix;
-        url = s.locations.${prefix};
-        deny = s.mcpDeny.${prefix} or [ ];
-        inherit (s.limits.${prefix}) timeout requestsPerMinute;
-        # Who agentgateway lets through, by nginx's X-Web-User: null for anyone (sites without tokens).
-        clients = if s.tokens == null then null else reaching s prefix ++ lib.optional cfg.probe.enable probeClient;
-      })
-      (lib.optionals s.audit s.mcp))
+    (site: s:
+      let
+        endpoint = prefix: {
+          name = targetOf prefix;
+          url = s.locations.${prefix};
+          deny = s.mcpDeny.${prefix} or [ ];
+        };
+        single = prefix: {
+          name = routeName site prefix;
+          inherit site prefix;
+          mcp = lib.elem prefix s.mcp;
+          domain = lib.head s.domains;
+          targets = [ (endpoint prefix) ];
+          inherit (s.limits.${prefix}) timeout requestsPerMinute;
+          probe = lib.elem prefix s.mcp;
+          auth = null;
+        } // authFor s prefix (if s.mcpAuth == null then [ ] else profilesOf s prefix);
+        combined = profile: p: {
+          name = routeName site (combinedPrefix profile);
+          inherit site;
+          prefix = combinedPrefix profile;
+          mcp = true;
+          domain = lib.head s.domains;
+          targets = map endpoint (membersOf s p);
+          inherit (lib.getAttr (combinedPrefix profile) (combinedLimits s)) timeout requestsPerMinute;
+          probe = false;
+        } // authFor s (combinedPrefix profile) [ profile ];
+      in
+      lib.optionals s.audit (
+        map single (if s.mcpAuth != null then lib.attrNames s.locations else s.mcp)
+        ++ lib.optionals (s.mcpAuth != null) (lib.mapAttrsToList combined (combinedProfiles s))
+      ))
     sites);
   gatewayPort = 15100;
+  # The probe's own listener, on loopback, without the sign-in: nginx never sends anything there.
+  probePort = 15101;
 
-  # oauth2-proxy instances on loopback, one per sso site (its own client and sessions) and one checking the bearer
-  # tokens of oauth sites, a port each from 4180.
-  proxies = lib.attrNames ssoSites ++ lib.optional oauth "oauth";
+  # oauth2-proxy instances on loopback, one per sso site (its own client and sessions), a port each from 4180.
+  proxies = lib.attrNames ssoSites;
   proxyAddress = name: "http://127.0.0.1:${toString (4180 + lib.lists.findFirstIndex (n: n == name) 0 proxies)}";
   proxyUnit = name: "oauth2-proxy-${name}";
   ssoClient = name: "${config.networking.hostName}-${name}";
