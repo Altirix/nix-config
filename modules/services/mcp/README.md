@@ -19,8 +19,8 @@ A VM is the boundary: servers on one share its egress, its root and whatever its
 | VM | Address | Servers | Why there |
 |----|---------|---------|-----------|
 | `hosts/virtual/mcp` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router, Switchboard's relay | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the deploy keys, the router's export), only talk to known APIs |
-| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng; playwright-chromium, playwright-firefox (Switchboard, 8400) | read any page an agent names, the playwrights run its code: nothing there to steal |
-| `hosts/virtual/rea` | `10.100.1.12` | rea, KiCad (Switchboard, 8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
+| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng; playwright-chromium, playwright-firefox (a Switchboard remote runner of rea) | read any page an agent names, the playwrights run its code: nothing there to steal |
+| `hosts/virtual/rea` | `10.100.1.12` | rea, KiCad; the Switchboard gateway and portal of all three (8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
 
 A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp` otherwise, on a VM of
 its own if it runs what it's given. Both pass through the router's `labs: nothing private`. On its own VM a server
@@ -69,7 +69,7 @@ one per machine, just above `labs: only home and tunnel in`:
 ```routeros
 /ip firewall filter
 add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.11 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp" place-before=[find comment="labs: only home and tunnel in"]
-add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.13 protocol=tcp dst-port=8100-8199,8400 comment="labs: agents to mcp-web" place-before=[find comment="labs: only home and tunnel in"]
+add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.13 protocol=tcp dst-port=8100-8199 comment="labs: agents to mcp-web" place-before=[find comment="labs: only home and tunnel in"]
 add chain=forward action=accept connection-state=new src-address=<agent> dst-address=10.100.1.12 protocol=tcp dst-port=8400 comment="labs: agents to rea" place-before=[find comment="labs: only home and tunnel in"]
 ```
 
@@ -277,16 +277,16 @@ Datasheets: Chromium shows a PDF in its viewer, text and drawings alike, and get
 dimensions and land patterns are read off a screenshot. The viewer takes `#page=N&zoom=200` on the URL, page N at
 200%, rather than scrolling to it. Firefox downloads a PDF instead of showing it.
 
-Both run behind Switchboard on `mcp-web` ([switchboard/README.md](../switchboard/README.md), `servers/playwright.nix`),
-one kind per browser and no projects. Each MCP session gets its own Playwright and browser in a systemd unit of
+Both run on `mcp-web`, as a remote runner of rea's Switchboard ([switchboard/README.md](../switchboard/README.md),
+`servers/playwright.nix`), one kind per browser and no projects. Each MCP session gets its own Playwright and browser in a systemd unit of
 their own, so agents never see each other's tabs, cookies or downloads. What a browser downloads or saves goes to
 the session's `output/`, gone when the session ends (DELETE or 30 idle minutes). `homelab.mcp.playwright.maxSessions`
 (3) caps the live sessions per browser, `memoryMax` (1500M) each one.
 
 | Browser | MCP |
 |---------|-----|
-| Chromium | `http://10.100.1.13:8400/playwright-chromium/mcp`, `https://mcp.peacocks.me/playwright-chromium/mcp` |
-| Firefox | `http://10.100.1.13:8400/playwright-firefox/mcp`, `https://mcp.peacocks.me/playwright-firefox/mcp` |
+| Chromium | `http://10.100.1.12:8400/playwright-chromium/mcp`, `https://mcp.peacocks.me/playwright-chromium/mcp` |
+| Firefox | `http://10.100.1.12:8400/playwright-firefox/mcp`, `https://mcp.peacocks.me/playwright-firefox/mcp` |
 
 Each browser is headed, on a display of its session's own (`scripts/playwright-display.sh`, a sidecar: Xvnc, IceWM
 and websockify), with real fonts and `config/playwright-<browser>.json` taking off what marks a driven browser
@@ -297,7 +297,7 @@ the driver's protocol still can.
 ### Solving a challenge
 
 The agent stops at the challenge and gives the browser and the page's title. Open
-`https://browser.peacocks.me/mcp-web/views/` (Switchboard's portal, signed in through Kanidm, group
+`https://switchboard.peacocks.me/rea/views/` (Switchboard's portal, signed in through Kanidm, group
 `switchboard_admins`), pick the session and its View: noVNC, connected to that session's display. Solve it there
 and tell the agent to carry on, the clearance stays in its context. IceWM has nothing to start (no menus, programs or
 keys).
@@ -307,13 +307,15 @@ its VNC only on a unix socket that only the portal reaches. The portal takes the
 own pages (the `Origin`). Code an agent runs in a browser reaches no other session's display, and not the gateway or
 the portal (`config/egress.nft` and Switchboard's nftables table).
 
-Cloud sessions and claude.ai get them through `mcp.peacocks.me` (this repo's `.mcp.json`), without the edge's
-`deny` tools (`browser_run_code`, `browser_file_upload`, `browser_install`). Claude Code on a LAN machine can reach
-them directly, with every tool, at the user scope:
+The browsers run on `mcp-web`, as a remote runner of rea's Switchboard ([switchboard/README.md](../switchboard/README.md),
+Remote runners). The sessions, their addresses and their views are rea's. No client gets the tools that reach past
+the browser (`browser_run_code`, `browser_file_upload`, `browser_install`): Switchboard leaves them out of the
+list and refuses a call (`tools.deny`). Cloud sessions and claude.ai get them through `mcp.peacocks.me` (this repo's
+`.mcp.json`). Claude Code on a LAN machine can reach them directly at the user scope:
 
 ```sh
-claude mcp add --scope user --transport http playwright-chromium http://10.100.1.13:8400/playwright-chromium/mcp
-claude mcp add --scope user --transport http playwright-firefox http://10.100.1.13:8400/playwright-firefox/mcp
+claude mcp add --scope user --transport http playwright-chromium http://10.100.1.12:8400/playwright-chromium/mcp
+claude mcp add --scope user --transport http playwright-firefox http://10.100.1.12:8400/playwright-firefox/mcp
 ```
 
 And the order above for the agent, in `~/.claude/CLAUDE.md`:
@@ -328,7 +330,7 @@ And the order above for the agent, in `~/.claude/CLAUDE.md`:
 4. If the page is empty, needs JavaScript or is blocked, use playwright-chromium.
 5. If it's challenged, try playwright-firefox.
 6. If both are challenged, stop, tell me which browser and the page's title, and wait. I solve it in its view
-   at https://browser.peacocks.me/mcp-web/views/.
+   at https://switchboard.peacocks.me/rea/views/.
 ```
 
 ## rea (Switchboard, 8400)
@@ -343,6 +345,7 @@ minutes ends, and its REA with it.
 | 8400 | MCP, `https://mcp.peacocks.me/rea/<project>/mcp` | the edge (`nix-config: labs: edge to rea`) |
 | 8401 | the relay API | `mcp` only (`labs: mcp to rea relay`) |
 | 8402 | the portal, `https://switchboard.peacocks.me/rea/` behind Kanidm | the edge (`nix-config: labs: edge to rea`) |
+| 8403 | the remote runners' TLS listener | `mcp-web` only (`labs: mcp-web to rea runners`) |
 
 A repo's `.mcp.json` points at its project:
 
@@ -444,14 +447,15 @@ loader (no nix-ld), Electron apps included. `homelab.mcp.rea.firmware = true` ad
 release REA takes) so `inspect_firmware_regions` and `extract_firmware` work; they parse untrusted blobs with
 their own extractors, which is why they stay on this VM.
 
-The VM serves nothing else (asserted), holds no secrets (it isn't a sops recipient) and is contained:
+The VM serves nothing else (asserted), holds only Switchboard's secrets (the relay's, and the key of the runners' listener) and is contained:
 
-- **Who connects**: the router, `nix-config: labs: edge to rea` (and `labs: agents to rea` per LAN agent), and
-  `labs: mcp to rea relay` for the relay:
+- **Who connects**: the router, `nix-config: labs: edge to rea` (and `labs: agents to rea` per LAN agent),
+  `labs: mcp to rea relay` for the relay and `labs: mcp-web to rea runners` for the browsers' runner:
 
   ```routeros
   /ip firewall filter
   add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp to rea relay" place-before=[find comment="labs: only home and tunnel in"]
+  add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to rea runners" place-before=[find comment="labs: only home and tunnel in"]
   ```
 
 - **Egress**: the router's `labs: rea opens nothing` drops every connection the VM opens but its journal's to the

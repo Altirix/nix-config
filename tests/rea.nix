@@ -35,7 +35,7 @@ in
       homelab.mcp.kicad.enable = true;
       homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
       # A test secret in place of the sops one (secrets/switchboard-rea.yaml).
-      homelab.switchboard.gateway.relaySecretsFile = pkgs.writeText "unused" "";
+      homelab.switchboard.gateway.secretsFile = pkgs.writeText "unused" "";
       sops.secrets = lib.mkForce { };
       services.switchboard.gateway.relaySecretFile = lib.mkForce "/etc/switchboard-test/relay-secret";
       environment.etc."switchboard-test/relay-secret".text = "a-test-secret-of-32-characters!!";

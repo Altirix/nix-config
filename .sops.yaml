@@ -120,6 +120,15 @@ creation_rules:
         - *host_rea_dynamic
         - *host_mcp
 
+  # Switchboard's remote runner on mcp-web: its token, and the certificate of rea's runners listener (its key is in
+  # switchboard-rea.yaml).
+  - path_regex: ^secrets[\\/]switchboard-runner-mcp-web\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_rea_dynamic
+        - *host_mcp_web
+
   - path_regex: ^secrets[\\/]sso\.yaml$
     key_groups:
       - age:

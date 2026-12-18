@@ -64,7 +64,6 @@ in
         title = "Balance";
         description = "Bill splitting";
       };
-      browser.description = "The MCP playwrights' screens";
       chat.description = "Open WebUI";
       code.description = "T3 Code, coding agents";
       inventree.description = "Parts and stock";
@@ -125,16 +124,8 @@ in
       };
     };
 
-    # The playwrights' sessions and their displays: mcp-web's Switchboard portal (modules/services/mcp/README.md,
-    # Solving a challenge), signed in through Kanidm: the displays drive the browsers with no password of their own.
-    # Named here rather than published by mcp-web, whose publications are the token-checked MCP site's.
-    browser = portal "mcp-web" // {
-      domains = [ "browser.peacocks.me" ];
-      https = true;
-      sso = { title = "Browsers"; groups = [ "switchboard_admins" ]; };
-    };
-
-    # modules/services/switchboard: REA's portal, to add projects, upload samples and see sessions. Named here rather
+    # modules/services/switchboard: the portal, to add projects, upload samples, see sessions and open a browser's
+    # display (modules/services/mcp/README.md, Solving a challenge). Named here rather
     # than published by rea, whose publications are the token-checked MCP site's. The portal trusts the edge's
     # X-Forwarded-User, which the sign-in sets.
     switchboard = portal "rea" // {

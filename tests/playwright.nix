@@ -1,12 +1,22 @@
 self:
 { lib, pkgs, ... }:
 
-# The playwrights as hosts/virtual/mcp-web runs them (servers/playwright.nix): Switchboard's gateway and runner,
-# driven from `client`, which stands in for the edge (it is in homelab.publish.proxies). Each MCP session gets its
-# own browser and display, the display reaches the portal's noVNC as a WebSocket, and its X socket is in the
-# session's private /tmp only. Who reaches which port is the router's call, not tested here.
+# The playwrights as hosts/virtual/mcp-web runs them (servers/playwright.nix): a Switchboard remote runner on `web`
+# that dials the gateway on `gw` (rea on the real lab) over TLS. `client` stands in for the edge (it is in
+# homelab.publish.proxies). Each MCP session gets its own browser and display on `web`, the display reaches the
+# gateway's portal as a WebSocket over the runner's connection, and its X socket is in the session's private /tmp
+# only. Who reaches which port is the router's call, not tested here.
 let
   page = pkgs.writeTextDir "index.html" "<title>mcp-test</title><p>Hello from client</p>";
+
+  # In place of the sops ones (modules/services/switchboard/README.md, Secrets): the listener's self-signed
+  # certificate and key, and the runner's token.
+  tls = pkgs.runCommand "switchboard-runners-tls" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+    mkdir $out
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+      -subj /CN=gw.labs.internal -addext subjectAltName=DNS:gw.labs.internal -keyout $out/key -out $out/cert
+  '';
+  token = "a-test-runner-token-of-at-least-32-characters";
 in
 {
   name = "playwright";
@@ -14,22 +24,54 @@ in
   # modules/services/switchboard takes Switchboard's module from the nix-packages input.
   node.specialArgs.inputs = self.inputs;
 
+  defaults = {
+    imports = [ self.inputs.sops-nix.nixosModules.sops ../modules/system/secrets.nix ];
+    # As on the real host: modules/packages.nix.
+    _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
+    # As on the real hosts: modules/virtual.nix and modules/default.nix.
+    networking.nftables.enable = true;
+    users.users.admin.isNormalUser = true;
+  };
+
   nodes = {
-    web = { nodes, ... }: {
-      imports = [
-        self.inputs.sops-nix.nixosModules.sops
-        ../modules/system/secrets.nix
-        ../modules/services/mcp
-      ];
-      # As on the real host: modules/packages.nix.
-      _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
-
-      homelab.mcp.playwright.browsers = [ "chromium" "firefox" ];
+    # The gateway and its portal. No kind of its own: the playwrights come from `web`.
+    gw = { nodes, ... }: {
+      imports = [ ../modules/services/switchboard ];
+      homelab.switchboard.gateway = {
+        enable = true;
+        secretsFile = pkgs.writeText "unused" "";
+      };
       homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
+      sops.secrets = lib.mkForce { };
+      services.switchboard.gateway = {
+        runnersCertFile = lib.mkForce "/etc/switchboard-test/cert";
+        runnersKeyFile = lib.mkForce "/etc/switchboard-test/key";
+        runnerTokenFiles.web = lib.mkForce "/etc/switchboard-test/token";
+      };
+      environment.etc = {
+        "switchboard-test/cert".source = "${tls}/cert";
+        "switchboard-test/key".source = "${tls}/key";
+        "switchboard-test/token".text = token;
+      };
+    };
 
-      # As on the real host: modules/virtual.nix and modules/default.nix.
-      networking.nftables.enable = true;
-      users.users.admin.isNormalUser = true;
+    web = { nodes, ... }: {
+      imports = [ ../modules/services/mcp ];
+
+      homelab.mcp.playwright = {
+        gateway = "gw";
+        browsers = [ "chromium" "firefox" ];
+      };
+      sops.secrets = lib.mkForce { };
+      services.switchboard.runner.remote = {
+        tokenFile = lib.mkForce "/etc/switchboard-test/token";
+        caFile = lib.mkForce "/etc/switchboard-test/cert";
+      };
+      environment.etc = {
+        "switchboard-test/cert".source = "${tls}/cert";
+        "switchboard-test/token".text = token;
+      };
+      networking.hosts.${nodes.gw.networking.primaryIPAddress} = [ "gw.labs.internal" ];
 
       # Two browsers and their displays; slow without KVM.
       virtualisation.memorySize = 6144;
@@ -52,12 +94,12 @@ in
   };
 
   testScript = { nodes, ... }:
-    let gw = nodes.web.homelab.switchboard.gateway; in
+    let gw = nodes.gw.homelab.switchboard.gateway; in
     ''
       import json, shlex
 
-      mcp = "http://web:${toString gw.port}"
-      portal = "http://web:${toString gw.portalPort}"
+      mcp = "http://gw:${toString gw.port}"
+      portal = "http://gw:${toString gw.portalPort}"
       owner = "-H 'X-Forwarded-User: owner'"
 
       def navigate(kind):
@@ -71,9 +113,15 @@ in
 
       start_all()
       client.wait_for_unit("nginx.service")
-      web.wait_for_unit("switchboard-gateway.service")
-      web.wait_for_unit("switchboard-runner.service")
-      web.wait_for_open_port(${toString gw.port})
+      gw.wait_for_unit("switchboard-gateway.service")
+      gw.wait_for_open_port(${toString gw.port})
+      web.wait_for_unit("switchboard-remote-runner.service")
+
+      with subtest("the runner dials the gateway and opens no port"):
+          # The runners check of /readyz passes once each runner is connected.
+          gw.wait_until_succeeds("curl -sf 'http://127.0.0.1:${toString gw.port}/readyz?verbose' | grep -q runners", timeout=120)
+          gw.wait_until_succeeds("curl -sf http://127.0.0.1:${toString gw.port}/readyz", timeout=180)
+          web.fail("ss -ltnH | grep -v '127.0.0.1\\|\\[::1\\]' | grep -q .")
 
       for kind in ["playwright-chromium", "playwright-firefox"]:
           with subtest(f"{kind}: a browser on a display of the session's own"):
@@ -81,6 +129,7 @@ in
                   text = navigate(kind)
                   assert "mcp-test" in text, text
               finally:
+                  print(gw.succeed("journalctl -u 'switchboard-*' -o cat | tail -n 40"))
                   print(web.succeed("journalctl -u 'switchboard-*' -o cat | tail -n 60"))
 
       with subtest("the display in the portal"):
@@ -105,8 +154,11 @@ in
           web.fail("ss -ltn | grep -q ':60[0-9][0-9] '")
           web.fail("test -e /tmp/.X11-unix/X1")
 
-      with subtest("sessions don't reach the gateway over loopback"):
-          for port in [${lib.concatMapStringsSep ", " toString [ gw.port gw.portalPort ]}]:
-              web.fail(f"runuser -u mcp-playwright-chromium -- ${pkgs.curl}/bin/curl -sS --max-time 5 http://127.0.0.1:{port}/")
+      with subtest("the browsers run on web, not on gw"):
+          web.succeed("pgrep -u mcp-playwright-chromium -f playwright")
+          gw.fail("pgrep -f playwright-mcp")
+
+      with subtest("sessions don't reach the gateway's runners port"):
+          web.fail("runuser -u mcp-playwright-chromium -- ${pkgs.curl}/bin/curl -sS --max-time 5 -k https://gw.labs.internal:${toString gw.runnersPort}/")
     '';
 }
