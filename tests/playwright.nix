@@ -41,7 +41,8 @@ in
         enable = true;
         secretsFile = pkgs.writeText "unused" "";
       };
-      homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
+      # curl picks IPv6 for the hosts file's names.
+      homelab.publish.proxies = with nodes.client.networking; [ primaryIPAddress primaryIPv6Address ];
       sops.secrets = lib.mkForce { };
       services.switchboard.gateway = {
         runnersCertFile = lib.mkForce "/etc/switchboard-test/cert";
@@ -120,9 +121,15 @@ in
       web.wait_for_unit("switchboard-remote-runner.service")
 
       with subtest("the runner dials the gateway and opens no port"):
-          # The runners check of /readyz passes once each runner is connected and its kinds probed.
+          # The runners check of /readyz passes once each runner is connected.
           gw.wait_until_succeeds("curl -sf http://127.0.0.1:${toString gw.port}/readyz", timeout=300)
           print(gw.succeed("curl -s 'http://127.0.0.1:${toString gw.port}/readyz?verbose'"))
+          # A session of a remote kind starts once the gateway has probed it through the runner (HTTP 503 before).
+          for kind in ["playwright-chromium", "playwright-firefox"]:
+              gw.wait_until_succeeds(
+                  f"journalctl -u switchboard-gateway -o cat | grep '\"msg\":\"probe\"' | grep -q '\"kind\":\"{kind}\"'",
+                  timeout=600,
+              )
           web.fail("ss -ltnH | grep -v '127.0.0.1\\|\\[::1\\]' | grep -q .")
 
       for kind in ["playwright-chromium", "playwright-firefox"]:
@@ -135,11 +142,14 @@ in
                   print(web.succeed("journalctl -u 'switchboard-*' -o cat | tail -n 60"))
 
       with subtest("the display in the portal"):
-          live = json.loads(client.succeed(f"curl -sf {owner} {portal}/api/v1/sessions"))
+          _, body = client.execute(f"curl -s -w '\\n%{{http_code}}' {owner} {portal}/api/v1/sessions")
+          body, _, code = body.rpartition("\n")
+          assert code.strip() == "200", f"{code}: {body}"
+          live = json.loads(body)
           print(live)
           ids = [s["session"] for s in live if s["kind"] == "playwright-chromium"]
           assert ids, live
-          display = f"{portal}/web/views/playwright-chromium/{ids[0]}/display"
+          display = f"{portal}/gw/views/playwright-chromium/{ids[0]}/display"
           client.succeed(f"curl -sf {owner} -o /tmp/vnc.html {display}/vnc.html", "grep -q noVNC /tmp/vnc.html")
           upgrade = (f"curl -s --http1.1 -i -N --max-time 5 {owner} -H 'Origin: {portal}' -H 'Connection: Upgrade' "
                      f"-H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "
