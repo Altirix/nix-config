@@ -23,7 +23,7 @@
   };
 
   # The mark of what nix-config owns on the router: the comment of its DNS records, and with ": " the start of the
-  # comment of its rules ("nix-config: labs: edge to mcp"). `homelab-router apply` removes a record or rule that has
+  # comment of its rules ("nix-config: labs: edge to mcp-data"). `homelab-router apply` removes a record or rule that has
   # the mark and that no host asks for. It never changes or removes anything without the mark, but for one case: a
   # name or rule that nix-config wants and that is on the router without the mark is adopted, and gets the mark.
   owner = "nix-config";

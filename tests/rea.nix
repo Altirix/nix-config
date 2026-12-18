@@ -1,17 +1,22 @@
 self:
 { lib, pkgs, ... }:
 
-# REA as hosts/virtual/rea runs it (homelab.mcp.rea), with two projects, driven from `client`
-# through its nginx: every session gets its own REA, each project its own URLs, directories, user and gateway,
-# none seeing another's files, and the gateways are only reachable through nginx. Who reaches nginx is the router's call, not tested here.
+# REA as hosts/virtual/mcp-sandbox runs it (homelab.mcp.rea): Switchboard's gateway and runner, driven from `client`, which
+# stands in for the edge (it is in homelab.publish.proxies). Projects are made and samples uploaded in the portal,
+# each MCP session gets its own REA in a unit of its own, and sessions reach neither another project's samples nor
+# the gateway over loopback. KiCad has a project there too, with its API server as a sidecar. rea-migrate moves the
+# old layout over. No relay: the push is Switchboard's own VM test.
 let
   hello = lib.getExe pkgs.hello;
 in
 {
   name = "rea";
 
+  # modules/services/switchboard takes Switchboard's module from the nix-packages input.
+  node.specialArgs.inputs = self.inputs;
+
   nodes = {
-    rea = {
+    rea = { nodes, ... }: {
       imports = [
         self.inputs.sops-nix.nixosModules.sops
         ../modules/system/secrets.nix
@@ -21,23 +26,33 @@ in
       _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
 
       homelab.mcp.rea = {
+        enable = true;
         dynamic = true;
-        projects = { alpha = 8200; beta = 8201; };
-        toolset = "firmware";
+        firmware = true;
+        memoryMax = "3G";
       };
+      # KiCad shares REA's gateway, as on the real host.
+      homelab.mcp.kicad.enable = true;
+      homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
+      # A test secret in place of the sops one (secrets/switchboard-mcp-sandbox.yaml).
+      homelab.switchboard.gateway.secretsFile = pkgs.writeText "unused" "";
+      sops.secrets = lib.mkForce { };
+      services.switchboard.gateway.relaySecretFile = lib.mkForce "/etc/switchboard-test/relay-secret";
+      environment.etc."switchboard-test/relay-secret".text = "a-test-secret-of-32-characters!!";
 
       # As on the real host: modules/virtual.nix and modules/default.nix.
       networking.nftables.enable = true;
       users.users.admin.isNormalUser = true;
 
-      # Each session's Ghidra takes a 2G heap, the JVMs are slow without KVM.
-      virtualisation.memorySize = 6144;
+      # Each session's Ghidra takes a 2G heap, the JVMs are slow without KVM; then a KiCad.
+      virtualisation.memorySize = 8192;
       virtualisation.cores = 4;
       virtualisation.diskSize = 4096;
     };
 
     client = {
       environment.systemPackages = [
+        pkgs.curl
         (pkgs.writers.writePython3Bin "mcp-call" { flakeIgnore = [ "E501" ]; } (builtins.readFile ./mcp-call.py))
       ];
     };
@@ -46,119 +61,93 @@ in
   testScript = { nodes, ... }: ''
     import json, shlex
 
-    port = ${toString nodes.rea.homelab.mcp.rea.port}
-    gateway = ${toString nodes.rea.homelab.mcp.rea.projects.alpha}
-    base = f"http://rea:{port}"
+    mcp = "http://rea:${toString nodes.rea.homelab.switchboard.gateway.port}"
+    portal = "http://rea:${toString nodes.rea.homelab.switchboard.gateway.portalPort}"
+    state = "${nodes.rea.services.switchboard.gateway.settings.stateDir}"
+    owner = "-H 'X-Forwarded-User: owner' -H 'X-Portal-Request: 1'"
 
     def call(project, calls):
         """One session on a project: [(tool, arguments)] -> the results' text and isError."""
         requests = [["tools/call", {"name": t, "arguments": a}] for t, a in calls]
-        out = json.loads(client.succeed(f"mcp-call {base}/{project}/mcp {shlex.quote(json.dumps(requests))}"))
+        out = json.loads(client.succeed(f"mcp-call {mcp}/{project}/mcp {shlex.quote(json.dumps(requests))}"))
         return [("\n".join(c.get("text", "") for c in r["content"]), r.get("isError", False)) for r in out["results"]]
 
+    def sample(project, name):
+        return f"{state}/projects/{project}/samples/{name}"
+
     start_all()
-    for p in ["alpha", "beta"]:
-        rea.wait_for_unit(f"rea@{p}.service", timeout=900)
-    rea.wait_for_unit("nginx.service")
-    rea.wait_for_open_port(gateway, timeout=900)
-    beta_gateway = ${toString nodes.rea.homelab.mcp.rea.projects.beta}
-    rea.wait_for_open_port(beta_gateway, timeout=900)
-    rea.wait_for_open_port(port)
+    rea.wait_for_unit("switchboard-gateway.service")
+    rea.wait_for_unit("switchboard-runner.service")
+    rea.wait_for_open_port(${toString nodes.rea.homelab.switchboard.gateway.port})
 
-    with subtest("firmware toolset"):
-        out = json.loads(client.succeed(f"mcp-call {base}/alpha/mcp \'[[\"tools/list\", {{}}]]\'"))
-        names = [t["name"] for t in out["results"][0]["tools"]]
-        assert "execute_rizin_command" in names and "compare_web_captures" not in names, names
-        assert len(names) == ${toString (lib.length (lib.filter (l: l != "" && !lib.hasPrefix "#" l)
-          (lib.splitString "\n" (builtins.readFile ../modules/services/mcp/config/rea-tools-firmware.txt))))}, len(names)
-        assert all("outputSchema" not in t for t in out["results"][0]["tools"])
-
-    with subtest("uploads per project"):
-        client.succeed(f"curl -fsS -T ${hello} {base}/alpha/samples/hello")
-        client.succeed(f"curl -fsS {base}/alpha/samples/ | grep -q hello")
-        client.fail(f"curl -fsS {base}/beta/samples/ | grep -q hello")
-        # One level only, nothing outside a project's samples, no undeclared projects.
-        client.fail(f"curl -fsS -T ${hello} {base}/alpha/samples/sub/hello")
-        client.fail(f"curl -fsS -T ${hello} {base}/hello")
-        client.fail(f"curl -fsS -T ${hello} {base}/gamma/samples/hello")
-        rea.succeed("test \"$(stat -c %a /var/lib/rea/alpha/samples/hello)\" = 644")
+    with subtest("projects and samples in the portal"):
+        for p in ["alpha", "beta"]:
+            client.succeed(f"curl -fsS {owner} -X POST -d '{{\"name\": \"{p}\", \"kind\": \"rea\"}}' {portal}/api/v1/projects")
+        client.succeed(f"curl -fsS {owner} -X PUT --data-binary @${hello} {portal}/api/v1/projects/alpha/samples/hello")
+        client.succeed(f"curl -fsS {owner} -X PUT --data-binary @${hello} {portal}/api/v1/projects/beta/samples/hello")
+        # Only from the edge, and only with a signed-in user.
+        client.fail(f"curl -fsS -X POST -H 'X-Portal-Request: 1' -d '{{\"name\": \"gamma\", \"kind\": \"rea\"}}' {portal}/api/v1/projects")
+        rea.fail("runuser -u admin -- ${pkgs.curl}/bin/curl -fsS --max-time 5 -H 'X-Forwarded-User: x' "
+                 "http://rea:${toString nodes.rea.homelab.switchboard.gateway.portalPort}/api/v1/projects")
 
     try:
         with subtest("a session per agent"):
-            [(text, err)] = call("alpha", [("open_binary", {"path": "/var/lib/rea/alpha/samples/hello"})])
+            [(text, err)] = call("alpha", [("open_binary", {"path": sample("alpha", "hello")})])
             assert not err and '"format":"elf"' in text, text
             # A new session starts with nothing open, not the first one's target.
             [(text, err)] = call("alpha", [("binary_session", {})])
             assert not err and '"open":false' in text, text
-            # A client trying 2026-07-28 first is turned away, so it falls back to a session (nix-packages rea/rea.nix).
-            meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
-                    "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "0"},
-                    "io.modelcontextprotocol/clientCapabilities": {}}
-            discover = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}})
-            out = client.succeed(f"curl -sS -X POST {base}/alpha/mcp -H 'Content-Type: application/json' "
-                                 f"-H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' "
-                                 f"-H 'Mcp-Method: server/discover' -d {shlex.quote(discover)}")
-            assert "Unsupported protocol version" in out, out
-            # mcp-call DELETEs its session: its REA is gone.
-            rea.wait_until_succeeds("! pgrep -u rea-alpha -f 'rea.mjs mcp'", timeout=60)
-
-        with subtest("cli endpoint"):
-            # The project's CLI tools in a REA of their own: rizin beside an open Ghidra session.
-            out = json.loads(client.succeed(f"mcp-call {base}/alpha/cli/mcp \'[[\"tools/list\", {{}}]]\'"))
-            names = sorted(t["name"] for t in out["results"][0]["tools"])
-            assert names == sorted(${builtins.toJSON (lib.filter (l: l != "" && !lib.hasPrefix "#" l)
-              (lib.splitString "\n" (builtins.readFile ../modules/services/mcp/config/rea-tools-cli.txt)))}), names
-            [(text, err)] = call("alpha/cli", [("execute_rizin_command", {"path": "/var/lib/rea/alpha/samples/hello", "command": "iI~bits"})])
-            assert not err and "64" in text, text
+            [(text, err)] = call("alpha", [("samples_list", {})])
+            assert not err and "hello" in text, text
 
         with subtest("rizin and objdump"):
-            # ESIL emulation, what agents reach for first on rea.
-            [(text, err)] = call("alpha", [("execute_rizin_command", {"path": "/var/lib/rea/alpha/samples/hello", "command": "aei; aeim; ar"})])
+            [(text, err)] = call("alpha", [("execute_rizin_command", {"path": sample("alpha", "hello"), "command": "aei; aeim; ar"})])
             assert not err and "rip" in text, text
-            [(text, err)] = call("alpha", [("inspect_with_objdump", {"path": "/var/lib/rea/alpha/samples/hello", "operation": "file_headers"})])
+            [(text, err)] = call("alpha", [("inspect_with_objdump", {"path": sample("alpha", "hello"), "operation": "file_headers"})])
             assert not err and "elf64" in text, text
 
-        with subtest("sharing"):
-            bundle = "/var/lib/rea/alpha/shared/evidence/main__agent-1.json"
-            text, err = call("alpha", [
-                ("open_binary", {"path": "/var/lib/rea/alpha/samples/hello"}),
-                ("export_evidence_bundle", {"path": bundle}),
-            ])[1]
-            assert not err, text
-            rea.succeed(f"test -s {bundle}")
-            # nginx serves it, read-only, once rea-shared.path has caught the write.
-            client.succeed(f"curl -fsS {base}/alpha/shared/evidence/ | grep -q main__agent-1.json")
-            client.wait_until_succeeds(f"curl -fsS {base}/alpha/shared/evidence/main__agent-1.json | grep -q .", timeout=60)
-            client.fail(f"curl -fsS -T ${hello} {base}/alpha/shared/hello")
-            client.fail(f"curl -fsS {base}/beta/shared/evidence/main__agent-1.json")
-            # Another agent picks it up.
-            [(text, err)] = call("alpha", [("import_evidence_bundle", {"path": bundle})])
-            assert not err, text
-            # An undeclared project has no server.
-            client.fail(f"mcp-call {base}/gamma/mcp '[]'")
-
         with subtest("projects can't see each other"):
-            client.succeed(f"curl -fsS -T ${hello} {base}/beta/samples/hello")
-            [(text, err)] = call("alpha", [("open_binary", {"path": "/var/lib/rea/beta/samples/hello"})])
+            [(text, err)] = call("alpha", [("open_binary", {"path": sample("beta", "hello")})])
             assert err, text
-            [(text, err)] = call("beta", [("open_binary", {"path": "/var/lib/rea/beta/samples/hello"})])
+            [(text, err)] = call("beta", [("open_binary", {"path": sample("beta", "hello")})])
             assert not err, text
-            rea.succeed("runuser -u rea-alpha -- test ! -r /var/lib/rea/beta/scratch")
-            # Nor through loopback: not beta's gateway, not nginx. root still gets in.
-            for target in [f"127.0.0.1:{beta_gateway}/beta/mcp", f"127.0.0.1:{port}/beta/mcp"]:
-                rea.fail(f"runuser -u rea-alpha -- ${pkgs.curl}/bin/curl -sS --max-time 5 http://{target}")
-            rea.succeed(f"${pkgs.curl}/bin/curl -sS --max-time 5 -o /dev/null http://127.0.0.1:{port}/alpha/samples/")
-            # nginx serves no link a sample planted, so nothing of beta's through alpha's URLs.
-            rea.succeed("runuser -u rea-alpha -- ln -s /var/lib/rea/beta/samples/hello /var/lib/rea/alpha/shared/beta-hello")
-            client.fail(f"curl -fsS {base}/alpha/shared/beta-hello")
-            rea.succeed("stat -c %U /var/lib/rea/alpha/scratch | grep -qx rea-alpha")
+
+        with subtest("scratch kind"):
+            [(text, err)] = call("rea-scratch", [("binary_session", {})])
+            assert not err, text
+
+        with subtest("kicad: a project made in the portal, its files, a shell and KiCad's API"):
+            client.succeed(f"curl -fsS {owner} -X POST -d '{{\"name\": \"board\", \"kind\": \"kicad\"}}' {portal}/api/v1/projects")
+            out = call("board", [
+                ("file_write", {"path": "notes.md", "content": "first\n"}),
+                ("file_read", {"path": "notes.md"}),
+                ("file_read", {"path": "../../../etc/passwd"}),
+                ("shell_run", {"command": "kicad-cli version && ngspice -v >/dev/null && echo shell-ok"}),
+                ("kicad_ipc", {"command": "GetVersion"}),
+            ])
+            for text, _ in out:
+                print(f"kicad: {text[:300]!r}")
+            assert [err for _, err in out] == [False, False, True, False, False], out
+            assert "first" in out[1][0] and "shell-ok" in out[3][0] and '"major": 10' in out[4][0], out
     finally:
-        print(rea.succeed("journalctl -u 'rea@*' -o cat | tail -n 40"))
+        print(rea.succeed("journalctl -u 'switchboard-*' -u 'run-*' -o cat | tail -n 60"))
 
-    with subtest("memory cap"):
-        rea.succeed("systemctl show -p MemoryMax rea.slice | grep -v infinity")
+    with subtest("sessions don't reach the gateway over loopback"):
+        for port in [${lib.concatMapStringsSep ", " toString (with nodes.rea.homelab.switchboard.gateway; [ port relayPort portalPort ])}]:
+            rea.fail(f"runuser -u ${nodes.rea.services.switchboard.runner.user} -- ${pkgs.curl}/bin/curl -sS --max-time 5 http://127.0.0.1:{port}/")
 
-    with subtest("gateway only listens for nginx"):
-        client.fail(f"curl -sS --connect-timeout 5 http://rea:{gateway}/alpha/mcp")
+    with subtest("rea-migrate"):
+        rea.succeed(
+            "mkdir -p /var/lib/rea/old1/samples /var/lib/rea/old1/shared/evidence",
+            "cp ${hello} /var/lib/rea/old1/samples/hello",
+            "echo note > /var/lib/rea/old1/shared/evidence/n.md",
+        )
+        rea.succeed("rea-migrate old1=https://github.com/example/old1 >&2")
+        rea.succeed(f"cmp ${hello} {sample('old1', 'hello')}")
+        rea.succeed("test -s /var/lib/rea/legacy/old1/shared/evidence/n.md && test ! -e /var/lib/rea/old1")
+        out = client.succeed(f"curl -fsS {owner} {portal}/api/v1/projects")
+        assert '"repo":"https://github.com/example/old1"' in out, out
+        # Again: nothing left to move, nothing breaks.
+        rea.succeed("rea-migrate >&2")
   '';
 }

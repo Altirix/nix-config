@@ -10,6 +10,7 @@ in
   tomato = import ./tomato.nix { inherit self pkgs; cross = chromebooks.cross.talus; };
   mcp = vmTest (import ./mcp.nix self);
   rea = vmTest (import ./rea.nix self);
+  playwright = vmTest (import ./playwright.nix self);
   cache = vmTest ./cache.nix;
   web = vmTest (import ./web.nix self);
   home = vmTest (import ./home.nix self);

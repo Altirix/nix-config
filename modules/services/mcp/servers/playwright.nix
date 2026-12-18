@@ -1,214 +1,139 @@
-{ config, lib, pkgs, utils, ... }:
+{ config, lib, pkgs, ... }:
 
-# A browser per server, playwright-chromium and playwright-firefox, an agent picks one by which it calls: a site that
-# challenges one often lets the other through. Chromium and Firefox from nixpkgs, nothing downloaded, each driven over
-# its own HTTP transport, so no mcp-proxy. --isolated gives every client a fresh in-memory context in its server's one
-# browser, closed when the client goes away, so many agents use either at once and never see each other's tabs or
-# cookies.
+# The playwrights, behind Switchboard (modules/services/switchboard): a kind per browser, playwright-chromium and
+# playwright-firefox, an agent picks one by which it calls: a site that challenges one often lets the other through.
+# This VM is a remote runner of `gateway`'s Switchboard: the browsers run here, the sessions and the portal are the
+# gateway's.
+# Chromium and Firefox from nixpkgs, nothing downloaded. Each MCP session gets its own Playwright and browser, in a
+# systemd unit of its own, so agents never see each other's tabs, cookies or downloads.
 #
-# Each browser runs headed on a display of its own (Xvnc, mcp-playwright-<browser>-display): headless browsers are the
-# easiest to tell from a person's. config/playwright-<browser>.json drops what marks it as driven, and Firefox, which
-# reports navigator.webdriver whatever its prefs say, gets config/playwright-firefox-init.js. A captcha or Turnstile an
-# agent can't pass is for a person: the display is served as a web page (noVNC, `viewPort`),
-# http://<mcp-web>:<viewPort>/, the agent hands its link over, they find the agent's window by its page title on the
-# taskbar (IceWM, mcp-playwright-<browser>-wm), solve it there and it carries on with the clearance.
+# Each browser runs headed on a display of the session's own (a sidecar, scripts/playwright-display.sh): headless
+# browsers are the easiest to tell from a person's. config/playwright-<browser>.json drops what marks it as driven,
+# and Firefox, which reports navigator.webdriver whatever its prefs say, gets config/playwright-firefox-init.js. The
+# display's X socket is only in the session's private /tmp (sharedTmp), and its VNC only on a unix socket that the
+# portal passes the owner's noVNC to: a captcha or Turnstile an agent can't pass is for a person, who opens the
+# session's View in Switchboard's portal, solves it there, and the agent carries on with the clearance.
 #
 # file:// is blocked and uploads stay in roots the client declares, but browser_run_code runs any Node in the server
-# (its vm is no sandbox) and can't be turned off, and the view page drives the browser without a password. So the
-# unit is the boundary: what the server's user reads (the store, world-readable /etc) can go wherever the VM reaches.
-# Neither the server nor its view is ever published. The display and its view run as a user of their own
-# (mcp-playwright-<browser>-display), out of the browser's reach: X only on a socket in the browser's private /tmp
-# (no TCP, no abstract socket another browser could open), and the egress rules (config/egress.nft) keep the servers
-# off the VNC and view ports.
+# (its vm is no sandbox) and can't be turned off in Playwright. Switchboard hides it and the other tools that reach
+# past the browser (`tools.deny`), for every client. The unit is still the boundary: what the kind's user reads (the
+# store, world-readable /etc) can go wherever the VM reaches.
 let
-  browsers = {
-    chromium = { port = 8108; display = 1; viewPort = 8114; };
-    firefox = { port = 8112; display = 2; viewPort = 8115; initScript = ../config/playwright-firefox-init.js; };
-  };
+  cfg = config.homelab.mcp.playwright;
 
   # nixpkgs' Playwright browsers come with no fonts: pages render as boxes, and an empty font list is a bot tell.
   fonts = pkgs.makeFontsConf {
     fontDirectories = with pkgs; [ dejavu_fonts liberation_ttf noto-fonts-color-emoji ];
   };
 
-  # noVNC with an index.html that opens it connected (config/novnc-index.html), instead of a directory listing.
-  viewRoot = pkgs.symlinkJoin {
-    name = "playwright-view";
-    paths = [
-      "${pkgs.novnc}/share/webapps/novnc"
-      (pkgs.runCommand "novnc-index" { } "mkdir $out && cp ${../config/novnc-index.html} $out/index.html")
-    ];
+  display = pkgs.writeShellApplication {
+    name = "playwright-display";
+    runtimeInputs = [ pkgs.coreutils pkgs.tigervnc pkgs.icewm pkgs.python3Packages.websockify ];
+    text = builtins.readFile ../scripts/playwright-display.sh;
   };
 
-  enabled = lib.filterAttrs (browser: _: config.homelab.mcp.servers."playwright-${browser}".enable) browsers;
-  opts = browser: config.homelab.mcp.playwright.${browser};
+  initScripts = { firefox = ../config/playwright-firefox-init.js; };
 
-  preset = browser: defaults:
-    let
-      name = "playwright-${browser}";
-      cfg = config.homelab.mcp.servers.${name};
-      inherit (opts browser) display viewPort;
-      state = "/var/lib/mcp-${name}";
-      displayUser = "mcp-${name}-display";
-      rfbPort = toString (5900 + display);
-      # The display's and the view's.
-      sandbox = import ../hardening.nix // {
-        User = displayUser;
-        Group = displayUser;
-        Restart = "always";
-        RestartSec = 5;
-      };
-    in
-    {
-      options.homelab.mcp.playwright.${browser} = {
-        display = lib.mkOption {
-          type = lib.types.ints.between 1 99;
-          default = defaults.display;
-          description = "X display number of the browser. Its VNC port (5900 + display) listens only on loopback.";
-        };
-        viewPort = lib.mkOption {
-          type = lib.types.port;
-          default = defaults.viewPort;
-          description = ''
-            Port of noVNC, which shows the display as a web page for solving challenges. It has no authentication,
-            so the router lets only agents reach it.
-          '';
-        };
-      };
+  # The gateway's half of a kind: what a session is and how the portal shows it.
+  gatewayKind = {
+    capabilities = [ "workspace" "sidecars" "view" ];
+    view = {
+      type = "vnc";
+      sidecar = "display";
+      web = "${pkgs.novnc}/share/webapps/novnc";
+    };
+    # What reaches past the browser: Node in the server (browser_run_code), files off the VM (browser_file_upload)
+    # and downloads into it (browser_install). A call of them never reaches the server.
+    tools.deny = [ "browser_run_code" "browser_file_upload" "browser_install" ];
+    inherit (cfg) maxSessions;
+    # A page load or a wait for a selector can take minutes, not hours.
+    callTimeout = "10m";
+    idleTimeout = "30m";
+  };
 
-      config = {
-        homelab.mcp.servers.${name} = {
-          command = lib.mkDefault (lib.getExe pkgs.playwright-mcp);
-          args = lib.mkDefault ([
-            "--browser"
-            browser
-            "--config"
-            "${../config + "/playwright-${browser}.json"}"
-          ] ++ lib.optionals (defaults ? initScript) [ "--init-script" "${defaults.initScript}" ] ++ [
-            "--isolated"
-            "--host"
-            "0.0.0.0"
-            "--port"
-            (toString cfg.port)
-            # Only Host: localhost is allowed otherwise, which rejects http://mcp-web:<port>.
-            "--allowed-hosts"
-            "*"
-            "--output-dir"
-            "${state}/output"
-          ]);
-          transport = lib.mkDefault "http";
-          port = lib.mkDefault defaults.port;
-          # A page load or a wait for a selector can take minutes, not hours.
-          timeout = lib.mkDefault "10m";
-          # Published (mcp.peacocks.me), the edge refuses what reaches past the browser: Node in the server
-          # (browser_run_code), files off the VM (browser_file_upload) and downloads into it (browser_install).
-          edgeDeny = lib.mkDefault [ "browser_run_code" "browser_file_upload" "browser_install" ];
-          environment = {
-            DISPLAY = ":${toString display}";
-            FONTCONFIG_FILE = "${fonts}";
-          };
-        };
-
-        systemd.services = lib.mkIf cfg.enable {
-          "mcp-${name}" = {
-            requires = [ "mcp-${name}-display.service" ];
-            after = [ "mcp-${name}-display.service" ];
-            # One /tmp with the display, where X's socket is.
-            unitConfig.JoinsNamespaceOf = "mcp-${name}-display.service";
-            # What it downloads and saves (output/) is its own, no other server's, the other browser's included.
-            serviceConfig.StateDirectoryMode = "0750";
-          };
-
-          # Title bars and a taskbar button per window (config/icewm), so whoever opens the view finds the agent's
-          # window among every agent's and brings it to the front. Nothing to start from it.
-          "mcp-${name}-wm" = {
-            description = "Window manager on MCP server ${name}'s display";
-            wantedBy = [ "multi-user.target" ];
-            requires = [ "mcp-${name}-display.service" ];
-            after = [ "mcp-${name}-display.service" ];
-            unitConfig.JoinsNamespaceOf = "mcp-${name}-display.service";
-            environment = {
-              DISPLAY = ":${toString display}";
-              ICEWM_PRIVCFG = "${../config/icewm}";
-              FONTCONFIG_FILE = "${fonts}";
-            };
-            serviceConfig = sandbox // {
-              ExecStart = "${pkgs.icewm}/bin/icewm";
-            };
-          };
-
-          "mcp-${name}-display" = {
-            description = "Display of MCP server ${name}";
-            unitConfig.JoinsNamespaceOf = "mcp-${name}.service";
-            serviceConfig = sandbox // {
-              ExecStart = utils.escapeSystemdExecArgs [
-                "${pkgs.tigervnc}/bin/Xvnc"
-                ":${toString display}"
-                "-geometry"
-                "1920x1080"
-                "-depth"
-                "24"
-                # X on its socket in /tmp alone, the abstract one is open to every user on the VM.
-                "-nolisten"
-                "tcp"
-                "-nolisten"
-                "local"
-                "-rfbport"
-                rfbPort
-                "-localhost"
-                "-SecurityTypes"
-                "None"
-                "-AlwaysShared"
-              ];
-            };
-          };
-
-          "mcp-${name}-view" = {
-            description = "Web view of MCP server ${name}'s display";
-            wantedBy = [ "multi-user.target" ];
-            requires = [ "mcp-${name}-display.service" ];
-            after = [ "mcp-${name}-display.service" ];
-            serviceConfig = sandbox // {
-              ExecStart = utils.escapeSystemdExecArgs [
-                (lib.getExe' pkgs.python3Packages.websockify "websockify")
-                "--web"
-                "${viewRoot}"
-                "0.0.0.0:${toString viewPort}"
-                "127.0.0.1:${rfbPort}"
-              ];
-            };
-          };
-        };
-
-        users.users.${displayUser} = lib.mkIf cfg.enable {
-          isSystemUser = true;
-          group = displayUser;
-        };
-        users.groups.${displayUser} = lib.mkIf cfg.enable { };
-
-        networking.firewall.allowedTCPPorts = lib.mkIf cfg.enable [ viewPort ];
-
-        # Every navigation leaves a snapshot and console log here, screenshots too.
-        systemd.tmpfiles.rules = lib.mkIf cfg.enable [ "e ${state}/output - - - 7d" ];
+  # The runner's half: what runs, as whom, with what caps.
+  runnerKind = browser: {
+    # Each browser's sessions as a user of its own, named in the egress log (config/egress.nft).
+    user = "mcp-playwright-${browser}";
+    inherit (cfg) memoryMax;
+    # Snapshots, console logs and screenshots go to the session's workspace, gone with it.
+    server = {
+      command = [ (lib.getExe pkgs.playwright-mcp) "--browser" browser "--config" "${../config + "/playwright-${browser}.json"}" ]
+        ++ lib.optionals (initScripts ? ${browser}) [ "--init-script" "${initScripts.${browser}}" ]
+        ++ [ "--isolated" "--output-dir" "{workspace}/output" ];
+      env = {
+        HOME = "{home}";
+        PATH = lib.makeBinPath [ pkgs.coreutils ];
+        DISPLAY = ":1";
+        FONTCONFIG_FILE = "${fonts}";
       };
     };
+    sidecars.display = {
+      command = [ (lib.getExe display) "{sidecar.display.socket}" ];
+      env = {
+        HOME = "{home}";
+        # Title bars and a taskbar button per window (config/icewm), so the owner finds the agent's window.
+        ICEWM_PRIVCFG = "${../config/icewm}";
+        FONTCONFIG_FILE = "${fonts}";
+      };
+    };
+    # One /tmp for the browser and its display, no other session's.
+    sharedTmp = true;
+  };
 
-  viewPorts = lib.mapAttrsToList (browser: _: (opts browser).viewPort) enabled;
-  displays = lib.mapAttrsToList (browser: _: (opts browser).display) enabled;
-  serverPorts = lib.mapAttrsToList (_: s: s.port) (lib.filterAttrs (_: s: s.enable) config.homelab.mcp.servers);
+  kinds = map (b: "playwright-${b}") cfg.browsers;
 in
 {
-  imports = lib.mapAttrsToList preset browsers;
+  imports = [ ../../switchboard ];
 
-  config = lib.mkIf (enabled != { }) {
-    assertions = [
-      {
-        assertion = lib.allUnique displays && lib.allUnique viewPorts && lib.all (p: !lib.elem p serverPorts) viewPorts;
-        message = "mcp: every playwright needs its own display and view port, apart from the servers' ports";
-      }
-    ];
+  options.homelab.mcp.playwright = {
+    gateway = lib.mkOption {
+      type = lib.types.str;
+      example = "mcp-sandbox";
+      description = "The host whose Switchboard gateway the sessions belong to. This VM dials it (a remote runner).";
+    };
 
-    # The single playwright server's, before it was one per browser: its snapshots would never expire otherwise.
-    systemd.tmpfiles.rules = [ "R /var/lib/mcp-playwright" ];
+    browsers = lib.mkOption {
+      type = lib.types.listOf (lib.types.enum [ "chromium" "firefox" ]);
+      default = [ ];
+      example = [ "chromium" "firefox" ];
+      description = "Browsers to serve, each a Switchboard kind at /playwright-<browser>/mcp.";
+    };
+
+    maxSessions = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 3;
+      description = "Live sessions of each browser. Each one is a browser and a display.";
+    };
+
+    memoryMax = lib.mkOption {
+      type = lib.types.str;
+      default = "1500M";
+      description = "systemd MemoryMax cap of each session's browser unit, and of its display's.";
+    };
+  };
+
+  config = lib.mkIf (cfg.browsers != [ ]) {
+    homelab.switchboard.remoteRunner = {
+      enable = true;
+      inherit (cfg) gateway;
+      kinds = lib.genAttrs kinds (k: {
+        gateway = gatewayKind;
+        runner = runnerKind (lib.removePrefix "playwright-" k);
+        # At /<kind>/mcp through agentgateway, which audits each call. Above the kind's callTimeout (10m).
+        endpoint.timeout = "11m";
+      });
+    };
+
+    users.users = lib.genAttrs (map (k: "mcp-${k}") kinds) (u: {
+      isSystemUser = true;
+      group = u;
+    });
+    users.groups = lib.genAttrs (map (k: "mcp-${k}") kinds) (_: { });
+
+    homelab.mcp.egressUsers = map (k: "mcp-${k}") kinds;
+
+    # The per-browser servers before Switchboard: their output and their displays' state.
+    systemd.tmpfiles.rules = map (k: "R /var/lib/mcp-${k}") kinds;
   };
 }

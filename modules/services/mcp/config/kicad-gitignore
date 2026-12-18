@@ -1,5 +1,5 @@
-# What KiCad and KiCad MCP Pro leave in a project that never belongs in its repo, for every git on the mcp VM
-# (servers/kicad.nix): an agent's commit takes everything else under the project.
+# What KiCad and KiCad MCP Pro leave in a project that never belongs in its repo. Copy it to each KiCad project's
+# repo as .gitignore (README.md, KiCad): Switchboard's workspace_save commits everything else in the session's tree.
 
 # KiCad: open-file locks (another KiCad would think the project is open), per-user view settings, caches, backups.
 ~*.lck

@@ -4,9 +4,13 @@
 { config, lib, nodes, ... }:
 
 let
-  mcpWeb = nodes.mcp-web.config;
-  # A playwright's noVNC view on mcp-web (modules/services/mcp/servers/playwright.nix).
-  view = browser: "http://${mcpWeb.homelab.labs.address}:${toString mcpWeb.homelab.mcp.playwright.${browser}.viewPort}/";
+  # A host's Switchboard portal (modules/services/switchboard), for an sso site.
+  portal = host:
+    let c = nodes.${host}.config; in
+    {
+      upstream = "http://${c.homelab.labs.address}:${toString c.homelab.switchboard.gateway.portalPort}";
+      maxBodySize = c.homelab.publish.maxBodySize;
+    };
 in
 {
   # auth.peacocks.me, and sign-in for the `sso` sites (modules/services/sso).
@@ -60,7 +64,6 @@ in
         title = "Balance";
         description = "Bill splitting";
       };
-      browser.description = "The MCP playwrights' screens";
       chat.description = "Open WebUI";
       code.description = "T3 Code, coding agents";
       inventree.description = "Parts and stock";
@@ -103,14 +106,14 @@ in
     mcp = {
       domains = [ "mcp.peacocks.me" ];
       https = true;
-      from = [ "mcp" "mcp-web" "rea" ];
+      from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
       audit = true;
       # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
       # the web with tools that push to git: a page an agent reads must not steer a push.
       profiles = {
         web = [ "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
         hw = [ "/kicad/*" "/jlcpcb/mcp" "/fdfdb/mcp" ]
-          ++ lib.optional nodes.mcp.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
+          ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
         rea = [ "/rea/*" ];
         docs = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
       };
@@ -121,19 +124,15 @@ in
       };
     };
 
-    # The playwrights' displays (modules/services/mcp/README.md, Solving a challenge), signed in through Kanidm: they
-    # drive the browsers with no password of their own. Named here rather than published by mcp-web, whose
-    # publications are the token-checked MCP site's.
-    browser = {
-      domains = [ "browser.peacocks.me" ];
+    # modules/services/switchboard: the portal, to add projects, upload samples, see sessions and open a browser's
+    # display (modules/services/mcp/README.md, Solving a challenge). Named here rather
+    # than published by rea, whose publications are the token-checked MCP site's. The portal trusts the edge's
+    # X-Forwarded-User, which the sign-in sets.
+    switchboard = portal "mcp-sandbox" // {
+      domains = [ "switchboard.peacocks.me" ];
       https = true;
-      sso.title = "Browsers";
-      # A page linking to both views (browser/index.html), behind the sign-in like the views.
-      root = "${./browser}";
-      locations = {
-        "/chromium/" = view "chromium";
-        "/firefox/" = view "firefox";
-      };
+      # Projects, samples and drains: the owner only.
+      sso = { title = "Switchboard"; groups = [ "switchboard_admins" ]; };
     };
 
     # modules/services/balance. No sign-in in front: it has no accounts, a group opens with its link, for people who

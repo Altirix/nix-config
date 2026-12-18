@@ -12,7 +12,7 @@ rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address r
 | Range | Zone | For |
 |---|---|---|
 | `10.100.0.0/24` | shared | the router (`10.100.0.1`) and what every VM may reach on its ports: auth `.10`, monitoring `.11`, dls `.12`. They open nothing themselves |
-| `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp `.11`, rea `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md) |
+| `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp-data `.11`, mcp-sandbox `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md) |
 | `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
 | `10.100.4.0/24`-`10.100.254.0/24` | | free, e.g. Kubernetes nodes |
@@ -51,4 +51,4 @@ export, and a patch per change. Every zone's policy is there.
 
 Two parts follow the hosts and are not written by hand: each host's DNS name, and the `nix-config: labs: edge to <host>` rules.
 `homelab-router apply` puts them on the router, removes the ones that no host asks for, and changes nothing else. It also copies the router's export to the
-`mcp` VM, where agents read it. See [router/README.md](router/README.md).
+`mcp-data` VM, where agents read it. See [router/README.md](router/README.md).

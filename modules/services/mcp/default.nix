@@ -141,7 +141,7 @@ let
   enabled = lib.filterAttrs (_: s: s.enable) cfg.servers;
   ports = map (s: s.port);
   # The servers' users, each once.
-  users = lib.unique (map (s: s.user) (lib.attrValues enabled));
+  users = lib.unique (map (s: s.user) (lib.attrValues enabled) ++ cfg.egressUsers);
 
   presets = lib.attrNames (lib.filterAttrs (name: type: type == "regular" && lib.hasSuffix ".nix" name)
     (builtins.readDir ./servers));
@@ -156,6 +156,16 @@ in
   imports = [ ../web/publish.nix ] ++ map (name: ./servers/${name}) presets;
 
   options.homelab.mcp = {
+    egressUsers = mkOption {
+      type = types.listOf (types.strMatching "mcp-[a-z0-9-]+");
+      default = [ ];
+      internal = true;
+      description = ''
+        Users of servers that run outside `servers`, in Switchboard's units (servers/playwright.nix): their
+        connections are logged like a server's, and they can't reach this host's ports.
+      '';
+    };
+
     servers = mkOption {
       type = types.attrsOf server;
       default = { };

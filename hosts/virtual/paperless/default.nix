@@ -11,7 +11,7 @@
   homelab.paperless = {
     enable = true;
     url = "https://docs.peacocks.me";
-    # Shared with the mcp VM, its Paperless MCP server uses it.
+    # Shared with the mcp-data VM, its Paperless MCP server uses it.
     mcpTokenFile = ../../../secrets/paperless.yaml;
   };
 }
