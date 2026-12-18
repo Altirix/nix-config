@@ -49,6 +49,9 @@ in
       ];
     };
 
+    # No console: Windows' sign-in guards `wsl -d`.
+    homelab.console.secretsFile = null;
+
     # No hostname of its own: wsl.conf leaves it out and WSL uses the Windows computer name. The flake output keeps
     # the directory name, so rebuild with `#<name>`.
     networking.hostName = lib.mkForce "";

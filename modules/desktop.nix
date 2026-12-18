@@ -12,6 +12,9 @@
     passwordSecret = lib.mkIf options.sops.defaultSopsFile.isDefined "user-password";
   };
 
+  # The screen login is homelab.desktop.user's, admin stays key-only.
+  homelab.console.secretsFile = null;
+
   homelab.boot.secureBoot.enable = lib.mkDefault true;
   homelab.hibernate.enable = lib.mkDefault true;
 

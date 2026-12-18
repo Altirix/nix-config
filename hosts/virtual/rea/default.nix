@@ -18,6 +18,8 @@
 
   # In no sops group (.sops.yaml) and no secrets.yaml of its own, so it holds nothing to decrypt. Samples run here.
   sops.secrets = lib.mkForce { };
+  # So no console password either: nobody logs in at its console, ssh only.
+  homelab.console.secretsFile = null;
 
   # Its journal goes to the monitoring VM like every host's, the one connection the router lets it open
   # (`labs: rea ships logs`, Altirix/Mikrotik): add that rule before deploying, or the upload fails

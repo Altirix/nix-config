@@ -20,6 +20,9 @@ Relay failures only show on the member running the VM: `journalctl -u 'incus-ssh
 router lets home into labs (`labs: home ssh, rdp`, Altirix/Mikrotik), use `ssh admin@<name>.labs.internal`:
 vsock is for installing and for a VM whose network is broken.
 
+VMs run no incus-agent, so the UI's Terminal and File explorer and `incus exec` do not work: they are root in the VM
+with no password. The Console tab asks for admin's console password (README.md, Console).
+
 ## Windows VMs
 
 Windows 11 Pro installs unattended from the ISO as Microsoft ships it, no repacking: the root disk is nvme and

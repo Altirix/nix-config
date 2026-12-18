@@ -89,7 +89,7 @@ before the push, or on a branch against where it left `main`.
 
 | Check | Covers |
 |---|---|
-| `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs and metrics reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
+| `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords but the console's from sops, no console autologin, no boot entry editor, no incus-agent, unfree off, logs and metrics reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
 | `lint` | nixpkgs-fmt (`nix fmt`), deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), shfmt (`.editorconfig`), ruff (`ruff.toml`), actionlint, zizmor, links between the docs, a README in each service module, every sops file covered by `.sops.yaml` and encrypted, no private keys, keys and tokens of a valid length (`tests/secret-formats.toml`), `.mcp.json` as `nix build .#mcp-json` makes it |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
 | `mcp`, `rea` | the MCP servers and REA in VMs |
@@ -121,8 +121,33 @@ sops updatekeys secrets/*.yaml hosts/*/*/secrets.yaml
 sops hosts/<group>/<name>/secrets.yaml
 ```
 
-Login is key-only as `admin`, every `modules/system/keys/admin/*.pub` is authorized on every
-host and no host builds without one. There is no root or console password.
+ssh is key-only as `admin`, every `modules/system/keys/admin/*.pub` is authorized on every
+host and no host builds without one. Root has no password.
+
+### Console
+
+The console (the Incus VM console, the IONOS panel, a screen) asks for a password (`modules/system/console.nix`).
+
+| What | Where |
+|---|---|
+| `admin`'s console password | `console-password` in `secrets/console.yaml`. Without the file, nobody logs in at a console |
+| grub's password (user `admin`) | `grub-password`, same file. Editing an entry, the grub shell and older generations ask for it. The default entry boots without it |
+| systemd-boot | the entry editor is off |
+| idle console shells | closed after 10 minutes (`homelab.console.idleTimeout`) |
+| Incus VMs | no incus-agent: the UI's Terminal and File explorer and `incus exec` do not work. Use the Console tab or `ssh <name>.incus` |
+| not covered | the desktops (their own screen login), WSL (Windows' sign-in), rea (holds no secrets, ssh only) |
+
+Make the file once. Each host in its `.sops.yaml` rule must be a recipient. Add the keys of a host that is
+missing (dev and partdb are not in `.sops.yaml` yet) before you make it:
+
+```sh
+nix shell nixpkgs#mkpasswd nixpkgs#grub2 nixpkgs#sops
+mkpasswd -m yescrypt          # copy the hash
+grub-mkpasswd-pbkdf2          # copy the grub.pbkdf2.sha512... hash
+sops secrets/console.yaml     # console-password: <yescrypt hash>, grub-password: <grub hash>
+```
+
+Then deploy every host. A shell already open at a console stays open until a reboot or a logout.
 
 ## Install and deploy
 

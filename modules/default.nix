@@ -10,6 +10,7 @@
     inputs.sops-nix.nixosModules.sops
     ./packages.nix
     ./system/ssh.nix
+    ./system/console.nix
     ./system/secrets.nix
     ./services/monitoring
     ./disks/disko.nix

@@ -14,7 +14,7 @@ wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, s
 desktop.nix              desktops: Hyprland, Secure Boot, hibernation, not on labs
 desktop/                 the desktop blocks: login and session, Hyprland config, dual boot with Windows (swap-to-windows,
                          Windows partitions, the Windows VM and its guards)
-system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
+system/                  ssh (admin keys in keys/admin/*.pub), console (password, grub, no boot editor), secrets, boot (grub across mirrored ESPs),
                          deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool),
                          agents/ (homelab.agents: agent-config hook, skills and delegate-mcp for Claude Code on dev),
                          secure-boot (lanzaboote), hibernate (and what must pass first), unfree (allowed names)

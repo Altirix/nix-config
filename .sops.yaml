@@ -119,6 +119,28 @@ creation_rules:
         - *host_auth
         - *host_ionos_de
 
+  # admin's console password and grub's (modules/system/console.nix): every host but the desktops, WSL and rea.
+  - path_regex: ^secrets[\\/]console\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_andromeda
+        - *host_bode
+        - *host_centaurus
+        - *host_ionos_de
+        - *host_silt
+        - *host_loam
+        - *host_talus
+        - *host_dls
+        - *host_mcp
+        - *host_auth
+        - *host_monitoring
+        - *host_paperless
+        - *host_inventree
+        - *host_mcp_web
+        - *host_llm
+        - *host_balance
+
   # The router's REST user (modules/networking/router): only the deploy box reads it, no host does.
   - path_regex: ^secrets[\\/]router\.yaml$
     key_groups:

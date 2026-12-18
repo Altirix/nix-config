@@ -15,6 +15,10 @@ let
   desktopLogin = c: u: c.homelab.desktop.enable && u.name == c.homelab.desktop.user && u.name != "root"
     && lib.hasPrefix "/run/secrets" (toString u.hashedPasswordFile);
 
+  # admin's console password (modules/system/console.nix), decrypted by sops-nix at boot.
+  consoleLogin = c: u: u.name == "admin" && c.homelab.console.secretsFile != null
+    && u.hashedPasswordFile == c.sops.secrets.console-password.path;
+
   # Per-host rules: what must hold, given the host's config.
   ssh = {
     "ssh is enabled" = c: c.services.openssh.enable;
@@ -27,12 +31,17 @@ let
     "admin has authorized keys" = c: c.users.users.admin.openssh.authorizedKeys.keyFiles != [ ];
     "the firewall is on" = c: c.networking.firewall.enable;
     "users are declarative" = c: !c.users.mutableUsers;
-    # README: login is key-only, there is no root or console password. The one exception is a desktop's screen login
-    # (modules/desktop): its user may have a hash from sops, never one in the Nix store.
+    # README: ssh is key-only and root has no password. The exceptions are a desktop's screen login (modules/desktop)
+    # and admin's console password (modules/system/console.nix): a hash from sops, never one in the Nix store.
     "no user has a password" = c: lib.all
-      (u: lib.all (attr: u.${attr} == null || (attr == "hashedPasswordFile" && desktopLogin c u))
+      (u: lib.all (attr: u.${attr} == null || (attr == "hashedPasswordFile" && (desktopLogin c u || consoleLogin c u)))
         [ "password" "hashedPassword" "hashedPasswordFile" "initialPassword" "initialHashedPassword" ])
       (lib.attrValues c.users.users);
+    # modules/system/console.nix: no shell at a console without a password.
+    "no console autologin" = c: c.services.getty.autologinUser == null;
+    "the boot entry can't be edited" = c: !(c.boot.loader.systemd-boot.enable && c.boot.loader.systemd-boot.editor)
+      && !(c.boot.loader.grub.enable && c.homelab.console.secretsFile != null && c.boot.loader.grub.users == { });
+    "no root shell through incus-agent" = c: !c.virtualisation.incus.agent.enable;
     # Unfree packages only through a host's narrow allowUnfreePredicate.
     "allowUnfree stays off" = c: !(c.nixpkgs.config.allowUnfree or false);
     "a labs address is a bare 10.100.x.y" = c:
