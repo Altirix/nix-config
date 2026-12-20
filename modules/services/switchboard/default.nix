@@ -216,7 +216,9 @@ in
           # Each session and each sidecar in its own unit: it sees only its own folder, not the relay's secret or
           # other sessions.
           runner = {
-            enable = true;
+            # Only for kinds of its own: a gateway whose kinds all run on remote runners has no local one (0.7
+            # refuses a runner without kinds).
+            enable = gw.kinds != { };
             kinds = gw.runnerKinds;
           };
         };
@@ -243,21 +245,8 @@ in
           (gw.endpoints // lib.mapAttrs (_: k: { deny = [ ]; timeout = "1h"; } // k.endpoint)
             (lib.filterAttrs (_: k: k.endpoint != null) remoteKinds));
 
-        # The sessions run as the runner's user: they must not reach the gateway's listeners over loopback, where the
-        # edge's token check and the router don't apply.
-        networking.nftables.tables.switchboard-local = {
-          family = "inet";
-          content = ''
-            chain output {
-              type filter hook output priority 0; policy accept;
-              meta skuid "${config.services.switchboard.runner.user}" tcp dport { ${lib.concatMapStringsSep ", " toString ports} } reject
-            }
-          '';
-        };
-        # The build's ruleset check has no such user.
-        networking.nftables.preCheckRuleset = ''
-          sed 's/"${config.services.switchboard.runner.user}"/root/g' -i ruleset.conf
-        '';
+        # The units' users can't reach the gateway's listeners over loopback, where the edge's check and the router
+        # don't apply: Switchboard's own nftables rule (services.switchboard.runner.firewall, on by default).
 
         # Sessions' work that the relay has not pushed yet, and the samples.
         homelab.backup.paths = [ config.services.switchboard.gateway.settings.stateDir ];
