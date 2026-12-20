@@ -52,7 +52,7 @@ A module that adds kinds sets these:
 The edge sets `X-MCP-Client` (the Kanidm user's UUID, or `scope:<name>`), `X-Switchboard-Scope` (a key's scope, on
 project paths) and `X-Forwarded-User` (the Kanidm user on the portal). The gateway and the
 portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on
-the VM. An nftables table stops the sessions' users from reaching the gateway's ports over loopback. On a remote runner,
+the VM. Switchboard's own nftables rule (`runner.firewall`) stops the units' users from reaching the gateway's ports over loopback. On a remote runner,
 upstream's table stops the kinds' users from reaching the gateway's 8403.
 
 ## Scopes
