@@ -5,9 +5,9 @@
 # the lab's part, README.md:
 #
 # - `gateway`: on the VM that runs the servers. The runner starts each session, and each of its sidecars, in a
-#   transient unit of its own. The edge publishes the MCP listener under each of `prefixes` (projects) and at each
-#   of `endpoints` (kinds with no projects, through agentgateway), and names the client (X-MCP-Client). Projects are
-#   data, added in the portal.
+#   transient unit of its own. The edge publishes the MCP listener under `prefix` (every project of every kind),
+#   asks the hub's check for each request, and names the client (X-MCP-Client). Projects are data, added in the
+#   portal.
 # - `relay`: on a VM that reaches GitHub, never on the gateway's. It pulls each saved branch from the gateway, checks
 #   it and pushes it with a deploy key that it made itself for the project.
 # - `remoteRunner`: on another VM, which dials the gateway and runs some of its kinds there (the playwrights on
@@ -49,27 +49,6 @@ in
         description = ''
           The path on the front door for every project and kind of the gateway: <prefix>/<project>/mcp. The hub's
           check sees the same path, so it is also the path of `mcpBase`.
-        '';
-      };
-
-      endpoints = mkOption {
-        type = types.attrsOf (types.submodule {
-          options.deny = mkOption {
-            type = types.listOf types.str;
-            default = [ ];
-            description = "Tools that the edge refuses and leaves out of the tool list (agentgateway).";
-          };
-          options.timeout = mkOption {
-            type = types.str;
-            default = "1h";
-            description = "The edge's timeout for one request. Keep it above the kind's callTimeout.";
-          };
-        });
-        default = { };
-        example = { playwright-chromium.deny = [ "browser_run_code" ]; };
-        description = ''
-          Kinds with no projects, by name, published at /<kind>/mcp through agentgateway, which audits each call and
-          refuses the `deny` tools.
         '';
       };
 
@@ -155,11 +134,6 @@ in
               type = types.attrs;
               description = "The kind as the runner has it: user, memoryMax, server, sidecars, sharedTmp.";
             };
-            endpoint = mkOption {
-              type = types.nullOr types.attrs;
-              default = null;
-              description = "The gateway's `endpoints.<kind>` for it: a kind with no projects, at /<kind>/mcp.";
-            };
           };
         });
         default = { };
@@ -241,19 +215,7 @@ in
             # Decompiles, firmware unpacks and board routing take long.
             timeout = "1h";
           };
-        }
-        # Not through agentgateway: projects come and go without a deploy, and Switchboard audits each call itself.
-        // lib.mapAttrs'
-          (kind: e: lib.nameValuePair "/${kind}/mcp" {
-            inherit (gw) port;
-            path = "/${kind}/mcp";
-            mcp = true;
-            inherit (e) deny timeout;
-            # As the other MCP servers (homelab.mcp.servers.<name>.requestsPerMinute).
-            requestsPerMinute = 120;
-          })
-          (gw.endpoints // lib.mapAttrs (_: k: { deny = [ ]; timeout = "1h"; } // k.endpoint)
-            (lib.filterAttrs (_: k: k.endpoint != null) remoteKinds));
+        };
 
         # The units' users can't reach the gateway's listeners over loopback, where the edge's check and the router
         # don't apply: Switchboard's own nftables rule (services.switchboard.runner.firewall, on by default).

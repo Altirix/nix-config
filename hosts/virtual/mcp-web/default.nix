@@ -5,7 +5,7 @@
   # Headed browsers, a few sessions each with a display of its own, and SearXNG.
   homelab.vm = {
     cpus = 4;
-    # SearXNG, and up to 3 sessions per browser at 1.5G each (servers/playwright.nix).
+    # SearXNG, and a few browser sessions at 1.5G each (servers/playwright.nix).
     memory = "12GiB";
   };
 
@@ -13,12 +13,13 @@
     searxng = { enable = true; public = true; };
   };
 
-  # The playwrights: a browser and a display per session (servers/playwright.nix). This VM is a remote runner of
-  # mcp-sandbox's Switchboard: it dials mcp-sandbox (`labs: mcp-web to mcp-sandbox runners`), and the sessions and their displays are in
-  # mcp-sandbox's portal (switchboard.peacocks.me). What reaches past the browser is refused for every client.
+  # The browsers: Switchboard's `playwright` kind, a browser and a display per session (servers/playwright.nix). This
+  # VM is a remote runner of mcp-sandbox's Switchboard: it dials mcp-sandbox (`labs: mcp-web to mcp-sandbox runners`),
+  # and the sessions and their displays are in mcp-sandbox's portal (switchboard.peacocks.me). What reaches past the
+  # browser is refused for every client.
   homelab.mcp.playwright = {
+    enable = true;
     gateway = "mcp-sandbox";
-    browsers = [ "chromium" "firefox" ];
   };
 
   # Its only secret: the runner's token, shared with rea (modules/services/switchboard/README.md, Secrets).
