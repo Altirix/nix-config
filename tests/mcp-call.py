@@ -1,7 +1,7 @@
 # mcp-call <url> '<[[method, params], ...]>'
 # One streamable HTTP session: initialize, then each request in turn. Prints
 # {"serverInfo": ..., "results": [...]} and fails on any HTTP or JSON-RPC error.
-# MCP_CALL_KEEP=1 leaves the session open.
+# MCP_CALL_KEEP=1 leaves the session open. MCP_CALL_HEADERS='{"Name": "value"}' adds headers to each request.
 # Answers the server's pings (on the GET stream), playwright closes the session on a missed one.
 import json
 import os
@@ -14,7 +14,8 @@ import http.client
 class Session:
     def __init__(self, url):
         self.url = urllib.parse.urlsplit(url)
-        self.headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        self.headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                        **json.loads(os.environ.get("MCP_CALL_HEADERS", "{}"))}
         self.next_id = 0
 
     def post(self, message):

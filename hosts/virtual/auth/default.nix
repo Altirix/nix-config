@@ -20,7 +20,8 @@
     };
     people.altirix = {
       displayName = "Altirix";
-      # mcp_<profile>: each MCP profile (the edge's mcp site), as Claude's connectors and Claude Code.
+      # mcp_users: Kanidm sign-in for MCP (Claude's connectors and Claude Code). What it opens is set on Switchboard's
+      # Scopes page, for the user's Kanidm id.
       groups = [ "web_users" "balance_users" "switchboard_admins" "mcp_users" ];
     };
   };

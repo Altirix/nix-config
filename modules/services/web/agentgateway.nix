@@ -199,16 +199,16 @@ let
     cp "$config" $out
   '';
 
-  # The config with the identity secrets in it, at start (scripts/agentgateway-config.sh).
-  renderConfig = pkgs.writeShellApplication {
-    name = "agentgateway-config";
+  # agentgateway with the identity secrets in its config, written at start (scripts/agentgateway-start.sh).
+  start = pkgs.writeShellApplication {
+    name = "agentgateway-start";
     runtimeInputs = [ pkgs.coreutils pkgs.gnused ];
-    text = builtins.readFile ./scripts/agentgateway-config.sh;
+    text = builtins.readFile ./scripts/agentgateway-start.sh;
   };
 
   fetchJwks = pkgs.writeShellApplication {
     name = "mcp-jwks";
-    runtimeInputs = [ pkgs.curl pkgs.jq pkgs.coreutils ];
+    runtimeInputs = [ pkgs.curl pkgs.jq pkgs.coreutils pkgs.diffutils ];
     text = builtins.readFile ./scripts/mcp-jwks.sh;
   };
 in
@@ -278,8 +278,7 @@ in
       wants = [ "network-online.target" ] ++ lib.optional (jwksUrls != { }) "mcp-jwks.service";
       after = [ "network-online.target" ] ++ lib.optional (jwksUrls != { }) "mcp-jwks.service";
       serviceConfig = {
-        ExecStartPre = "${lib.getExe renderConfig} ${gatewayConfigFile} ${lib.concatStringsSep " " (lib.attrNames authSites)}";
-        ExecStart = "${lib.getExe agentgateway} -f /run/agentgateway/agentgateway.yaml";
+        ExecStart = "${lib.getExe start} ${lib.getExe agentgateway} ${gatewayConfigFile} ${lib.concatStringsSep " " (lib.attrNames authSites)}";
         # Each mcpAuth site's identity secret, which only this unit reads.
         LoadCredential = lib.mapAttrsToList (site: s: "identity-${site}:${s.mcpAuth.hub.identityFile}") authSites;
         RuntimeDirectory = "agentgateway";

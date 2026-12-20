@@ -2,7 +2,7 @@ self:
 { lib, pkgs, ... }:
 
 # REA as hosts/virtual/mcp-sandbox runs it (homelab.mcp.rea): Switchboard's gateway and runner, driven from `client`, which
-# stands in for the edge (it is in homelab.publish.proxies). Projects are made and samples uploaded in the portal,
+# stands in for the edge (it is in homelab.publish.proxies) and names each request's scope, as the edge's check does. Projects are made and samples uploaded in the portal,
 # each MCP session gets its own REA in a unit of its own, and sessions reach neither another project's samples nor
 # the gateway over loopback. KiCad has a project there too, with its API server as a sidecar. rea-migrate moves the
 # old layout over. No relay: the push is Switchboard's own VM test.
@@ -37,8 +37,14 @@ in
       # A test secret in place of the sops one (secrets/switchboard-mcp-sandbox.yaml).
       homelab.switchboard.gateway.secretsFile = pkgs.writeText "unused" "";
       sops.secrets = lib.mkForce { };
-      services.switchboard.gateway.relaySecretFile = lib.mkForce "/etc/switchboard-test/relay-secret";
-      environment.etc."switchboard-test/relay-secret".text = "a-test-secret-of-32-characters!!";
+      services.switchboard.gateway = {
+        relaySecretFile = lib.mkForce "/etc/switchboard-test/relay-secret";
+        identityTokenFile = lib.mkForce "/etc/switchboard-test/identity";
+      };
+      environment.etc = {
+        "switchboard-test/relay-secret".text = "a-test-secret-of-32-characters!!";
+        "switchboard-test/identity".text = "a-test-identity-secret-of-32-characters";
+      };
 
       # As on the real host: modules/virtual.nix and modules/default.nix.
       networking.nftables.enable = true;
@@ -65,11 +71,20 @@ in
     portal = "http://rea:${toString nodes.rea.homelab.switchboard.gateway.portalPort}"
     state = "${nodes.rea.services.switchboard.gateway.settings.stateDir}"
     owner = "-H 'X-Forwarded-User: owner' -H 'X-Portal-Request: 1'"
+    # Each project's scope, from the portal: the gateway requires one on each request.
+    scopes = {}
+
+    def add_project(name, kind):
+        out = json.loads(client.succeed(
+            f"curl -fsS {owner} -X POST -d '{{\"name\": \"{name}\", \"kind\": \"{kind}\"}}' {portal}/api/v1/projects"))
+        scopes[name] = out["scope"]["scope"]["name"]
 
     def call(project, calls):
-        """One session on a project: [(tool, arguments)] -> the results' text and isError."""
+        """One session on a project, with its scope: [(tool, arguments)] -> the results' text and isError."""
         requests = [["tools/call", {"name": t, "arguments": a}] for t, a in calls]
-        out = json.loads(client.succeed(f"mcp-call {mcp}/{project}/mcp {shlex.quote(json.dumps(requests))}"))
+        headers = json.dumps({"X-Switchboard-Scope": scopes[project]})
+        out = json.loads(client.succeed(
+            f"MCP_CALL_HEADERS={shlex.quote(headers)} mcp-call {mcp}/{project}/mcp {shlex.quote(json.dumps(requests))}"))
         return [("\n".join(c.get("text", "") for c in r["content"]), r.get("isError", False)) for r in out["results"]]
 
     def sample(project, name):
@@ -82,7 +97,10 @@ in
 
     with subtest("projects and samples in the portal"):
         for p in ["alpha", "beta"]:
-            client.succeed(f"curl -fsS {owner} -X POST -d '{{\"name\": \"{p}\", \"kind\": \"rea\"}}' {portal}/api/v1/projects")
+            add_project(p, "rea")
+        # The scratch kind is one project of its own, opened by a scope made for it.
+        client.succeed(f"curl -fsS {owner} -X POST -d '{{\"name\": \"scratch\", \"members\": [{{\"host\": \"rea\", \"project\": \"rea-scratch\"}}], \"profiles\": []}}' {portal}/api/v1/scopes")
+        scopes["rea-scratch"] = "scratch"
         client.succeed(f"curl -fsS {owner} -X PUT --data-binary @${hello} {portal}/api/v1/projects/alpha/samples/hello")
         client.succeed(f"curl -fsS {owner} -X PUT --data-binary @${hello} {portal}/api/v1/projects/beta/samples/hello")
         # Only from the edge, and only with a signed-in user.
@@ -106,6 +124,11 @@ in
             [(text, err)] = call("alpha", [("inspect_with_objdump", {"path": sample("alpha", "hello"), "operation": "file_headers"})])
             assert not err and "elf64" in text, text
 
+        with subtest("no scope, or another project's, gets 403"):
+            for scope in ["", f"-H 'X-Switchboard-Scope: {scopes['beta']}'"]:
+                code = client.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X POST {scope} -H 'Content-Type: application/json' -d '{{}}' {mcp}/alpha/mcp")
+                assert code.strip() == "403", code
+
         with subtest("projects can't see each other"):
             [(text, err)] = call("alpha", [("open_binary", {"path": sample("beta", "hello")})])
             assert err, text
@@ -117,7 +140,7 @@ in
             assert not err, text
 
         with subtest("kicad: a project made in the portal, its files, a shell and KiCad's API"):
-            client.succeed(f"curl -fsS {owner} -X POST -d '{{\"name\": \"board\", \"kind\": \"kicad\"}}' {portal}/api/v1/projects")
+            add_project("board", "kicad")
             out = call("board", [
                 ("file_write", {"path": "notes.md", "content": "first\n"}),
                 ("file_read", {"path": "notes.md"}),

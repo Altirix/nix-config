@@ -134,7 +134,7 @@ rec {
 
   # agentgateway's routes. On audited sites each MCP endpoint is a route with one target. On mcpAuth sites, every
   # other location is a route too (plain HTTP, Switchboard's projects), and each combined profile a route with the
-  # targets of its MCP endpoints. Targets are named after the prefix without /mcp (time, playwright-chromium), the
+  # targets of its MCP endpoints. Targets are named after the prefix without /mcp (time, searxng), the
   # log's mcp.tool.target and the prefix of the tools of a combined endpoint.
   targetOf = prefix: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
   routeName = site: prefix: "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";

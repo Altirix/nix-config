@@ -19,7 +19,7 @@ A VM is the boundary: servers on one share its egress, its root and whatever its
 | VM | Address | Servers | Why there |
 |----|---------|---------|-----------|
 | `hosts/virtual/mcp-data` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router, Switchboard's relay | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the deploy keys, the router's export), only talk to known APIs |
-| `hosts/virtual/mcp-web` | `10.100.1.13` | searxng; playwright-chromium, playwright-firefox (a Switchboard remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
+| `hosts/virtual/mcp-web` | `10.100.1.13` | searxng; the browsers, Switchboard's `playwright` kind (a remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
 | `hosts/virtual/mcp-sandbox` | `10.100.1.12` | rea, KiCad; the Switchboard gateway and portal of all three (8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
 
 A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp-data` otherwise, on a VM of
@@ -95,37 +95,48 @@ a wireguard forward to `10.100.1.11`, `.12` or `.13`: forwards arrive from `10.0
 Exposing another server takes both: `public = true` on it, and `homelab-router apply`, which adds its port to its
 VM's `nix-config: labs: edge to` rule.
 
-REA and KiCad are also routed, `https://mcp.peacocks.me/rea/<project>/mcp` and `/kicad/<project>/mcp` → mcp-sandbox's
-Switchboard `10.100.1.12:8400`. It runs code a caller hands it but reaches nothing (no secrets, the router drops what
+Switchboard's projects (REA, KiCad, the browsers) are also routed, `https://mcp.peacocks.me/sb/<project>/mcp` →
+mcp-sandbox's Switchboard `10.100.1.12:8400`. It runs code a caller hands it but reaches nothing (no secrets, the router drops what
 it opens, snapshot reset), so a leaked key lands in a dead-end sandbox. That rests on `labs: mcp-sandbox opens nothing`
 being live, and covering IPv6 too if labs carries it.
 
 ### Who gets in
 
-The site has `mcpAuth` ([web/README.md](../web/README.md), MCP auth). A request needs one of these:
+The site has `mcpAuth` ([web/README.md](../web/README.md), MCP auth). Switchboard's hub on mcp-sandbox decides every
+request, for both kinds of client:
 
 | Client | Credential | Opens |
 |---|---|---|
-| claude.ai, the Claude apps, Claude Code on a laptop | Sign-in with Kanidm (OAuth, client `mcp`). The client does it by itself on the first 401. | The profiles of the person's `mcp_<profile>` groups |
+| claude.ai, the Claude apps, Claude Code on a laptop | Sign-in with Kanidm (OAuth, client `mcp`, scope `sb`, group `mcp_users`). The client does it by itself on the first 401. | The scopes that list the person's id |
 | An agent on one project, a cloud session | A Switchboard scope key, `Authorization: Bearer sbk_...` | The scope's projects, and the profiles ticked on it |
+
+A scope holds projects (REA, KiCad, the browsers) and profiles (the servers outside Switchboard):
 
 | Profile | Servers | Endpoint of all of them | Kind |
 |---|---|---|---|
-| `web` | searxng, playwright-chromium, playwright-firefox | `/web/mcp` | reads the web |
+| `web` | searxng | `/web/mcp` | reads the web |
 | `hw` | jlcpcb, fdfdb, digikey | `/hw/mcp` | private data (keys) |
 | `docs` | nixos, context7, time, paperless, memory | `/docs/mcp` | private data |
-| `projects` | `/rea/*`, `/kicad/*` | none | Switchboard's projects |
 
-A web profile and a data profile or a project never go in one scope: Switchboard refuses it. A person can have both
-kinds of group. Each server also has its own endpoint, `/<server>/mcp`, in the same profile. The router endpoint is
-in no profile: nothing outside opens it.
+Reading the web never goes in one scope with private data or a project that pushes: Switchboard refuses it. The
+browsers' kind (`playwright`) counts as web, as the `web` profile does. So a design (its REA and KiCad projects, with
+`hw` if needed) is one scope, and research (`web`, and a project of the `playwright` kind) another. Each server also
+has its own endpoint, `/<server>/mcp`, in the same profile. The router endpoint is in no profile: nothing outside opens
+it.
 
-Make a scope key in the portal: `https://switchboard.peacocks.me/mcp-sandbox/scopes`. A new project gets one of its
-own. The key shows once. Revoke or rotate it there. The edge stops an old key within 30 seconds. No deploy.
+In the portal, `https://switchboard.peacocks.me/mcp-sandbox/scopes`:
+
+- A new project gets a scope and a key of its own. The key shows once. Revoke or rotate it there. The edge stops an old
+  key within 30 seconds.
+- Add a person to a scope by their Kanidm id (`kanidm person get <name>` shows it). A token can ask for one scope
+  with `sb:<name>`. Without it, the hub takes the person's scope that opens the path.
+- `oauthOnly` on a scope refuses its key: only its people open it.
+
+No deploy for any of it.
 
 Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add the router
-rules (Altirix/Mikrotik), deploy `auth` (the `mcp` client and the `mcp_*` groups), `mcp-data`, `mcp-sandbox`, then
-`ionos-de`.
+rules (Altirix/Mikrotik), add the identity secret (`secrets/switchboard-identity.yaml`), deploy `auth` (the `mcp`
+client and the `mcp_users` group), `mcp-data`, `mcp-web`, `mcp-sandbox`, then `ionos-de`.
 
 Check from anywhere, without a credential (401 and the metadata URL), then with a scope key:
 
@@ -245,7 +256,7 @@ doesn't build with it on and them missing.
 sops hosts/virtual/mcp-data/secrets.yaml   # digikey-client-id: <id>, digikey-client-secret: <secret>
 ```
 
-## Web: searxng (8113), playwright-chromium and playwright-firefox (Switchboard, 8400)
+## Web: searxng (8113) and the browsers (Switchboard's `playwright` kind, 8400)
 
 On `mcp-web`, an agent goes from cheapest to heaviest:
 
@@ -254,8 +265,8 @@ On `mcp-web`, an agent goes from cheapest to heaviest:
    with `engines` or a bang in the query (`!go`, `!bi`, `!br`, `!qw`): Bing, Mojeek, Qwant, Google and Brave are on,
    DuckDuckGo and Startpage off, they answer it with CAPTCHAs (`servers/searxng.nix`). Its `web_url_read` reads a page, private
    addresses refused. Public, so cloud sessions search through it too.
-2. **playwright-chromium**, then **playwright-firefox**, to open a page. A site that challenges one browser often
-   lets the other through.
+2. **Chromium** (`/sb/<project>/mcp`), then **Firefox** (`/sb/<project>/firefox/mcp`), to open a page. A site that
+   challenges one browser often lets the other through.
 3. A challenge neither passes (a captcha, Turnstile) is for a person, below.
 
 Datasheets: Chromium shows a PDF in its viewer, text and drawings alike, and gets past sites that refuse plain fetches
@@ -263,18 +274,20 @@ Datasheets: Chromium shows a PDF in its viewer, text and drawings alike, and get
 dimensions and land patterns are read off a screenshot. The viewer takes `#page=N&zoom=200` on the URL, page N at
 200%, rather than scrolling to it. Firefox downloads a PDF instead of showing it.
 
-Both run on `mcp-web`, as a remote runner of mcp-sandbox's Switchboard ([switchboard/README.md](../switchboard/README.md),
-`servers/playwright.nix`), one kind per browser and no projects. Each MCP session gets its own Playwright and browser in a systemd unit of
-their own, so agents never see each other's tabs, cookies or downloads. What a browser downloads or saves goes to
-the session's `output/`, gone when the session ends (DELETE or 30 idle minutes). `homelab.mcp.playwright.maxSessions`
-(3) caps the live sessions per browser, `memoryMax` (1500M) each one.
+Both are one Switchboard kind, `playwright`, made with Switchboard's browser preset (`servers/playwright.nix`). It
+runs on `mcp-web`, as a remote runner of mcp-sandbox's Switchboard ([switchboard/README.md](../switchboard/README.md)).
+Its projects are data in the portal, like REA's: make one for research (for example `research`), and put it in a
+scope with the `web` profile. Each MCP session gets its own Playwright and browser in a systemd unit of their own, so
+agents never see each other's tabs, cookies or downloads. What a browser downloads or saves goes to the session's
+`output/`, gone when the session ends (DELETE or 30 idle minutes). `homelab.mcp.playwright.maxSessions` (3) caps the
+live sessions per project, `memoryMax` (1500M) each one.
 
 | Browser | MCP |
 |---------|-----|
-| Chromium | `http://10.100.1.12:8400/playwright-chromium/mcp`, `https://mcp.peacocks.me/playwright-chromium/mcp` |
-| Firefox | `http://10.100.1.12:8400/playwright-firefox/mcp`, `https://mcp.peacocks.me/playwright-firefox/mcp` |
+| Chromium | `https://mcp.peacocks.me/sb/<project>/mcp` |
+| Firefox | `https://mcp.peacocks.me/sb/<project>/firefox/mcp` |
 
-Each browser is headed, on a display of its session's own (`scripts/playwright-display.sh`, a sidecar: Xvnc, IceWM
+Each browser is headed, on a display of its session's own (the preset's `display` sidecar: Xvnc with an X cookie,
 and websockify), with real fonts and `config/playwright-<browser>.json` taking off what marks a driven browser
 (Chromium's automation switches), and `config/playwright-firefox-init.js` Firefox's `navigator.webdriver`, which no
 pref turns off under Playwright. That makes them harder to tell from a person, not impossible: vendors that look for
@@ -285,18 +298,18 @@ the driver's protocol still can.
 The agent stops at the challenge and gives the browser and the page's title. Open
 `https://switchboard.peacocks.me/mcp-sandbox/views/` (Switchboard's portal, signed in through Kanidm, group
 `switchboard_admins`), pick the session and its View: noVNC, connected to that session's display. Solve it there
-and tell the agent to carry on, the clearance stays in its context. IceWM has nothing to start (no menus, programs or
-keys).
+and tell the agent to carry on, the clearance stays in its context.
 
-The display's X socket is only in the session's private `/tmp` (`sharedTmp`), never an abstract socket or TCP, and
-its VNC only on a unix socket that only the portal reaches. The portal takes the display's WebSocket only from its
+The display's X socket is only in the session's private `/tmp` (`sharedTmp`), never an abstract socket or TCP, it
+takes only clients with the session's X cookie, and its VNC is only on a unix socket that only the portal reaches. The portal takes the display's WebSocket only from its
 own pages (the `Origin`). Code an agent runs in a browser reaches no other session's display, and not the gateway or
 the portal (`config/egress.nft` and Switchboard's nftables table).
 
 The browsers run on `mcp-web`, as a remote runner of mcp-sandbox's Switchboard ([switchboard/README.md](../switchboard/README.md),
 Remote runners). The sessions, their addresses and their views are mcp-sandbox's. No client gets the tools that reach past
 the browser (`browser_run_code`, `browser_file_upload`, `browser_install`): Switchboard leaves them out of the
-list and refuses a call (`tools.deny`). Every client gets them through `mcp.peacocks.me`, in the `web` profile.
+list and refuses a call (`tools.deny`). Every client gets them through `mcp.peacocks.me`, with a scope that holds
+the project.
 
 And the order above for the agent, in `~/.claude/CLAUDE.md`:
 
@@ -304,10 +317,10 @@ And the order above for the agent, in `~/.claude/CLAUDE.md`:
 ## Web access
 1. For parts, use jlcpcb (JLC/LCSC) and digikey before any website.
 2. Search with searxng; add a bang (!go, !bi, !br, !qw) to target one engine.
-3. Open results in playwright-chromium. Read a datasheet in its PDF viewer: go to <pdf url>#page=N&zoom=200 for
+3. Open results in the Chromium browser. Read a datasheet in its PDF viewer: go to <pdf url>#page=N&zoom=200 for
    page N at 200%, and take a screenshot to see a pinout, package drawing or land pattern.
-4. If the page is empty, needs JavaScript or is blocked, use playwright-chromium.
-5. If it's challenged, try playwright-firefox.
+4. If the page is empty, needs JavaScript or is blocked, use the Chromium browser.
+5. If it's challenged, try the Firefox browser.
 6. If both are challenged, stop, tell me which browser and the page's title, and wait. I solve it in its view
    at https://switchboard.peacocks.me/mcp-sandbox/views/.
 ```
@@ -321,7 +334,7 @@ minutes ends, and its REA with it.
 
 | Port | What | Who reaches it (router) |
 |---|---|---|
-| 8400 | MCP, `https://mcp.peacocks.me/rea/<project>/mcp` | the edge (`nix-config: labs: edge to mcp-sandbox`) |
+| 8400 | MCP, `https://mcp.peacocks.me/sb/<project>/mcp` | the edge (`nix-config: labs: edge to mcp-sandbox`) |
 | 8401 | the relay API | `mcp-data` only (`labs: mcp-data to mcp-sandbox relay`) |
 | 8402 | the portal, `https://switchboard.peacocks.me/mcp-sandbox/` behind Kanidm | the edge (`nix-config: labs: edge to mcp-sandbox`) |
 | 8403 | the remote runners' TLS listener | `mcp-web` only (`labs: mcp-web to mcp-sandbox runners`) |
@@ -329,11 +342,11 @@ minutes ends, and its REA with it.
 A repo's `.mcp.json` points at its project:
 
 ```json
-{ "mcpServers": { "rea": { "type": "http", "url": "https://mcp.peacocks.me/rea/<project>/mcp" } } }
+{ "mcpServers": { "rea": { "type": "http", "url": "https://mcp.peacocks.me/sb/<project>/mcp" } } }
 ```
 
-`https://mcp.peacocks.me/rea/rea-scratch/mcp` is any agent's, for a one-off sample: it has no project, no samples
-and no repo, and nothing in it is kept.
+`https://mcp.peacocks.me/sb/rea-scratch/mcp` is for a one-off sample: it has no project, no samples and no repo,
+and nothing in it is kept. Add it to a scope in the portal to open it.
 
 ### Projects and samples
 
@@ -361,7 +374,7 @@ and at most `homelab.mcp.rea.memoryMax` (its unit's MemoryMax): past it the kern
 
 All sessions run as one user (`switchboard-server`) and only see their own folder and their project's samples. That
 keeps samples apart, not agents. A scope key opens only its scope's projects, and Switchboard checks the scope again.
-A Kanidm sign-in with `mcp_projects` opens every project.
+A Kanidm sign-in opens only the projects of the scopes that list the person.
 
 ### Moving from the old layout
 
@@ -470,14 +483,14 @@ board or a working tree. They share work through the project's repo: the relay o
 
 | What | Where |
 |---|---|
-| MCP | `https://mcp.peacocks.me/kicad/<project>/mcp` |
+| MCP | `https://mcp.peacocks.me/sb/<project>/mcp` |
 | Projects, sessions, branches | `https://switchboard.peacocks.me/mcp-sandbox/` (Kanidm) |
 | Limits | `homelab.mcp.kicad.memoryMax` (6G) per session, with all it runs; `maxSessions` (3) per project |
 
 A repo's `.mcp.json` points at its project:
 
 ```json
-{ "mcpServers": { "kicad": { "type": "http", "url": "https://mcp.peacocks.me/kicad/<project>/mcp" } } }
+{ "mcpServers": { "kicad": { "type": "http", "url": "https://mcp.peacocks.me/sb/<project>/mcp" } } }
 ```
 
 ### Projects
@@ -545,7 +558,7 @@ KiCad master). Bump KiCad and kicad-python together, their API definitions have 
 
 ```mermaid
 flowchart LR
-  agent["Agent (Claude)"] -->|"https://mcp.peacocks.me/kicad/&lt;project&gt;/mcp<br/>scope key or Kanidm token"| edge
+  agent["Agent (Claude)"] -->|"https://mcp.peacocks.me/sb/&lt;project&gt;/mcp<br/>scope key or Kanidm token"| edge
   subgraph edge["ionos-de (edge)"]
     nginx["nginx<br/>scope key check at the hub"] --> gw["agentgateway<br/>token check, MCP calls audited"]
   end

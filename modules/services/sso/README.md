@@ -23,8 +23,9 @@ host's start page ([home README](../home/README.md)) when it has one, so the lis
 Its other pages (`/ui/profile`) are as before.
 
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
-`sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_<profile>` the
-profile's scope (`mcp:<profile>`, from the gateways' `homelab.web.mcpScopes`): each profile of the site is a group.
+`sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_users` the one
+scope `sb` (from the gateways' `homelab.web.mcpScopes`). Which projects and profiles each user opens is set on
+Switchboard's Scopes page, by the user's id (`sub`, a UUID: `kanidm person get <name>`), not here.
 Access tokens are ES256 JWTs (`iss`
 `https://auth.peacocks.me/oauth2/openid/<client>`, `aud` the client) valid for 15 minutes; clients refresh them.
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).
@@ -106,7 +107,7 @@ user. Sessions are renewed every 15 minutes, so removing someone from `web_users
 
 ## People
 
-Add one to `people` in `hosts/virtual/auth/default.nix` (groups: `web_users` for the sso sites, `mcp_<profile>` for each MCP profile), deploy `auth`, and send them a reset link (step 4). Removing them deletes them on the next deploy. Their tokens stop at the latest 15 minutes later; end their
+Add one to `people` in `hosts/virtual/auth/default.nix` (groups: `web_users` for the sso sites, `mcp_users` for MCP, then add their id to a scope in Switchboard's portal), deploy `auth`, and send them a reset link (step 4). Removing them deletes them on the next deploy. Their tokens stop at the latest 15 minutes later; end their
 sessions at once with `kanidm person session list <name>` / `destroy`.
 
 ## Upgrades

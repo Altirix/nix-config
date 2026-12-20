@@ -50,7 +50,7 @@ in
   imports = [ ../../switchboard ];
 
   options.homelab.mcp.kicad = {
-    enable = lib.mkEnableOption "KiCad projects behind this host's Switchboard gateway, at /kicad/<project>/mcp";
+    enable = lib.mkEnableOption "KiCad projects behind this host's Switchboard gateway, at /sb/<project>/mcp";
 
     mode = lib.mkOption {
       type = lib.types.enum [ "readonly" "write" "experimental" ];

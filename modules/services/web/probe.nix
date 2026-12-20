@@ -28,7 +28,7 @@ in
     exclude = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
-      example = [ "/rea/*/cli/mcp" ];
+      example = [ "/sb/*/cli/mcp" ];
       description = "MCP prefixes not to probe. `*` matches any characters, as in `profiles`.";
     };
   };

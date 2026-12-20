@@ -24,11 +24,11 @@ runner open the connection to the gateway, so the gateway needs no egress and ho
 | Host | Role | Kinds | Relay |
 |---|---|---|---|
 | `mcp-sandbox` | Gateway, portal, runner | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp-data` |
-| `mcp-web` | Remote runner `mcp-web` | `playwright-chromium`, `playwright-firefox` (no projects) | None: nothing to push |
+| `mcp-web` | Remote runner `mcp-web` | `playwright` (projects in the portal, from the browser preset) | None: nothing to push |
 
 A remote runner's host sets its kinds in `remoteRunner.kinds.<kind>`: `gateway` (what a session is: capabilities,
-view, times, tool lists), `runner` (what runs: user, caps, server, sidecars) and `endpoint` (published at
-`/<kind>/mcp`). The gateway takes them from that host's config, so a new runner needs only its own host's change
+view, times, tool lists) and `runner` (what runs: user, caps, server, sidecars). Switchboard's presets give both
+halves (`services.switchboard.presets.browser`). The gateway takes them from that host's config, so a new runner needs only its own host's change
 and a deploy of both. A remote kind can't have a git workspace, a relay or samples (upstream `docs/gateway.md`,
 section 16.3). Its sessions wait 2 minutes for a dropped connection, then the gateway parks them as `runner lost`.
 
@@ -36,8 +36,7 @@ A module that adds kinds sets these:
 
 | Option | What |
 |---|---|
-| `gateway.prefixes` | Paths the edge sends to the gateway whole, for kinds with projects: `/rea`, `/kicad` |
-| `gateway.endpoints.<kind>` | A kind with no projects, at `/<kind>/mcp` through agentgateway: `deny`, `timeout` |
+| `gateway.prefix` | The path the edge sends to the gateway whole, for every project of every kind: `/sb` |
 | `gateway.kinds.<kind>` | The kind's settings, as in upstream `docs/gateway.md` |
 | `gateway.runnerKinds.<kind>` | The runner's caps: `memoryMax`, `user`. The portal can only set lower values. |
 | `gateway.secretsFile` | The sops file with the gateway's secrets (below). Needed with a relay or a remote runner. |
@@ -46,25 +45,29 @@ A module that adds kinds sets these:
 
 | Address | Sign-in | Who |
 |---|---|---|
-| `https://mcp.peacocks.me/<prefix>/<project>/mcp` | A scope key, or Kanidm (group `mcp_projects`) (edge site `mcp`) | Agents |
+| `https://mcp.peacocks.me/sb/<project>/mcp` | A scope key, or Kanidm (group `mcp_users`) (edge site `mcp`), as the hub's scopes say | Agents |
 | `https://switchboard.peacocks.me/mcp-sandbox/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
 
-The edge sets `X-MCP-Client` (the Kanidm user's UUID, or `scope:<name>`), `X-Switchboard-Scope` (a key's scope, on
-project paths) and `X-Forwarded-User` (the Kanidm user on the portal). The gateway and the
+The edge sets `X-MCP-Client` (the Kanidm user's UUID, or `scope:<name>`), `X-Switchboard-Scope` (the scope that the
+hub's check named), `X-Switchboard-User` (a signed-in user's UUID) and `X-Forwarded-User` (the Kanidm user on the
+portal). The gateway requires a scope on every MCP request (`scopes = "required"`): without one it answers 403. The gateway and the
 portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on
 the VM. Switchboard's own nftables rule (`runner.firewall`) stops the units' users from reaching the gateway's ports over loopback. On a remote runner,
 upstream's table stops the kinds' users from reaching the gateway's 8403.
 
 ## Scopes
 
-A scope is a set of projects and profiles, with one key (`sbk_...`). The portal makes them at
-`https://switchboard.peacocks.me/mcp-sandbox/scopes`, and a new project gets one of its own. The hub keeps only each
-key's hash. The edge asks the hub's portal (`/_scope/check`) about each request with a key, and keeps the answer 30
-seconds ([web/README.md](../web/README.md), Scope keys).
+A scope is a set of projects and profiles, with one key (`sbk_...`) and a list of users (Kanidm ids). The portal
+makes them at `https://switchboard.peacocks.me/mcp-sandbox/scopes`, and a new project gets one of its own. The hub
+keeps only each key's hash. The edge asks the hub's portal (`/_scope/check`) about each request, with a key or with a
+user that agentgateway verified, and keeps a key's answer 30 seconds ([web/README.md](../web/README.md), MCP auth).
+Set a scope's users with `PATCH /api/v1/scopes/<name>` (`users`, `oauthOnly`): the Scopes page can't yet.
 
-The profiles are the edge's (`mcpAuth.profiles` with `key`, in `hosts/edge/ionos-de/services.nix`). mcp-sandbox sets
-`services.switchboard.gateway.profiles` from them, so a change there needs a deploy of `ionos-de` and `mcp-sandbox`.
-Switchboard refuses a scope with a `web` profile and a `data` profile or a project.
+The hub believes a user only with the edge's identity secret (`portal.identity.tokenFile`, from
+`secrets/switchboard-identity.yaml`). The profiles are the edge's (`mcpAuth.profiles`, in
+`hosts/edge/ionos-de/services.nix`). mcp-sandbox sets `services.switchboard.gateway.profiles` from them, so a change
+there needs a deploy of `ionos-de` and `mcp-sandbox`. Switchboard refuses a scope that reads the web (a `web` profile,
+the `playwright` kind) with a `data` profile, a `data` kind or a project that pushes.
 
 ## Projects
 
@@ -106,6 +109,13 @@ sops secrets/switchboard-mcp-sandbox.yaml
 
 ```sh
 sops secrets/switchboard-runner-mcp-web.yaml
+```
+
+The identity secret, shared by the hub and the edge (admin, `ionos-de`, `mcp-sandbox`), key `switchboard-identity`,
+`openssl rand -hex 32`:
+
+```sh
+sops secrets/switchboard-identity.yaml
 ```
 
 Paste the PEM files as YAML block strings (`switchboard-runners-key: |`; the lint checks the key's length), then

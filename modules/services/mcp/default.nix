@@ -131,7 +131,7 @@ let
         type = types.nullOr types.str;
         default = null;
         description = ''
-          Path where the server is published, for example /kicad/<project>/mcp for a server per project. Null means
+          Path where the server is published, for example /time/mcp. Null means
           /<name>/mcp.
         '';
       };

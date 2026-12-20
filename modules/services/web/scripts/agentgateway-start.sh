@@ -1,10 +1,12 @@
-# agentgateway's config with each site's identity secret in place of its placeholder (agentgateway.nix), in the
-# runtime folder, readable only by agentgateway's own user. The secrets come as systemd credentials identity-<site>.
-# Usage: agentgateway-config <config> <site>...
+# agentgateway, with each site's identity secret in its config in place of the placeholder (agentgateway.nix). The
+# config is written to the runtime folder, readable only by agentgateway's own user. The secrets come as systemd
+# credentials identity-<site>. In ExecStart, not ExecStartPre: a restart while it writes then stops it cleanly.
+# Usage: agentgateway-start <agentgateway> <config> <site>...
 set -eu
 umask 077
-config=$1
-shift
+agentgateway=$1
+config=$2
+shift 2
 out="$RUNTIME_DIRECTORY/agentgateway.yaml"
 cp "$config" "$out.new"
 for site in "$@"; do
@@ -17,3 +19,4 @@ for site in "$@"; do
   sed -i "s|@identity-$site@|$secret|g" "$out.new"
 done
 mv "$out.new" "$out"
+exec "$agentgateway" -f "$out"

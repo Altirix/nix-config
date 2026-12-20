@@ -37,7 +37,7 @@ virtual/llm/               Bifrost gateway for Claude Code and other clients (la
 virtual/monitoring/        logs, metrics, Grafana and alerts of every host (monitoring.peacocks.me, see modules/services/monitoring/README.md)
 virtual/mcp-data/          MCP servers for agents holding tokens or data, and Switchboard's relay (labs, via the edge, see modules/services/mcp/README.md)
 virtual/mcp-sandbox/       Switchboard's gateway and portal; REA and KiCad per project and session, no egress, reset from a snapshot
-virtual/mcp-web/           MCP servers that read the open web: fetch, searxng, and playwright-chromium and -firefox as a Switchboard remote runner
+virtual/mcp-web/           MCP servers that read the open web: searxng, and the browsers (Switchboard's playwright kind) as a remote runner
 virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.peacocks.me, behind Kanidm sign-in)
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below

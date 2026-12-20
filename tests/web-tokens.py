@@ -1,5 +1,6 @@
 # Throwaway OAuth for tests/web.nix: a signing key, its JWK set (jwks.json), and access tokens shaped like Kanidm's
-# (sub a UUID, aud the client, the scopes in one string), each in a file named after it. Run at build time.
+# (sub a UUID, aud the client, the scopes in one string), each in a file named after it. Run at build time. `user`
+# and `user2` hold Switchboard's scope `sb`, `nosb` does not.
 import base64
 import json
 import os
@@ -24,20 +25,21 @@ with open(f"{out}/jwks.json", "w") as f:
                          "x": b64(public.x.to_bytes(32, "big")), "y": b64(public.y.to_bytes(32, "big"))}]}, f)
 
 
-def token(scope, aud="mcp", exp=4102444800):
+def token(scope, aud="mcp", exp=4102444800, sub="00000000-0000-4000-8000-000000000001"):
     header = b64(json.dumps({"alg": "ES256", "kid": "test", "typ": "JWT"}).encode())
-    claims = b64(json.dumps({"iss": issuer, "aud": aud, "sub": "00000000-0000-4000-8000-000000000001",
+    claims = b64(json.dumps({"iss": issuer, "aud": aud, "sub": sub,
                              "scope": scope, "iat": 1700000000, "exp": exp}).encode())
     r, s = decode_dss_signature(key.sign(f"{header}.{claims}".encode(), ec.ECDSA(hashes.SHA256())))
     return f"{header}.{claims}." + b64(r.to_bytes(32, "big") + s.to_bytes(32, "big"))
 
 
 tokens = {
-    "clock": token("openid mcp:clock"),
-    "files": token("openid mcp:files"),
+    "user": token("openid sb"),
+    "user2": token("openid sb", sub="00000000-0000-4000-8000-000000000002"),
+    "nosb": token("openid"),
     # Another client's token, and one that ran out.
-    "other": token("openid mcp:clock", aud="other"),
-    "expired": token("openid mcp:clock", exp=1700000600),
+    "other": token("openid sb", aud="other"),
+    "expired": token("openid sb", exp=1700000600),
 }
 for name, value in tokens.items():
     with open(f"{out}/{name}", "w") as f:
