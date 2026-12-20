@@ -140,11 +140,11 @@
         "switchboard": "switchboard"
       },
       "locked": {
-        "lastModified": 1797770122,
-        "narHash": "sha256-OIDJzqvJjNJsFHvRwHLsrT40MBRYDxIZT1x5EBKTiH8=",
+        "lastModified": 1797776387,
+        "narHash": "sha256-2clx1G9AC7I2HLLZ5rrYuU7dYBK0Lo9l5GUQ0xfm2RI=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "2ab76a1b6f8cf3f461eb1c5f3529424035514ba1",
+        "rev": "c761d3a2acc1496ed83320a880836863cb039c37",
         "type": "github"
       },
       "original": {
@@ -267,16 +267,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1797766449,
-        "narHash": "sha256-Eq5Oy+9AV0t+nNG4tg+8UpYTLPt/y8IzIVDdttlbvWM=",
+        "lastModified": 1797776220,
+        "narHash": "sha256-GqGtGDHTYGYrb03nd8VCPhSOJP3SK5RVmlDwzQ232Ws=",
         "owner": "Altirix",
         "repo": "switchboard",
-        "rev": "6338da4f515819440a31cceba48bba5bb4bdaabd",
+        "rev": "b422205ffc680d09eba877b3154d445d94861a33",
         "type": "github"
       },
       "original": {
         "owner": "Altirix",
-        "ref": "v0.7.0",
+        "ref": "release/0.8",
         "repo": "switchboard",
         "type": "github"
       }
