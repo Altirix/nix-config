@@ -61,14 +61,22 @@ let
               example = "https://auth.example.com/oauth2/openid/mcp/public_key.jwk";
               description = "Where agentgateway gets the issuer's signing keys: a URL, or a path to a file.";
             };
+            scope = mkOption {
+              type = types.strMatching "[a-z0-9_:]+";
+              default = "sb";
+              description = ''
+                The OAuth scope that a token must hold, Switchboard's `portal.identity.scope`. The issuer grants it to
+                `group`. Which profiles and projects a user opens is set on the hub's Scopes page, not here.
+              '';
+            };
+            group = mkOption {
+              type = types.str;
+              default = "mcp_users";
+              description = "The issuer's group whose members get `scope`.";
+            };
             profiles = mkOption {
               type = types.attrsOf (types.submodule ({ name, ... }: {
                 options = {
-                  scope = mkOption {
-                    type = types.strMatching "[a-z0-9_]+:[a-z0-9_]+";
-                    default = "mcp:${name}";
-                    description = "The OAuth scope that opens the profile. The issuer grants it to a group.";
-                  };
                   description = mkOption {
                     type = types.str;
                     default = name;
@@ -90,14 +98,6 @@ let
                       endpoint's (`searxng_search`). A profile whose locations are not all MCP endpoints sets false.
                     '';
                   };
-                  key = mkOption {
-                    type = types.bool;
-                    default = true;
-                    description = ''
-                      A Switchboard scope key may open the profile (`scopeKeys`): it is a profile on the Scopes page. A
-                      profile of Switchboard's own projects sets false: a scope holds them as members.
-                    '';
-                  };
                   web = mkOption {
                     type = types.bool;
                     default = false;
@@ -111,45 +111,46 @@ let
                 };
               }));
               default = { };
-              description = "Named sets of `locations`, each opened by its own scope.";
+              description = "Named sets of `locations`. A Switchboard scope opens the profiles that the owner ticks.";
             };
-            scopeKeys = mkOption {
-              type = types.nullOr (types.submodule {
+            hub = mkOption {
+              type = types.submodule {
                 options = {
                   check = mkOption {
                     type = types.str;
                     example = "http://192.0.2.12:8402/_scope/check";
-                    description = "Switchboard's check of a scope key, on the hub's portal listener.";
+                    description = "Switchboard's scope check, on the hub's portal listener.";
                   };
-                  projects = mkOption {
-                    type = types.attrsOf types.str;
-                    default = { };
-                    example = { "/rea/" = "/lab/"; };
+                  prefix = mkOption {
+                    type = types.strMatching "/[a-z0-9-]+/";
+                    default = "/sb/";
                     description = ''
-                      `locations` prefixes of Switchboard's projects, each to the hub's prefix of their gateway. The
-                      check gets the path under the hub's prefix, and agentgateway passes the scope on to the gateway,
-                      which checks it again.
+                      The `locations` prefix of Switchboard's projects, the path of the hub's `portal.mcpBase`. The
+                      check sees the same path as the client, and the gateway gets the scope and the user.
+                    '';
+                  };
+                  identityFile = mkOption {
+                    type = types.str;
+                    example = "/run/secrets/switchboard-identity";
+                    description = ''
+                      The secret of the hub's `portal.identity.tokenFile`, outside the Nix store. agentgateway sends it
+                      with a verified token's user, so the hub reads the user.
                     '';
                   };
                 };
-              });
-              default = null;
-              description = ''
-                Switchboard 0.5 scope keys (`Bearer sbk_...`) beside the tokens. nginx asks `check` for each request
-                with one: 200 names the scope, 401 or 403 is the answer. A scope opens its projects and the profiles
-                with `key` that the owner ticks in the portal. null takes no keys.
-              '';
+              };
+              description = "The Switchboard hub that decides each request (0.8).";
             };
           };
         });
         default = null;
         description = ''
-          OAuth for an `audit` site's `locations` (MCP authorization), checked by agentgateway. A request needs an
-          access token from `issuer` with the scope of a profile that holds the location, or a scope key
-          (`scopeKeys`). Without one it answers 401, pointing to /.well-known/oauth-protected-resource/<path>
-          (RFC 9728). With the wrong scope it answers 403. The upstream never sees the token or the key. agentgateway
-          names the user (the token's `sub`) or `scope:<name>` to the upstream in X-MCP-Client, and in its log. null
-          checks nothing.
+          Who may use an `audit` site's `locations`. Every request goes to the Switchboard hub's check (`hub`), which
+          opens a path when a scope of the caller holds it: a project, or a profile. A caller brings an access token from
+          `issuer` with `scope` (agentgateway verifies it and sends the user), or a Switchboard scope key
+          (`Bearer sbk_...`, which nginx sends). Without either it answers 401, pointing to
+          /.well-known/oauth-protected-resource/<path> (RFC 9728). A path that no scope of the caller opens gets 403.
+          The upstream never sees the token or the key. null checks nothing.
         '';
       };
       sso = mkOption {
@@ -294,14 +295,14 @@ in
         (all: s: all // lib.mapAttrs
           (n: p: {
             inherit (p) description web data;
-            # The combined endpoint too, which a key reaches like the profile's own.
+            # The combined endpoint too, which opens like the profile's own.
             paths = p.paths ++ lib.optional p.combined "/${n}/mcp";
           })
-          (lib.filterAttrs (_: p: p.key) s.mcpAuth.profiles))
+          s.mcpAuth.profiles)
         { }
-        (lib.filter (s: s.mcpAuth != null && s.mcpAuth.scopeKeys != null) (lib.attrValues config.homelab.web.sites));
+        (lib.filter (s: s.mcpAuth != null) (lib.attrValues config.homelab.web.sites));
       description = ''
-        The profiles that scope keys may open, for Switchboard's `gateway.profiles` on the hub:
+        The profiles that Switchboard scopes may open, for Switchboard's `gateway.profiles` on the hub:
         name to { description; paths; web; data; }.
       '';
     };
@@ -309,14 +310,12 @@ in
     mcpScopes = mkOption {
       readOnly = true;
       default = lib.foldl'
-        (all: s: lib.recursiveUpdate all {
-          ${s.mcpAuth.audience} = lib.mapAttrs (_: p: p.scope) s.mcpAuth.profiles;
-        })
+        (all: s: all // { ${s.mcpAuth.audience} = { inherit (s.mcpAuth) scope group; }; })
         { }
         (lib.filter (s: s.mcpAuth != null) (lib.attrValues config.homelab.web.sites));
       description = ''
-        The scopes that `mcpAuth` sites need, client (`audience`) to profile to scope. The issuer reads them to grant
-        each scope to the profile's group.
+        The scope that `mcpAuth` sites need, client (`audience`) to { scope; group; }. The issuer reads them to grant
+        the scope to the group.
       '';
     };
   };

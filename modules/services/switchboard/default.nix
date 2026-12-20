@@ -43,13 +43,12 @@ in
     gateway = {
       enable = lib.mkEnableOption "a Switchboard gateway with its runner";
 
-      prefixes = mkOption {
-        type = types.listOf (types.strMatching "/[a-z0-9-]+");
-        default = [ ];
-        example = [ "/rea" ];
+      prefix = mkOption {
+        type = types.strMatching "/[a-z0-9-]+";
+        default = "/sb";
         description = ''
-          Paths on the front door for the gateway's projects: <prefix>/<project>/mcp. Each one reaches every project
-          of the gateway, so the edge's profiles keep clients apart only by prefix.
+          The path on the front door for every project and kind of the gateway: <prefix>/<project>/mcp. The hub's
+          check sees the same path, so it is also the path of `mcpBase`.
         '';
       };
 
@@ -95,7 +94,7 @@ in
       mcpBase = mkOption {
         type = types.nullOr types.str;
         default = null;
-        example = "https://mcp.example.com/rea";
+        example = "https://mcp.example.com/sb";
         description = "The address that the portal shows for projects: <mcpBase>/<project>/mcp.";
       };
 
@@ -105,7 +104,8 @@ in
         description = ''
           sops file with the gateway's secrets, shared with the relay's VM: `switchboard-relay-<host>` when a kind
           has the `relay` capability, and `switchboard-runners-key` and `switchboard-runners-cert` when a remote
-          runner names this host.
+          runner names this host. The edge's identity secret is in secrets/switchboard-identity.yaml, which the edge
+          shares.
         '';
       };
 
@@ -204,6 +204,9 @@ in
               listen = "0.0.0.0:${toString gw.port}";
               # Only the front door names the client: from anywhere else, the gateway ignores X-MCP-Client.
               trustedProxies = config.homelab.publish.proxies;
+              # Every MCP request must carry a scope that holds its project: the edge's check gives one to each key
+              # and each signed-in user (modules/services/web, mcpAuth).
+              scopes = "required";
               portal = {
                 listen = "0.0.0.0:${toString gw.portalPort}";
                 # And the host itself, for root's scripts (rea-migrate). The sessions can't reach it (nftables below).
@@ -223,15 +226,22 @@ in
           };
         };
 
-        homelab.publish.locations = lib.listToAttrs
-          (map
-            (prefix: lib.nameValuePair "${prefix}/" {
-              inherit (gw) port;
-              path = "/";
-              # Decompiles, firmware unpacks and board routing take long.
-              timeout = "1h";
-            })
-            gw.prefixes)
+        # The hub's check believes the user that the edge names only with this secret (Switchboard 0.8, docs/gateway.md
+        # 10.4). mkDefault: a VM test puts its own file in, without sops.
+        services.switchboard.gateway.identityTokenFile = lib.mkDefault config.sops.secrets.switchboard-identity.path;
+        sops.secrets.switchboard-identity = {
+          sopsFile = ../../../secrets/switchboard-identity.yaml;
+          restartUnits = [ "switchboard-gateway.service" ];
+        };
+
+        homelab.publish.locations = {
+          "${gw.prefix}/" = {
+            inherit (gw) port;
+            path = "/";
+            # Decompiles, firmware unpacks and board routing take long.
+            timeout = "1h";
+          };
+        }
         # Not through agentgateway: projects come and go without a deploy, and Switchboard audits each call itself.
         // lib.mapAttrs'
           (kind: e: lib.nameValuePair "/${kind}/mcp" {

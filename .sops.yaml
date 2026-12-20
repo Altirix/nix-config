@@ -129,6 +129,15 @@ creation_rules:
         - *host_mcp_sandbox
         - *host_mcp_web
 
+  # Switchboard's identity secret: agentgateway on ionos-de sends it with each verified user, the hub on mcp-sandbox
+  # checks it (modules/services/web, mcpAuth.hub).
+  - path_regex: ^secrets[\\/]switchboard-identity\.yaml$
+    key_groups:
+      - age:
+        - *admin
+        - *host_ionos_de
+        - *host_mcp_sandbox
+
   - path_regex: ^secrets[\\/]sso\.yaml$
     key_groups:
       - age:

@@ -18,6 +18,7 @@ let
   identity = ''default(jwt.sub, default("scope:" + request.headers["x-switchboard-scope"], ""))'';
   client = ''default(request.headers["x-mcp-client"], "")'';
   scopeHeader = "x-switchboard-scope";
+  userHeader = "x-switchboard-user";
   wellKnown = "/.well-known/oauth-protected-resource";
 
   # A prefix ending in / is a tree (Switchboard's projects), anything else one endpoint.
@@ -64,9 +65,17 @@ let
       })
     ];
 
-  # An endpoint's routes. Without `mcpAuth`, one that names nobody. With it, one that takes an access token with a
-  # profile's scope (401 with where to get one, 403 without the scope), and one for a scope key, matched by the scope
-  # that only nginx sets after its check. The upstream sees neither credential, only X-MCP-Client.
+  # The hub's check (mcpAuth.hub.check), as agentgateway's extAuthz wants it: host:port and the path.
+  hubOf = url: let m = builtins.match "http://([^/]+)(/.*)" url; in { host = lib.elemAt m 0; path = lib.elemAt m 1; };
+  # The identity secret goes in at start (agentgateway below), never in the store: the config holds this in its place.
+  identityPlaceholder = site: "@identity-${site}@";
+
+  # An endpoint's routes. Without `mcpAuth`, one that names nobody. With it, one for an access token and one for a
+  # scope key, matched by the scope that only nginx sets after its check of the key. For a token, agentgateway checks
+  # its signature (401 with where to get one), then asks the hub with the token's user and scopes and a secret that
+  # tells the hub to believe them: 200 opens it, 401 and 403 are the answer. The hub also decides the profile
+  # servers, so the scope rule (no web with data or git) holds for both. The upstream sees neither credential, only
+  # X-MCP-Client, and Switchboard's gateway also the scope and the user from the check.
   routesOf = r:
     if r.auth == null then [
       (lib.recursiveUpdate (common r) {
@@ -88,31 +97,44 @@ let
             jwks.file = jwksFile r.site r.auth.jwks;
             # `resource` is left out: agentgateway gives the URL the client asked for, as RFC 9728 wants.
             resourceMetadata = {
-              scopes_supported = r.auth.scopes;
+              scopes_supported = [ r.auth.scope ];
               bearer_methods_supported = [ "header" ];
             };
           };
-          # Kanidm puts the scopes in one string. A location of no profile opens to nobody.
-          authorization.rules = [
-            (if r.auth.scopes == [ ] then "false"
-            else lib.concatMapStringsSep " || " (sc: ''jwt.scope.matches("(^| )${lib.escapeRegex sc}( |$)")'') r.auth.scopes)
-          ];
+          # Switchboard 0.8's check of a verified user (its docs/gateway.md, section 10.4). Only these headers reach
+          # it, so a client's own copies don't.
+          extAuthz = {
+            inherit (hubOf r.auth.hub.check) host;
+            protocol.http = {
+              path = builtins.toJSON (hubOf r.auth.hub.check).path;
+              addRequestHeaders = {
+                x-original-uri = "request.path";
+                x-switchboard-identity = builtins.toJSON (identityPlaceholder r.site);
+                x-switchboard-user = "jwt.sub";
+                x-switchboard-grant = "jwt.scope";
+              };
+              # The check sets both on each 200 (the user also when empty), in place of a client's own. Not removed
+              # below: agentgateway would remove the check's too.
+              includeResponseHeaders = [ scopeHeader userHeader ];
+            };
+          };
           transformations.request = {
-            remove = [ "authorization" scopeHeader ];
+            remove = [ "authorization" ];
             set.x-mcp-client = "jwt.sub";
           };
         };
       })
-    ] ++ lib.optional r.auth.keys (lib.recursiveUpdate (common r) {
-      name = "${r.name}-key";
-      gateways = "mcp";
-      matches = [{ path = pathMatch r.prefix; headers = [{ name = scopeHeader; value.regex = ".+"; }]; }];
-      policies.transformations.request = {
-        # Switchboard's gateway checks the scope again, and names the session's client after it.
-        remove = [ "authorization" ] ++ lib.optional (!r.auth.project) scopeHeader;
-        set.x-mcp-client = ''"scope:" + request.headers["${scopeHeader}"]'';
-      };
-    });
+      (lib.recursiveUpdate (common r) {
+        name = "${r.name}-key";
+        gateways = "mcp";
+        matches = [{ path = pathMatch r.prefix; headers = [{ name = scopeHeader; value.regex = ".+"; }]; }];
+        policies.transformations.request = {
+          # Switchboard's gateway checks the scope again, and names the session's client after it.
+          remove = [ "authorization" userHeader ] ++ lib.optional (!r.auth.project) scopeHeader;
+          set.x-mcp-client = ''"scope:" + request.headers["${scopeHeader}"]'';
+        };
+      })
+    ];
 
   gatewayConfig = {
     config = {
@@ -176,6 +198,13 @@ let
     ${lib.getExe agentgateway} --validate-only -f checked.yaml
     cp "$config" $out
   '';
+
+  # The config with the identity secrets in it, at start (scripts/agentgateway-config.sh).
+  renderConfig = pkgs.writeShellApplication {
+    name = "agentgateway-config";
+    runtimeInputs = [ pkgs.coreutils pkgs.gnused ];
+    text = builtins.readFile ./scripts/agentgateway-config.sh;
+  };
 
   fetchJwks = pkgs.writeShellApplication {
     name = "mcp-jwks";
@@ -249,7 +278,12 @@ in
       wants = [ "network-online.target" ] ++ lib.optional (jwksUrls != { }) "mcp-jwks.service";
       after = [ "network-online.target" ] ++ lib.optional (jwksUrls != { }) "mcp-jwks.service";
       serviceConfig = {
-        ExecStart = "${lib.getExe agentgateway} -f ${gatewayConfigFile}";
+        ExecStartPre = "${lib.getExe renderConfig} ${gatewayConfigFile} ${lib.concatStringsSep " " (lib.attrNames authSites)}";
+        ExecStart = "${lib.getExe agentgateway} -f /run/agentgateway/agentgateway.yaml";
+        # Each mcpAuth site's identity secret, which only this unit reads.
+        LoadCredential = lib.mapAttrsToList (site: s: "identity-${site}:${s.mcpAuth.hub.identityFile}") authSites;
+        RuntimeDirectory = "agentgateway";
+        RuntimeDirectoryMode = "0700";
         DynamicUser = true;
         Restart = "always";
         RestartSec = 5;

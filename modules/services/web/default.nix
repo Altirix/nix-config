@@ -16,9 +16,6 @@ let
   # The journal, as SYSLOG_IDENTIFIER=nginx_access, in the format of config/access-log.conf.
   accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
 
-  # nginx variable holding the path a site's scope-key check sends (config/scope-map.conf).
-  scopeUriVar = name: "web_scope_uri_${lib.replaceStrings [ "-" ] [ "_" ] name}";
-
   # config/<file> with @name@ placeholders filled in.
   snippet = file: vars: builtins.replaceStrings (map (n: "@${n}@") (lib.attrNames vars)) (lib.attrValues vars)
     (builtins.readFile ./config/${file});
@@ -33,9 +30,9 @@ let
   };
 
   inherit (import ./sites.nix { inherit config lib nodes; })
-    sites fromProblems authSites keySites authProblems combinedLimits https ssoSites proxyAddress;
+    sites fromProblems authSites authProblems combinedLimits https ssoSites proxyAddress;
 
-  logsUser = ssoSites != { } || keySites != { };
+  logsUser = ssoSites != { } || authSites != { };
 in
 {
   imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ./probe.nix ];
@@ -108,8 +105,7 @@ in
                 # Through agentgateway the path stays as it is, it knows the upstream's.
                 proxyPass = if gateway then "http://agentgateway" else "http://${upstreamName name prefix}${(parse url).path}";
                 extraConfig = proxied.extraConfig + ssoCheck s
-                  + lib.optionalString (keySites ? ${name}) (builtins.readFile ./config/scope-check.conf)
-                  + lib.optionalString (s.mcpAuth != null && !keySites ? ${name}) "proxy_set_header X-Switchboard-Scope \"\";\n"
+                  + lib.optionalString (s.mcpAuth != null) (builtins.readFile ./config/scope-check.conf)
                   + snippet "proxy-location.conf" {
                   inherit prefix;
                   path = if gateway then prefix else (parse url).path;
@@ -129,11 +125,8 @@ in
               extraConfig = proxied.extraConfig + builtins.readFile ./config/mcp-resource.conf;
             };
           };
-          extraConfig = lib.optionalString (s.sso != null || keySites ? ${name}) "access_log ${accessLog} edge_user;\n"
-            + lib.optionalString (keySites ? ${name}) (snippet "scope-server.conf" {
-            check = s.mcpAuth.scopeKeys.check;
-            uri = scopeUriVar name;
-          })
+          extraConfig = lib.optionalString (s.sso != null || s.mcpAuth != null) "access_log ${accessLog} edge_user;\n"
+            + lib.optionalString (s.mcpAuth != null) (snippet "scope-server.conf" { inherit (s.mcpAuth.hub) check; })
             + lib.optionalString (s.sso != null) (snippet "sso-server.conf" { proxy = proxyAddress name; })
             + lib.optionalString (s.maxBodySize != null) "client_max_body_size ${s.maxBodySize};\n";
         })
@@ -151,20 +144,12 @@ in
         sites);
 
       # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the monitoring VM, not a file. On sso sites
-      # they name the signed-in user, on sites with scope keys the scope (agentgateway logs the token's subject).
+      # they name the signed-in user, on mcpAuth sites the scope of a key (agentgateway logs the token's user).
       commonHttpConfig = builtins.readFile ./config/access-log.conf + ''
         access_log ${accessLog} edge;
       '' + builtins.readFile ./config/upgrade-map.conf
         + lib.optionalString logsUser (builtins.readFile ./config/access-log-user.conf)
-        + lib.optionalString (keySites != { }) (builtins.readFile ./config/scope-cache.conf)
-        + lib.concatStrings (lib.mapAttrsToList
-        (name: s: snippet "scope-map.conf" {
-          uri = scopeUriVar name;
-          projects = lib.concatStrings (lib.mapAttrsToList
-            (prefix: hub: "    \"~^${prefix}(?<web_scope_rest>.*)$\" \"${hub}$web_scope_rest\";\n")
-            s.mcpAuth.scopeKeys.projects);
-        })
-        keySites);
+        + lib.optionalString (authSites != { }) (builtins.readFile ./config/scope-cache.conf);
     };
 
     # The directories files are copied into by hand. A root in the nix store is read-only and needs none.

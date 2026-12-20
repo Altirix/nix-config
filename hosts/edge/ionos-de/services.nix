@@ -102,8 +102,9 @@ in
     };
 
     # MCP servers and Switchboard's projects (modules/services/mcp/README.md). No wireguard forward to any. Every call
-    # is audited. A client signs in with Kanidm (a profile's scope for each member of mcp_<profile>), or brings a
-    # Switchboard scope key that the portal made: one per project, or per set of projects, with the profiles ticked.
+    # is audited, and every request is decided by Switchboard's hub on mcp-sandbox: a client signs in with Kanidm (a
+    # member of mcp_users gets the scope `sb`), or brings a scope key that the portal made. The portal's Scopes page
+    # says which projects and profiles each user or key opens.
     mcp = {
       domains = [ "mcp.peacocks.me" ];
       https = true;
@@ -113,12 +114,13 @@ in
         issuer = "https://auth.peacocks.me/oauth2/openid/mcp";
         audience = "mcp";
         jwks = "https://auth.peacocks.me/oauth2/openid/mcp/public_key.jwk";
-        # What each scope reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read the web
-        # with tools that reach private data or push to git: a page an agent reads must not steer either.
+        # The servers outside Switchboard, by what they reach (modules/services/web/README.md, Profiles). The hub
+        # keeps a scope from mixing tools that read the web with tools that reach private data or push to git: a page
+        # an agent reads must not steer either. The browsers are Switchboard's `playwright` kind, marked `web` there.
         profiles = {
           web = {
-            description = "Web search and browsers";
-            paths = [ "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
+            description = "Web search";
+            paths = [ "/searxng/mcp" ];
             web = true;
           };
           hw = {
@@ -132,19 +134,12 @@ in
             paths = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
             data = true;
           };
-          # Every project, for the owner's own sign-in. A scope key holds its projects as members instead.
-          projects = {
-            description = "Switchboard's projects: REA, KiCad";
-            paths = [ "/rea/*" "/kicad/*" ];
-            combined = false;
-            key = false;
-          };
         };
-        # The hub's check. Its projects are under /<host>/ there, whatever prefix (/rea, /kicad) reaches them here.
-        scopeKeys =
+        hub =
           let gw = nodes.mcp-sandbox.config; in {
             check = "http://${gw.homelab.labs.address}:${toString gw.homelab.switchboard.gateway.portalPort}/_scope/check";
-            projects = lib.genAttrs (map (p: "${p}/") gw.homelab.switchboard.gateway.prefixes) (_: "/${gw.networking.hostName}/");
+            prefix = "${gw.homelab.switchboard.gateway.prefix}/";
+            identityFile = config.sops.secrets.switchboard-identity.path;
           };
       };
     };
@@ -249,5 +244,12 @@ in
       https = true;
       locations."/" = "http://127.0.0.1:${toString config.homelab.ntfy.port}/";
     };
+  };
+
+  # The secret that tells Switchboard's hub to believe the user agentgateway names (homelab.web.sites.mcp.mcpAuth.hub),
+  # shared with mcp-sandbox.
+  sops.secrets.switchboard-identity = {
+    sopsFile = ../../../secrets/switchboard-identity.yaml;
+    restartUnits = [ "agentgateway.service" ];
   };
 }

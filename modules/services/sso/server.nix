@@ -9,15 +9,13 @@ let
 
   # The gateways' sso sites, client -> { title; groups; domain; }.
   siteClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.ssoClients) { } cfg.gateways;
-  # The gateways' `mcpAuth` sites, client -> profile -> scope (homelab.web.mcpScopes).
+  # The gateways' `mcpAuth` sites, client -> { scope; group; } (homelab.web.mcpScopes).
   mcpClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.mcpScopes) { } cfg.gateways;
-  # A profile's group: its members get the profile's scope.
-  mcpGroup = profile: "mcp_${profile}";
-  # The groups sites, apps and MCP's profiles use, and web_users (sso sites' default) even before one does. Kanidm's
+  # The groups sites, apps and MCP clients use, and web_users (sso sites' default) even before one does. Kanidm's
   # module refuses people in any other, a typo fails the build.
   groups = lib.unique ([ "web_users" ] ++ lib.concatMap (c: c.groups) (lib.attrValues siteClients)
     ++ lib.concatMap (a: a.groups) (lib.attrValues cfg.apps)
-    ++ lib.concatMap (c: map mcpGroup (lib.attrNames c)) (lib.attrValues mcpClients));
+    ++ map (c: c.group) (lib.attrValues mcpClients));
 in
 {
   imports = [ ../web/publish.nix ../backup ];
@@ -74,8 +72,8 @@ in
             type = types.listOf types.str;
             default = [ "web_users" ];
             description = ''
-              Groups of the person: the groups that the `sso` sites of the gateways and the apps name, and
-              mcp_<profile> for each MCP profile that the person may use.
+              Groups of the person: the groups that the `sso` sites of the gateways, the apps and the MCP clients
+              name. What an MCP user opens is set on Switchboard's Scopes page.
             '';
           };
         };
@@ -171,9 +169,10 @@ in
             scopeMaps = lib.genAttrs a.groups (_: [ "openid" ]);
           })
           cfg.apps // lib.mapAttrs
-          (_: profiles: {
+          (_: c: {
             # Each gateway's `mcpAuth` site: Claude's connectors and Claude Code, with PKCE and no secret, so one
-            # client serves both (modules/services/mcp/README.md). A member of mcp_<profile> gets the profile's scope.
+            # client serves both (modules/services/mcp/README.md). A member of the group gets the one scope
+            # (Switchboard's `sb`), and the hub's Scopes page says which projects and profiles each user opens.
             displayName = "MCP";
             public = true;
             enableLocalhostRedirects = true;
@@ -183,7 +182,7 @@ in
               "http://localhost/callback"
             ];
             originLanding = "https://claude.ai/";
-            scopeMaps = lib.mapAttrs' (profile: scope: lib.nameValuePair (mcpGroup profile) [ "openid" scope ]) profiles;
+            scopeMaps.${c.group} = [ "openid" c.scope ];
           })
           mcpClients;
       };

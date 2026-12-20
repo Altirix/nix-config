@@ -21,7 +21,7 @@
     people.altirix = {
       displayName = "Altirix";
       # mcp_<profile>: each MCP profile (the edge's mcp site), as Claude's connectors and Claude Code.
-      groups = [ "web_users" "balance_users" "switchboard_admins" "mcp_web" "mcp_hw" "mcp_docs" "mcp_projects" ];
+      groups = [ "web_users" "balance_users" "switchboard_admins" "mcp_users" ];
     };
   };
 }

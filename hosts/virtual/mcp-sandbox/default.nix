@@ -1,4 +1,4 @@
-{ nodes, ... }:
+{ config, nodes, ... }:
 
 # REA with dynamic analysis, and KiCad, behind Switchboard: a server per agent session. REA runs the samples it's
 # given, so it's alone on its own VM and its root is reset from a snapshot after use (modules/services/mcp/README.md).
@@ -16,7 +16,7 @@
     memoryMax = "3G";
   };
 
-  # KiCad projects too, at /kicad/<project>/mcp (servers/kicad.nix), with routing: differential pairs and length
+  # KiCad projects too (servers/kicad.nix), with routing: differential pairs and length
   # tuning for the boards' display lanes, and KiCadRoutingTools.
   homelab.mcp.kicad = {
     enable = true;
@@ -26,12 +26,17 @@
   # REA's sessions at 3G and KiCad's at 6G, a few of each at once.
   homelab.vm.memory = "32GiB";
 
-  # Its only secrets: the relay's, shared with the mcp-data VM, where the relay runs, and the key of the runners'
-  # listener (modules/services/switchboard). The sessions can't read them (the runner), root can. Samples run here.
+  # Its only secrets: the relay's, shared with the mcp-data VM, where the relay runs, the key of the runners' listener,
+  # and the edge's identity secret, shared with ionos-de (modules/services/switchboard). The sessions can't read them
+  # (the runner), root can. Samples run here.
   homelab.switchboard.gateway.secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
 
-  # The profiles that a scope key may open, as the edge's mcp site defines them: the portal's scope forms tick them,
-  # and the edge's check asks this hub.
+  # Every project at https://mcp.peacocks.me/sb/<project>/mcp, as the edge's mcp site publishes them.
+  homelab.switchboard.gateway.mcpBase =
+    "https://${builtins.head nodes.ionos-de.config.homelab.web.sites.mcp.domains}${config.homelab.switchboard.gateway.prefix}";
+
+  # The profiles that a scope may open, as the edge's mcp site defines them: the portal's scope forms tick them, and
+  # the edge's check asks this hub.
   services.switchboard.gateway.profiles = nodes.ionos-de.config.homelab.web.switchboardProfiles;
 
   # Its journal goes to the monitoring VM like every host's, the one connection the router lets it open

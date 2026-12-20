@@ -92,7 +92,6 @@ in
   config = lib.mkIf cfg.enable {
     homelab.switchboard.gateway = {
       enable = true;
-      prefixes = [ "/kicad" ];
       kinds.kicad = {
         capabilities = [ "workspace" "relay" "sidecars" ];
         workspace = "git";
