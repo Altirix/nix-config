@@ -61,7 +61,8 @@ A scope is a set of projects and profiles, with one key (`sbk_...`) and a list o
 makes them at `https://switchboard.peacocks.me/mcp-sandbox/scopes`, and a new project gets one of its own. The hub
 keeps only each key's hash. The edge asks the hub's portal (`/_scope/check`) about each request, with a key or with a
 user that agentgateway verified, and keeps a key's answer 30 seconds ([web/README.md](../web/README.md), MCP auth).
-Set a scope's users with `PATCH /api/v1/scopes/<name>` (`users`, `oauthOnly`): the Scopes page can't yet.
+Set a scope's users (Kanidm ids) and "Sign-in only" on its page, or with `PATCH /api/v1/scopes/<name>` (`users`,
+`oauthOnly`).
 
 The hub believes a user only with the edge's identity secret (`portal.identity.tokenFile`, from
 `secrets/switchboard-identity.yaml`). The profiles are the edge's (`mcpAuth.profiles`, in
