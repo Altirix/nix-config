@@ -226,8 +226,8 @@ in
     # Requests, tool calls and errors per route, next to the host's own metrics.
     homelab.monitoring.metrics.scrape.agentgateway.port = statsPort;
 
-    # The issuers' keys: at boot, then hourly. A failed fetch keeps the last keys. New keys restart agentgateway
-    # (mcp-jwks.path), which reads them only at start.
+    # The issuers' keys: at boot, then hourly. A failed fetch keeps the last keys. agentgateway sees the file change
+    # and reloads it, with no restart. It does not fetch a URL itself: it would not start with the issuer down.
     systemd.services.mcp-jwks = lib.mkIf (jwksUrls != { }) {
       description = "The MCP issuers' signing keys, for agentgateway";
       startLimitIntervalSec = 0;
@@ -261,21 +261,6 @@ in
         OnUnitActiveSec = "1h";
       };
     };
-    systemd.paths.mcp-jwks = lib.mkIf (jwksUrls != { }) {
-      wantedBy = [ "multi-user.target" ];
-      pathConfig = {
-        PathChanged = map (site: "${jwksDir}/${site}.json") (lib.attrNames jwksUrls);
-        Unit = "agentgateway-restart.service";
-      };
-    };
-    systemd.services.agentgateway-restart = lib.mkIf (jwksUrls != { }) {
-      description = "Restart agentgateway for new signing keys";
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${pkgs.systemd}/bin/systemctl try-restart agentgateway.service";
-      };
-    };
-
     # The identity secret of a hub named by its host (mcpAuth.hub.host).
     sops.secrets.switchboard-identity = lib.mkIf (lib.any (s: s.mcpAuth.hub.host != null) (lib.attrValues authSites))
       (import ../switchboard/identity.nix // { restartUnits = [ "agentgateway.service" ]; });

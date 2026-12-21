@@ -144,8 +144,8 @@ The identity secret goes into agentgateway's config at start (`scripts/agentgate
 ### Signing keys
 
 A `jwks` URL is fetched to `/var/lib/mcp-jwks/<site>.json` at boot and each hour (`mcp-jwks.timer`,
-`scripts/mcp-jwks.sh`). New keys restart agentgateway. A failed fetch keeps the last keys. agentgateway does not
-start before the first fetch works. A `jwks` that starts with `/` is a file, used as it is.
+`scripts/mcp-jwks.sh`). agentgateway sees the file change and uses the new keys, with no restart. A failed fetch
+keeps the last keys. agentgateway does not start before the first fetch works. A `jwks` that starts with `/` is a file, used as it is.
 
 ## Limits
 

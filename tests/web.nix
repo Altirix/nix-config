@@ -203,6 +203,15 @@ in
         backend.wait_for_open_port(${toString nodes.backend.homelab.mcp.servers.time.port})
         client.wait_until_succeeds(f"curl -ksf -o /dev/null {bearer(user)} {init} https://tools.test/time/mcp", timeout=300)
 
+    with subtest("mcpAuth: new signing keys apply without a restart"):
+        pid = edge.succeed("systemctl show -p MainPID --value agentgateway").strip()
+        keys = "/var/lib/mcp-jwks/tools.json"
+        edge.succeed(f"cp {keys} /tmp/keys.json && ${pkgs.jq}/bin/jq '.keys[].kid = \"rotated\"' /tmp/keys.json > {keys}.new && mv {keys}.new {keys}")
+        client.wait_until_succeeds(f"test $(curl -ks -o /dev/null -w '%{{http_code}}' {bearer(user)} {init} https://tools.test/time/mcp) = 401", timeout=60)
+        edge.succeed(f"cp /tmp/keys.json {keys}.new && mv {keys}.new {keys}")
+        client.wait_until_succeeds(f"curl -ksf -o /dev/null {bearer(user)} {init} https://tools.test/time/mcp", timeout=60)
+        assert edge.succeed("systemctl show -p MainPID --value agentgateway").strip() == pid
+
     with subtest("mcpAuth: the identity secret is in agentgateway's config at run time, not in the store"):
         edge.succeed("grep -q ${identity} /run/agentgateway/agentgateway.yaml")
         edge.succeed("test $(stat -c %a /run/agentgateway) = 700")
