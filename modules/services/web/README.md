@@ -12,7 +12,7 @@ also get a certificate and check who gets in.
 | `sites.nix` | The sites with what their `from` hosts publish, and the names the other files share |
 | `oauth2-proxy.nix` | Sign-in for `sso` sites |
 | `agentgateway.nix` | The audit of MCP tool calls on `audit` sites, and the token check of `mcpAuth` sites |
-| `probe.nix` | A timer that checks each audited MCP endpoint (`scripts/mcp-probe.py`) |
+| `probe.nix` | A timer that checks each audited MCP endpoint and each `mcpAuth` hub (`scripts/mcp-probe.py`) |
 | `publish.nix` | What a lab host offers to a site (`homelab.publish`) |
 | `limits.nix` | The limits of one location, shared by sites and `homelab.publish` (Limits) |
 | `config/` | nginx snippets with `@name@` placeholders |
@@ -66,7 +66,7 @@ caller brings one of these:
 
 | Credential | Who checks it | Identity (X-MCP-Client, logs) |
 |---|---|---|
-| An access token from `issuer`, `aud` = `audience`, with `scope` (`sb`) | agentgateway checks it offline with the issuer's keys (`jwks`), then asks the hub (`extAuthz`) with the token's `sub` and scopes | The token's `sub` |
+| An access token from `issuer`, `aud` = `audience`, with `scope` (`sb`) | agentgateway checks it offline with the issuer's keys (`jwks`), then asks the hub (`extAuthz`) with the token's `sub` and scopes | The person's name (`sso.names`), else the token's `sub` |
 | A Switchboard scope key (`Bearer sbk_...`) | agentgateway asks the hub (`extAuthz`) with the key | `scope:<name>` |
 
 | Answer | When |
@@ -187,10 +187,11 @@ Notes:
 | `homelab.web.sites` | `{ }` | The sites (above). |
 | `homelab.web.sso.issuer` | none | The issuer of the `sso` clients. The SSO gateway sets it. |
 | `homelab.web.sso.secretsFile` | none | The sops file with the client secrets. The SSO gateway sets it. |
+| `homelab.web.sso.names` | `{ }` | A token's `sub` to the person's name, for X-MCP-Client. The SSO gateway sets it from the people's `uuid`. |
 | `homelab.web.ssoClients` | read-only | The clients that `sso` sites need, `<host>-<site>`. Kanidm reads them. |
 | `homelab.web.mcpScopes` | read-only | The scope and group that `mcpAuth` sites need, by client. Kanidm reads them. |
 | `homelab.web.switchboardProfiles` | read-only | The profiles that Switchboard scopes can open. The hub reads them. |
-| `homelab.web.probe.enable` | `false` | Check each audited MCP endpoint on a timer (Probe). |
+| `homelab.web.probe.enable` | `false` | Check each audited MCP endpoint and each `mcpAuth` hub on a timer (Probe). |
 | `homelab.web.probe.interval` | `"5min"` | Time between two checks. |
 | `homelab.web.probe.exclude` | `[ ]` | MCP prefixes not to check. `*` matches any characters. |
 
@@ -239,14 +240,19 @@ these steps through agentgateway on 127.0.0.1:15101:
 2. Send `tools/list`, all pages.
 3. End the session (`DELETE`).
 
+For each `mcpAuth` site, it also sends the hub's check (`hub.check`) a request without a key. The hub answers 401 when
+it is up. Every request to the site needs the hub, so with the hub down the whole site is down.
+
 agentgateway names the client `mcp-probe`. That listener has no token check, and nginx never sends anything to it. A
-Kanidm `sub` is a UUID and a scope is `scope:<name>`, so no other client has that name.
+Kanidm `sub` is a UUID, a person's name (`sso.names`) may not be `mcp-probe`, and a scope is `scope:<name>`, so no other
+client has that name.
 
 | Metric | Labels | Value |
 |---|---|---|
 | `mcp_probe_up` | `site`, `target` | 1 if `initialize` and `tools/list` worked, else 0 |
 | `mcp_probe_tools` | `site`, `target` | Number of tools listed. 0 when down. |
 | `mcp_probe_seconds` | `site`, `target` | Time for the whole check of the endpoint |
+| `mcp_probe_hub_up` | `site`, `hub` | 1 if the hub's check answered 401, else 0 |
 | `mcp_probe_last_run_timestamp_seconds` | none | Unix time when the last run finished |
 
 `target` is agentgateway's target name: the prefix without `/` and `/mcp`, e.g. `time`, `searxng`. Keep these names stable. Dashboards and alerts use them.

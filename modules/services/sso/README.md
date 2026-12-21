@@ -25,7 +25,8 @@ Its other pages (`/ui/profile`) are as before.
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
 `sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_users` the one
 scope `sb` (from the gateways' `homelab.web.mcpScopes`). Which projects and profiles each user opens is set on
-Switchboard's Scopes page, by the user's id (`sub`, a UUID: `kanidm person get <name>`), not here.
+Switchboard's Scopes page, by the user's id (`sub`, a UUID: `kanidm person get <name>`), not here. Put the same id in
+the person's `uuid` (`homelab.sso.server.people`), and the MCP logs and metrics show their name, not the id.
 Access tokens are ES256 JWTs (`iss`
 `https://auth.peacocks.me/oauth2/openid/<client>`, `aud` the client) valid for 15 minutes; clients refresh them.
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).

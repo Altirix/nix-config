@@ -5,6 +5,10 @@
 let
   cfg = config.homelab.web;
   inherit (import ./sites.nix { inherit config lib nodes; }) authSites gatewayRoutes gatewayPort probePort probeClient;
+  # A token's user as the logs, the metrics and the upstream name it: the person's name where it is known
+  # (homelab.web.sso.names), else the `sub`.
+  names = cfg.sso.names;
+  userName = if names == { } then "jwt.sub" else "default(${builtins.toJSON names}[jwt.sub], jwt.sub)";
   statsPort = 15020;
 
   # The issuers' signing keys. A URL is fetched to a file here (mcp-jwks below), so agentgateway starts without the
@@ -134,7 +138,7 @@ let
           };
           transformations.request = {
             remove = [ "authorization" ] ++ checkOnly;
-            set.x-mcp-client = "jwt.sub";
+            set.x-mcp-client = userName;
           };
         };
       })
@@ -218,6 +222,11 @@ let
 in
 {
   config = lib.mkIf (cfg.enable && gatewayRoutes != [ ]) {
+    assertions = [{
+      assertion = !lib.elem probeClient (lib.attrValues names);
+      message = "web: homelab.web.sso.names gives someone the probe's name, ${probeClient}";
+    }];
+
     services.nginx.upstreams.agentgateway = {
       servers."127.0.0.1:${toString gatewayPort}" = { };
       extraConfig = "keepalive 8;";

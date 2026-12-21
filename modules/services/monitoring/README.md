@@ -31,8 +31,8 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | The vGPU host's card: use, memory, temperature, power, clocks (`services/vgpu`) | nvidia_gpu_exporter on loopback, vmagent | VictoriaMetrics |
 | The router: interface traffic and errors, CPU, uptime, health gauges (temperatures, voltages, fans), DHCP leases, tracked connections | snmp_exporter on the VM, SNMPv3 to `10.100.0.1` ([Router](#router-mikrotik)) | VictoriaMetrics |
 | The edge's https sites: up or down, HTTP status, certificate end, response time | blackbox exporter on the edge, vmagent ([Site checks](#site-checks)) | VictoriaMetrics |
-| agentgateway on the edge: requests and tool calls per route, target, tool and client (`client`: X-MCP-Client, the Kanidm user's UUID or `scope:<name>`), latency, rate-limited and refused requests | its stats port, vmagent | VictoriaMetrics |
-| The MCP probe on the edge: each audited endpoint up, its tool count, the probe's time ([web README](../web/README.md)) | a file in node_exporter's textfile collector every 5 minutes | VictoriaMetrics |
+| agentgateway on the edge: requests and tool calls per route, target, tool and client (`client`: X-MCP-Client, the Kanidm user's name, else their UUID, or `scope:<name>`), latency, rate-limited and refused requests | its stats port, vmagent | VictoriaMetrics |
+| The MCP probe on the edge: each audited endpoint up, its tool count, each hub up, the probe's time ([web README](../web/README.md)) | a file in node_exporter's textfile collector every 5 minutes | VictoriaMetrics |
 | Bifrost on `llm`: requests, tokens, cost and refusals (402 budget, 429 rate limit) per virtual key, upstream latency and errors per provider and model | its `/metrics` on localhost, vmagent ([bifrost README](../bifrost/README.md#telemetry)) | VictoriaMetrics |
 | MCP tool calls through the edge, with arguments and results | agentgateway, OTLP | VictoriaLogs |
 | The edge's nginx access log: one JSON line per request (site, client, user, path, status, size, time) | the journal (`nginx_access`, [web README](../web/README.md#logs)) | VictoriaLogs |
@@ -162,6 +162,7 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `PostgresExporterErrors` | the exporter fails to read some statistics for 15 minutes |
 | `SiteDown` | a site fails its check for 5 minutes |
 | `McpTargetDown` | the MCP probe finds an endpoint down 3 runs in a row (15 minutes) |
+| `McpHubDown` | the hub's scope check of an `mcpAuth` site does not answer 401 for 10 minutes: every request to the site fails |
 | `McpProbeStale` | the MCP probe last ran more than 15 minutes ago: timer off, unit failing or hung |
 | `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago (or never) |
 | `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |

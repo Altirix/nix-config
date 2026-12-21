@@ -1,16 +1,29 @@
 { config, lib, pkgs, nodes, ... }:
 
-# A timer that opens a session on every audited MCP endpoint through agentgateway's loopback and lists its tools
-# (scripts/mcp-probe.py). Results are Prometheus text in the state directory, and in node_exporter's textfile
-# directory where the monitoring module has one. It uses agentgateway's own loopback listener for it, without the
+# A timer that opens a session on every audited MCP endpoint through agentgateway's loopback and lists its tools, and
+# asks each `mcpAuth` site's hub about a request without a key, which it must answer 401 (scripts/mcp-probe.py). Every
+# request to such a site needs the hub: with the hub down, the whole site is down. Results are Prometheus text in the
+# state directory, and in node_exporter's textfile directory where the monitoring module has one. It uses agentgateway's own loopback listener for it, without the
 # sign-in, where agentgateway names it `mcp-probe` (sites.nix probeClient). nginx never sends anything there.
 let
   cfg = config.homelab.web.probe;
-  inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes probePort matches;
+  inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes probePort matches authSites;
 
   targets = lib.filter (r: r.probe && !lib.any (pattern: matches pattern r.prefix) cfg.exclude) gatewayRoutes;
-  targetsFile = pkgs.writeText "mcp-probe-targets.json"
-    (builtins.toJSON (map (r: { inherit (r) site prefix; target = (lib.head r.targets).name; }) targets));
+  # Each mcpAuth site's hub, by its host, else by the check's host and port.
+  hubs = lib.mapAttrsToList
+    (site: s: {
+      inherit site;
+      inherit (s.mcpAuth.hub) check;
+      hub =
+        if s.mcpAuth.hub.host != null then s.mcpAuth.hub.host
+        else lib.head (builtins.match "http://([^/]+)/.*" s.mcpAuth.hub.check);
+    })
+    authSites;
+  targetsFile = pkgs.writeText "mcp-probe-targets.json" (builtins.toJSON {
+    endpoints = map (r: { inherit (r) site prefix; target = (lib.head r.targets).name; }) targets;
+    inherit hubs;
+  });
 
   probe = pkgs.writers.writePython3Bin "mcp-probe" { flakeIgnore = [ "E501" ]; } (builtins.readFile ./scripts/mcp-probe.py);
   state = "/var/lib/mcp-probe/mcp.prom";
@@ -33,9 +46,9 @@ in
     };
   };
 
-  config = lib.mkIf (config.homelab.web.enable && cfg.enable && targets != [ ]) {
+  config = lib.mkIf (config.homelab.web.enable && cfg.enable && (targets != [ ] || hubs != [ ])) {
     systemd.services.mcp-probe = {
-      description = "Probe of the audited MCP endpoints";
+      description = "Probe of the audited MCP endpoints and their hubs";
       after = [ "agentgateway.service" ];
       serviceConfig = {
         Type = "oneshot";

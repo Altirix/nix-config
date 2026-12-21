@@ -76,6 +76,16 @@ in
               name. What an MCP user opens is set on Switchboard's Scopes page.
             '';
           };
+          uuid = mkOption {
+            type = types.nullOr (types.strMatching "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+            default = null;
+            example = "00000000-0000-4000-8000-000000000001";
+            description = ''
+              The id that Kanidm gave the person, which its tokens carry as `sub` (`kanidm person get <name>` shows it,
+              after the first deploy). The gateways name the person by name, not by this id, in the MCP logs and
+              metrics (homelab.web.sso.names). null: they show the id.
+            '';
+          };
         };
       });
       default = { };

@@ -19,7 +19,7 @@ A VM is the boundary: servers on one share its egress, its root and whatever its
 | VM | Address | Servers | Why there |
 |----|---------|---------|-----------|
 | `hosts/virtual/mcp-data` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router, Switchboard's relay | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the deploy keys, the router's export), only talk to known APIs |
-| `hosts/virtual/mcp-web` | `10.100.1.13` | searxng; the browsers, Switchboard's `playwright` kind (a remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
+| `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng; the browsers, Switchboard's `playwright` kind (a remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
 | `hosts/virtual/mcp-sandbox` | `10.100.1.12` | rea, KiCad; the Switchboard gateway and portal of all three (8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
 
 A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp-data` otherwise, on a VM of
@@ -114,7 +114,7 @@ A scope holds projects (REA, KiCad, the browsers) and profiles (the servers outs
 
 | Profile | Servers | Endpoint of all of them | Kind |
 |---|---|---|---|
-| `web` | searxng | `/web/mcp` | reads the web |
+| `web` | fetch, searxng | `/web/mcp` | reads the web |
 | `hw` | jlcpcb, fdfdb, digikey | `/hw/mcp` | private data (keys) |
 | `docs` | nixos, context7, time, paperless, memory | `/docs/mcp` | private data |
 
@@ -177,7 +177,7 @@ Four views, all in VictoriaLogs (`modules/services/monitoring`), in Grafana's Ex
   `hosts/edge/ionos-de/services.nix`): its MCP endpoints go through agentgateway on the edge, which understands
   MCP. Each call goes to the monitoring VM over OTLP with the tool (`mcp.tool.name`, `mcp.tool.target` the server), its
   arguments and result (`mcp.arguments`, `mcp.result`, `mcp.error`) and the client (`mcp.client`: the Kanidm
-  user's UUID, or `scope:<name>`);
+  user's name, or their UUID until `homelab.sso.server.people.<name>.uuid` is set, or `scope:<name>`);
   a shorter line without arguments and results goes to the edge's journal (`_SYSTEMD_UNIT:agentgateway.service`).
   Arguments and results can hold whatever the tools were given or fetched, the monitoring VM keeps them for its
   retention. REA's uploads and shared files aren't MCP and pass straight through.
@@ -267,9 +267,10 @@ On `mcp-web`, an agent goes from cheapest to heaviest:
    with `engines` or a bang in the query (`!go`, `!bi`, `!br`, `!qw`): Bing, Mojeek, Qwant, Google and Brave are on,
    DuckDuckGo and Startpage off, they answer it with CAPTCHAs (`servers/searxng.nix`). Its `web_url_read` reads a page, private
    addresses refused. Public, so cloud sessions search through it too.
-2. **Chromium** (`/sb/<project>/mcp`), then **Firefox** (`/sb/<project>/firefox/mcp`), to open a page. A site that
+2. **fetch** reads a plain page as markdown (`/fetch/mcp`), robots.txt honoured, private addresses refused.
+3. **Chromium** (`/sb/<project>/mcp`), then **Firefox** (`/sb/<project>/firefox/mcp`), to open a page. A site that
    challenges one browser often lets the other through.
-3. A challenge neither passes (a captcha, Turnstile) is for a person, below.
+4. A challenge neither passes (a captcha, Turnstile) is for a person, below.
 
 Datasheets: Chromium shows a PDF in its viewer, text and drawings alike, and gets past sites that refuse plain fetches
 (LCSC answers them 403). `browser_take_screenshot` returns the screen to the agent as an image, so pinouts, package
@@ -319,7 +320,7 @@ And the order above for the agent, in `~/.claude/CLAUDE.md`:
 ## Web access
 1. For parts, use jlcpcb (JLC/LCSC) and digikey before any website.
 2. Search with searxng; add a bang (!go, !bi, !br, !qw) to target one engine.
-3. Open results in the Chromium browser. Read a datasheet in its PDF viewer: go to <pdf url>#page=N&zoom=200 for
+3. Open results with fetch. Read a datasheet in the Chromium browser's PDF viewer: go to <pdf url>#page=N&zoom=200 for
    page N at 200%, and take a screenshot to see a pinout, package drawing or land pattern.
 4. If the page is empty, needs JavaScript or is blocked, use the Chromium browser.
 5. If it's challenged, try the Firefox browser.

@@ -132,8 +132,8 @@ rec {
     ++ lib.optional (!s.locations ? ${a.hub.prefix}) "web: site ${name}'s mcpAuth.hub.prefix ${a.hub.prefix} is no location"
     ++ lib.mapAttrsToList (n: _: "web: site ${name}'s profile ${n} is both web and data")
       (lib.filterAttrs (_: p: p.web && p.data) a.profiles);
-  # The name agentgateway knows the probe by (probe.nix), on its own loopback listener. Kanidm's subs are UUIDs and
-  # scopes are scope:<name>, so no client takes it.
+  # The name agentgateway knows the probe by (probe.nix), on its own loopback listener. Kanidm's subs are UUIDs, a
+  # person's name is checked against it (agentgateway.nix) and scopes are scope:<name>, so no client takes it.
   probeClient = "mcp-probe";
 
   https = lib.any (s: s.https) (lib.attrValues sites);

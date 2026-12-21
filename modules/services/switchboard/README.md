@@ -48,7 +48,7 @@ A module that adds kinds sets these:
 | `https://mcp.peacocks.me/sb/<project>/mcp` | A scope key, or Kanidm (group `mcp_users`) (edge site `mcp`), as the hub's scopes say | Agents |
 | `https://switchboard.peacocks.me/mcp-sandbox/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
 
-The edge sets `X-MCP-Client` (the Kanidm user's UUID, or `scope:<name>`), `X-Switchboard-Scope` (the scope that the
+The edge sets `X-MCP-Client` (the Kanidm user's name, else their UUID, or `scope:<name>`), `X-Switchboard-Scope` (the scope that the
 hub's check named), `X-Switchboard-User` (a signed-in user's UUID) and `X-Forwarded-User` (the Kanidm user on the
 portal). The gateway requires a scope on every MCP request (`scopes = "required"`): without one it answers 403. The gateway and the
 portal only trust them from `homelab.publish.proxies`. The portal also trusts `127.0.0.1`, for root's scripts on

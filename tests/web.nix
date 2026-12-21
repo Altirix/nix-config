@@ -75,6 +75,8 @@ in
         sso = {
           issuer = "http://backend:8090/oauth2/openid/";
           secretsFile = "${secrets}/secrets.yaml";
+          # The first test user by name, the second by its sub.
+          names."00000000-0000-4000-8000-000000000001" = "alice";
         };
         sites = {
           pub = {
@@ -238,7 +240,7 @@ in
         # the token or the secret.
         status, _, body = get("https://tools.test/files/a.txt", bearer(user))
         assert status == 200, (status, body)
-        assert body.strip() == f"published location /a.txt authorization=[] scope=[own] user=[{uid}] identity=[] client=[{uid}]", body
+        assert body.strip() == f"published location /a.txt authorization=[] scope=[own] user=[{uid}] identity=[] client=[alice]", body
         backend.succeed("grep -qx /files/a.txt /var/log/nginx/scope.log")
 
     with subtest("mcpAuth: a profile's combined endpoint, with each tool after its endpoint"):
@@ -260,7 +262,7 @@ in
                   "-H 'X-Switchboard-Identity: ${identity}' -H 'X-Switchboard-Grant: sb'")
         assert get("https://tools.test/time/mcp", init, forged)[0] == 401
         status, _, body = get("https://tools.test/files/a.txt", forged, bearer(user))
-        assert status == 200 and f"scope=[own] user=[{uid}] identity=[] client=[{uid}]" in body, (status, body)
+        assert status == 200 and f"scope=[own] user=[{uid}] identity=[] client=[alice]" in body, (status, body)
         status, _, body = get("https://tools.test/files/a.txt", forged, bearer("sbk_lab"))
         assert status == 200 and "scope=[lab] user=[] identity=[] client=[scope:lab]" in body, (status, body)
 
@@ -274,7 +276,9 @@ in
 
     with subtest("agentgateway: its log and metrics name the client"):
         edge.wait_until_succeeds("journalctl -u agentgateway -o cat | grep -q '\"mcp.client\":\"scope:lab\"'")
-        edge.succeed("journalctl -u agentgateway -o cat | grep -q '\"mcp.client\":\"00000000-0000-4000-8000-000000000001\"'")
+        # A person by name where homelab.web.sso.names has them, else by the token's sub.
+        edge.succeed("journalctl -u agentgateway -o cat | grep -q '\"mcp.client\":\"alice\"'")
+        edge.succeed("journalctl -u agentgateway -o cat | grep -q '\"mcp.client\":\"00000000-0000-4000-8000-000000000002\"'")
         edge.succeed("${pkgs.curl}/bin/curl -sS -o /tmp/metrics http://127.0.0.1:15020/metrics")
         edge.succeed("grep -q 'client=\"scope:lab\"' /tmp/metrics")
 
@@ -287,13 +291,14 @@ in
         assert get("https://tools.test/time/mcp", f"{bearer(user)} --data @/tmp/big")[0] == 413
         edge.succeed("grep -q 'proxy_read_timeout 2m;' $(systemctl cat nginx | grep -o '/nix/store/[^ ]*nginx.conf' | head -n 1)")
 
-    with subtest("probe: every audited endpoint lists its tools, as Prometheus text"):
+    with subtest("probe: every audited endpoint lists its tools, and each hub answers, as Prometheus text"):
         edge.succeed("systemctl start mcp-probe.service")
         print(edge.succeed("cat /var/lib/mcp-probe/mcp.prom"))
         edge.succeed(
             "grep -qx 'mcp_probe_up{site=\"tools\",target=\"time\"} 1' /var/lib/mcp-probe/mcp.prom",
             "grep -qx 'mcp_probe_tools{site=\"tools\",target=\"time\"} [1-9][0-9]*' /var/lib/mcp-probe/mcp.prom",
             "grep -q '^mcp_probe_seconds{site=\"tools\",target=\"time\"} ' /var/lib/mcp-probe/mcp.prom",
+            "grep -qx 'mcp_probe_hub_up{site=\"tools\",hub=\"backend:8095\"} 1' /var/lib/mcp-probe/mcp.prom",
         )
         edge.succeed("systemctl list-timers mcp-probe.timer | grep -q mcp-probe")
         # Its listener is agentgateway's own, without the sign-in. nginx never sends anything there.

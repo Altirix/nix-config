@@ -2,14 +2,15 @@
 # and their scripts, any URL, any file. Kept apart from the ones holding tokens and keys (hosts/virtual/mcp-data), with
 # nothing worth taking and no way into the lab, only the internet.
 {
-  # Headed browsers, a few sessions each with a display of its own, and SearXNG.
+  # Headed browsers, a few sessions each with a display of its own, SearXNG and fetch.
   homelab.vm = {
     cpus = 4;
-    # SearXNG, and a few browser sessions at 1.5G each (servers/playwright.nix).
+    # SearXNG and fetch, and a few browser sessions at 1.5G each (servers/playwright.nix).
     memory = "12GiB";
   };
 
   homelab.mcp.servers = {
+    fetch = { enable = true; public = true; profile = "web"; };
     searxng = { enable = true; public = true; profile = "web"; };
   };
 

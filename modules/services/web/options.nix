@@ -297,6 +297,15 @@ in
           sets the secrets.
         '';
       };
+      names = mkOption {
+        type = types.attrsOf (types.strMatching "[a-z][a-z0-9_.-]*");
+        default = { };
+        example = { "00000000-0000-4000-8000-000000000001" = "alice"; };
+        description = ''
+          A token's `sub` to the person's name, for the `mcpAuth` sites' X-MCP-Client: the name the logs, the metrics
+          and the upstream see. A `sub` not here is shown as it is. The hub's check still gets the `sub`.
+        '';
+      };
     };
 
     ssoClients = mkOption {

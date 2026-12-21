@@ -119,7 +119,7 @@ in
         # either. The browsers are Switchboard's `playwright` kind, marked `web` there.
         profiles = {
           web = {
-            description = "Web search";
+            description = "Web search and pages";
             web = true;
           };
           hw = {
