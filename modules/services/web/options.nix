@@ -3,7 +3,7 @@
 # homelab.web's options, default.nix has what they do.
 let
   inherit (lib) mkOption types;
-  inherit (import ./sites.nix { inherit config lib nodes; }) ssoClient ssoSites;
+  inherit (import ./sites.nix { inherit config lib nodes; }) ssoClient ssoSites sites;
   inherit (import ./limits.nix { inherit lib; }) limits;
   web = config.homelab.web;
   outer = config;
@@ -91,10 +91,12 @@ let
                   };
                   paths = mkOption {
                     type = types.listOf types.str;
+                    default = [ ];
                     example = [ "/searxng/mcp" "/browser-*/mcp" ];
                     description = ''
                       `locations` prefixes of the profile. An item is a prefix, or a pattern where `*` matches any
-                      characters, `/` included. Each item must match a location.
+                      characters, `/` included. Each item must match a location. The locations that `from` hosts
+                      publish in the profile are added (`homelab.mcp.servers.<name>.profile`).
                     '';
                   };
                   combined = mkOption {
@@ -323,7 +325,7 @@ in
           })
           s.mcpAuth.profiles)
         { }
-        (lib.filter (s: s.mcpAuth != null) (lib.attrValues config.homelab.web.sites));
+        (lib.filter (s: s.mcpAuth != null) (lib.attrValues sites));
       description = ''
         The profiles that Switchboard scopes may open, for Switchboard's `gateway.profiles` on the hub:
         name to { description; paths; web; data; }.

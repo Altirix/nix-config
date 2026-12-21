@@ -1,7 +1,7 @@
 # This host's sites: static ones from the old box (copy /var/www/<site>/public over after install), and the lab's
 # services it fronts (`from`). Each service's README has its secrets and router rules, every domain's A record points
 # here before the first deploy (ACME).
-{ config, lib, nodes, ... }:
+{ config, nodes, ... }:
 
 let
   # A host's Switchboard portal (modules/services/switchboard), for an sso site.
@@ -113,24 +113,21 @@ in
       mcpAuth = {
         # Kanidm's client `mcp` (homelab.sso.gateway), and the hub's check, prefix and identity secret.
         hub.host = "mcp-sandbox";
-        # The servers outside Switchboard, by what they reach (modules/services/web/README.md, Profiles). The hub
-        # keeps a scope from mixing tools that read the web with tools that reach private data or push to git: a page
-        # an agent reads must not steer either. The browsers are Switchboard's `playwright` kind, marked `web` there.
+        # The servers outside Switchboard, by what they reach (modules/services/web/README.md, Profiles). Each server
+        # names its profile where it runs (hosts/virtual/mcp-data, mcp-web). The hub keeps a scope from mixing tools
+        # that read the web with tools that reach private data or push to git: a page an agent reads must not steer
+        # either. The browsers are Switchboard's `playwright` kind, marked `web` there.
         profiles = {
           web = {
             description = "Web search";
-            paths = [ "/searxng/mcp" ];
             web = true;
           };
           hw = {
             description = "Parts: JLCPCB, the footprint database, DigiKey";
-            paths = [ "/jlcpcb/mcp" "/fdfdb/mcp" ]
-              ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
             data = true;
           };
           docs = {
             description = "NixOS, library docs, time, Paperless, memory";
-            paths = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
             data = true;
           };
         };

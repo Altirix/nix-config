@@ -54,8 +54,8 @@ An assertion stops the build if a site has:
 - `upstreamCertificate` without an https `upstream` and `domains`,
 - a `from` host without a labs address, or one that publishes nothing,
 - two `from` hosts that publish the same prefix, more than one whole site, or different `maxBodySize` values,
-- a profile path that matches no location, a combined profile with a location that is not MCP, or a profile that is
-  both `web` and `data`,
+- a profile path that matches no location, a location published in a profile that the site does not have, a profile
+  without locations, a combined profile with a location that is not MCP, or a profile that is both `web` and `data`,
 - an `mcpAuth.hub.prefix` that is not a location.
 
 ## MCP auth
@@ -81,9 +81,10 @@ replaces them. Switchboard's projects (`hub.prefix`) get the scope and the user 
 
 ```nix
 mcpAuth = {
+  # The servers put themselves in them (homelab.mcp.servers.<name>.profile).
   profiles = {
-    web = { paths = [ "/searxng/mcp" ]; web = true; };
-    docs = { paths = [ "/nixos/mcp" "/memory/*" ]; data = true; };
+    web.web = true;
+    docs.data = true;
   };
   # The host of the Switchboard gateway (modules/services/switchboard).
   hub.host = "sandbox";
@@ -104,12 +105,13 @@ mcpAuth = {
 
 ### Profiles
 
-A profile is a named list of `locations` prefixes, for the servers outside Switchboard. `*` in an item matches any
-characters, `/` included.
+A profile is a named set of `locations`, for the servers outside Switchboard. A server puts itself in one where it
+runs (`homelab.mcp.servers.<name>.profile`, published with the location). `paths` adds locations by hand: `*` in an
+item matches any characters, `/` included.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `paths` | none | The prefixes. Each must match a location. |
+| `paths` | `[ ]` | More prefixes, besides the published ones. Each must match a location. |
 | `combined` | `true` | Also serve its MCP endpoints as one, at `/<name>/mcp`. Tool names get the endpoint's name first: `searxng_search`. |
 | `web` | `false` | Its tools read untrusted web content. |
 | `data` | `false` | Its tools reach private data. |

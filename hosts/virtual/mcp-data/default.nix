@@ -4,7 +4,7 @@
   # modules/services/mcp/servers/, enable them here. Who reaches which port is the router's call: agents on every
   # port, the edge only on the public ones (mcp.peacocks.me).
   # More memory graphs, each its own file and server at mcp.peacocks.me/memory/<ns>/mcp (servers/memory.nix). The
-  # default graph stays at /memory/mcp. Add one to the edge's `docs` profile by its prefix (it has /memory/*).
+  # default graph stays at /memory/mcp. Each is in the default graph's profile.
   # homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
 
   # Switchboard's relay for the mcp-sandbox VM's gateway: mcp-sandbox has no egress, so its sessions' branches reach GitHub from here,
@@ -15,18 +15,20 @@
     secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
   };
 
+  # `profile`: the edge's profile that opens the server (hosts/edge/ionos-de/services.nix, mcpAuth).
   homelab.mcp.servers = {
-    nixos = { enable = true; public = true; };
-    context7 = { enable = true; public = true; };
-    time = { enable = true; public = true; };
-    memory = { enable = true; public = true; };
-    fdfdb = { enable = true; public = true; };
-    paperless = { enable = true; public = true; };
+    nixos = { enable = true; public = true; profile = "docs"; };
+    context7 = { enable = true; public = true; profile = "docs"; };
+    time = { enable = true; public = true; profile = "docs"; };
+    memory = { enable = true; public = true; profile = "docs"; };
+    paperless = { enable = true; public = true; profile = "docs"; };
+    fdfdb = { enable = true; public = true; profile = "hw"; };
     # Parts: JLCPCB/LCSC (no key) and DigiKey. DigiKey's client credentials go in secrets.yaml first
     # (modules/services/mcp/README.md, Parts), the host doesn't build with it on and them missing.
-    jlcpcb = { enable = true; public = true; };
-    digikey = { enable = false; public = true; };
-    # The router's config, read-only: a copy of its export (modules/networking/router/README.md).
+    jlcpcb = { enable = true; public = true; profile = "hw"; };
+    digikey = { enable = false; public = true; profile = "hw"; };
+    # The router's config, read-only: a copy of its export (modules/networking/router/README.md). In no profile:
+    # nothing outside opens it.
     router = { enable = true; public = true; };
   };
 

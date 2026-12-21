@@ -10,7 +10,7 @@
   };
 
   homelab.mcp.servers = {
-    searxng = { enable = true; public = true; };
+    searxng = { enable = true; public = true; profile = "web"; };
   };
 
   # The browsers: Switchboard's `playwright` kind, a browser and a display per session (servers/playwright.nix). This

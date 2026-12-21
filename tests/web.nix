@@ -88,12 +88,10 @@ in
             https = true;
             from = [ "backend" ];
             audit = true;
+            # Kanidm's client `mcp` at homelab.web.sso.issuer, by default. Its keys are a URL, fetched to a file
+            # (mcp-jwks). The backend's server puts itself in the profile `clock`.
             mcpAuth = {
-              inherit issuer;
-              audience = "mcp";
-              # A URL, as Kanidm's: fetched to a file (mcp-jwks).
-              jwks = "http://backend:8090/oauth2/openid/mcp/public_key.jwk";
-              profiles.clock.paths = [ "/time/*" ];
+              profiles.clock = { };
               # /files/ stands in for Switchboard's projects.
               hub = {
                 check = "http://backend:8095/_scope/check";
@@ -134,6 +132,7 @@ in
       homelab.mcp.servers.time = {
         enable = true;
         public = true;
+        profile = "clock";
       };
 
       homelab.labs.address = config.networking.primaryIPAddress;

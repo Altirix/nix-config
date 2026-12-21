@@ -50,6 +50,8 @@ in
         enable = true;
         command = lib.mkDefault (lib.getExe pkgs.mcp-server-memory);
         inherit (n) port public;
+        # In the default graph's profile.
+        inherit (config.homelab.mcp.servers.memory) profile;
         publishAt = "/memory/${ns}/mcp";
         # The default graph's user and directory, so the backup and the owner stay one.
         user = "mcp-memory";

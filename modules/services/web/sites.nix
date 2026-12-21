@@ -54,6 +54,16 @@ rec {
           (lib.filterAttrs (_: l: l.mcp && l.deny != [ ]) x.p.locations))
         { }
         published // s.mcpDeny;
+      # Each profile with the locations that the `from` hosts put in it.
+      mcpAuth = if s.mcpAuth == null then null else s.mcpAuth // {
+        profiles = lib.mapAttrs (n: p: p // { paths = p.paths ++ lib.attrNames (lib.filterAttrs (_: profile: profile == n) publishedProfiles); })
+          s.mcpAuth.profiles;
+      };
+      # Prefix -> the profile that its host put it in.
+      publishedProfiles = lib.foldl'
+        (all: x: all // lib.mapAttrs (_: l: l.profile) (lib.filterAttrs (_: l: l.profile or null != null) x.p.locations))
+        { }
+        published;
     };
   sites = lib.mapAttrs (_: resolve) cfg.sites;
 
@@ -84,7 +94,8 @@ rec {
   authSites = lib.filterAttrs (_: s: s.mcpAuth != null) sites;
   # A profile's own endpoint, all its MCP endpoints as one.
   combinedPrefix = profile: "/${profile}/mcp";
-  combinedProfiles = s: lib.filterAttrs (_: p: p.combined) s.mcpAuth.profiles;
+  # An empty one has no endpoint (authProblems names it).
+  combinedProfiles = s: lib.filterAttrs (_: p: p.combined && p.paths != [ ]) s.mcpAuth.profiles;
   # A combined profile's members: its MCP endpoints.
   membersOf = s: p: lib.filter (prefix: lib.any (pattern: matches pattern prefix) p.paths) s.mcp;
   # The combined endpoints of a site, prefix -> limits: the longest timeout of the members, and the first rate.
@@ -99,11 +110,16 @@ rec {
     (combinedProfiles s));
 
   # What's wrong with a site's `mcpAuth`: an item that matches no location (a typo would quietly reach nothing), a
-  # combined profile with a location that is not MCP, a combined endpoint that is also a location, a hub prefix that
-  # is no location, or a profile that mixes the web with data.
+  # location put in a profile that the site does not have, a profile without locations, a combined profile with a
+  # location that is not MCP, a combined endpoint that is also a location, a hub prefix that is no location, or a
+  # profile that mixes the web with data.
   authProblems = name: s:
     let a = s.mcpAuth; in
     lib.optional (!s.audit || !s.https) "web: site ${name} has mcpAuth without audit and https"
+    ++ lib.mapAttrsToList (prefix: profile: "web: site ${name}'s ${prefix} is published in the profile ${profile}, which the site does not have")
+      (lib.filterAttrs (_: profile: !a.profiles ? ${profile}) s.publishedProfiles)
+    ++ lib.mapAttrsToList (n: _: "web: site ${name}'s profile ${n} holds no location")
+      (lib.filterAttrs (_: p: p.paths == [ ]) a.profiles)
     ++ lib.concatLists (lib.mapAttrsToList
       (n: p: map (pattern: "web: site ${name}'s profile ${n} has ${pattern}, which matches no location")
         (lib.filter (pattern: !lib.any (matches pattern) (lib.attrNames s.locations)) p.paths)

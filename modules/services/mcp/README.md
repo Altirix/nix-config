@@ -121,8 +121,9 @@ A scope holds projects (REA, KiCad, the browsers) and profiles (the servers outs
 Reading the web never goes in one scope with private data or a project that pushes: Switchboard refuses it. The
 browsers' kind (`playwright`) counts as web, as the `web` profile does. So a design (its REA and KiCad projects, with
 `hw` if needed) is one scope, and research (`web`, and a project of the `playwright` kind) another. Each server also
-has its own endpoint, `/<server>/mcp`, in the same profile. The router endpoint is in no profile: nothing outside opens
-it.
+has its own endpoint, `/<server>/mcp`, in the same profile. A server names its profile on its host
+(`homelab.mcp.servers.<name>.profile`); the edge defines the profiles. The router endpoint is in no profile: nothing
+outside opens it.
 
 In the portal, `https://switchboard.peacocks.me/mcp-sandbox/scopes`:
 
@@ -639,8 +640,8 @@ homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
 ```
 
 All of them run as `mcp-memory`. The backup takes the whole folder. A new namespace needs its port in the router's
-`labs: edge to mcp-data` rule, and `nix build .#mcp-json && install -m 644 result .mcp.json` when it is public. The edge's
-`docs` profile has `/memory/*`, so it covers new namespaces.
+`labs: edge to mcp-data` rule, and `nix build .#mcp-json && install -m 644 result .mcp.json` when it is public. A
+namespace is in the default graph's profile.
 
 ## context7 (8104)
 

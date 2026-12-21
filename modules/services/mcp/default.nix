@@ -127,6 +127,15 @@ let
           past it). null: no limit.
         '';
       };
+      profile = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "docs";
+        description = ''
+          The front door's `mcpAuth` profile that holds the server when it is public (homelab.web): a Switchboard
+          scope that opens the profile opens the server. null: no profile, no scope opens it.
+        '';
+      };
       publishAt = mkOption {
         type = types.nullOr types.str;
         default = null;
@@ -253,7 +262,7 @@ in
         path = s.endpoint;
         mcp = true;
         deny = s.edgeDeny;
-        inherit (s) timeout maxBodySize requestsPerMinute;
+        inherit (s) profile timeout maxBodySize requestsPerMinute;
       })
       (lib.filterAttrs (_: s: s.public) enabled);
   };
