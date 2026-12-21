@@ -164,13 +164,14 @@ profile, run `nix build .#mcp-json && install -m 644 result .mcp.json`. The lint
 Claude Code cloud sessions read the same `.mcp.json`. They can't sign in, so they use a scope key: in the cloud
 environment's settings, allow `mcp.peacocks.me` under Network access, and add the key as a network secret for
 `mcp.peacocks.me`. The agent proxy adds `Authorization: Bearer sbk_...` outside the VM, and the key never reaches
-the session. Check that requests show up with the scope as `user` in ionos-de's access log (`journalctl -t nginx_access`).
+the session. Check that its calls show up as `mcp.client` `scope:<name>` in ionos-de's agentgateway log
+(`journalctl -u agentgateway`).
 
 ## Usage
 
 Four views, all in VictoriaLogs (`modules/services/monitoring`), in Grafana's Explore or the Logs dashboard:
 
-- **Every client, per request**: the edge's access log (`SYSLOG_IDENTIFIER:nginx_access`) has the client, path,
+- **Every client, per request**: the edge's access log (`SYSLOG_IDENTIFIER:nginx_access`) has the client's address, path,
   status and duration of each request through `mcp.peacocks.me`.
 - **Every client, per tool call**: `mcp.peacocks.me` is audited (`audit = true` in
   `hosts/edge/ionos-de/services.nix`): its MCP endpoints go through agentgateway on the edge, which understands
@@ -187,12 +188,12 @@ Four views, all in VictoriaLogs (`modules/services/monitoring`), in Grafana's Ex
   mcp.error:* | fields _time, mcp.tool.target, mcp.tool.name, mcp.error
   ```
 
-- **Where servers reach out to**: the `mcp-data` VM logs each server's first TCP or UDP connection to every address and
-  port, then none to that one for an hour (each runs as its own `mcp-<name>` user), kernel lines like
-  `mcp-egress fetch: ... DST=1.2.3.4 ... DPT=443`. Addresses only, the name it looked up isn't there.
+- **Where servers reach out to**: the `mcp-data` and `mcp-web` VMs log each server's first TCP or UDP connection to
+  every address and port, then none to that one for an hour (each runs as its own `mcp-<name>` user), kernel lines
+  like `mcp-egress searxng: ... DST=1.2.3.4 ... DPT=443`. Addresses only, the name it looked up isn't there.
 
   ```
-  _HOSTNAME:mcp "mcp-egress" | extract "mcp-egress <server>: " | extract "DST=<dst> " | extract "DPT=<port> " | stats by (server, dst, port) count()
+  _HOSTNAME:in("mcp-data", "mcp-web") "mcp-egress" | extract "mcp-egress <server>: " | extract "DST=<dst> " | extract "DPT=<port> " | stats by (server, dst, port) count()
   ```
 
 - **Claude Code, per tool call**: Claude Code's own OpenTelemetry export has a `claude_code.tool_result` event for
