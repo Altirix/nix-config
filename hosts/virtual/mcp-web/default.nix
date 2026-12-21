@@ -11,7 +11,8 @@
 
   homelab.mcp.servers = {
     fetch = { enable = true; public = true; profile = "web"; };
-    searxng = { enable = true; public = true; profile = "web"; };
+    # fetch reads the pages: searxng's own page reader is refused at the edge, so agents have one way to read a page.
+    searxng = { enable = true; public = true; profile = "web"; edgeDeny = [ "web_url_read" ]; };
   };
 
   # The browsers: Switchboard's `playwright` kind, a browser and a display per session (servers/playwright.nix). This

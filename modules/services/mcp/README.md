@@ -82,13 +82,13 @@ ever masquerades into labs, the edge arrives as `10.100.0.1` instead of `10.0.0.
 
 ## From outside
 
-The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router; searxng and
-the playwrights on `mcp-web`; REA and KiCad on `mcp-sandbox`) are published (`homelab.publish`), and the edge's `mcp` site
+The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey; fetch and searxng on
+`mcp-web`; Switchboard's projects on `mcp-sandbox`) are published (`homelab.publish`), and the edge's `mcp` site
 (`hosts/edge/ionos-de/services.nix`, `from = [ "mcp-data" "mcp-web" "mcp-sandbox" ]`)
 serves them at `https://mcp.peacocks.me/<server>/mcp`, proxied over the tunnel (streamable
 HTTP only, SSE is deprecated). A server's `edgeDeny` tools are refused there and left out of its tool list
-(agentgateway): the playwrights' reach past the browser, Node in the server (`browser_run_code`), files off the VM
-(`browser_file_upload`) and downloads into it (`browser_install`). Their views are in the Switchboard portal
+(agentgateway): searxng's `web_url_read`, so fetch is the one page reader. The browsers' tools that reach past the
+browser are refused by Switchboard (`tools.deny`, servers/playwright.nix). Their views are in the Switchboard portal
 behind Kanidm (Solving a challenge). The router only lets the edge's tunnel address `10.0.0.1` in on the exposed
 servers' ports (`nix-config: labs: edge to mcp-data`), so a compromised edge still doesn't reach the others. Never add
 a wireguard forward to `10.100.1.11`, `.12` or `.13`: forwards arrive from `10.0.0.1` too and would skip the sign-in.
@@ -122,8 +122,8 @@ Reading the web never goes in one scope with private data or a project that push
 browsers' kind (`playwright`) counts as web, as the `web` profile does. So a design (its REA and KiCad projects, with
 `hw` if needed) is one scope, and research (`web`, and a project of the `playwright` kind) another. Each server also
 has its own endpoint, `/<server>/mcp`, in the same profile. A server names its profile on its host
-(`homelab.mcp.servers.<name>.profile`); the edge defines the profiles. The router endpoint is in no profile: nothing
-outside opens it.
+(`homelab.mcp.servers.<name>.profile`); the edge defines the profiles. The router server is not public: only agents on
+the LAN reach it.
 
 In the portal, `https://switchboard.peacocks.me/mcp-sandbox/scopes`:
 
@@ -265,8 +265,8 @@ On `mcp-web`, an agent goes from cheapest to heaviest:
 1. **searxng** searches. Its own SearXNG on loopback (`homelab.mcp.searxng.port`, 8888) asks Google, Bing, Brave, Qwant, Mojeek
    and the rest from this VM and merges them, so an engine that rate-limits doesn't fail the search. Pick engines
    with `engines` or a bang in the query (`!go`, `!bi`, `!br`, `!qw`): Bing, Mojeek, Qwant, Google and Brave are on,
-   DuckDuckGo and Startpage off, they answer it with CAPTCHAs (`servers/searxng.nix`). Its `web_url_read` reads a page, private
-   addresses refused. Public, so cloud sessions search through it too.
+   DuckDuckGo and Startpage off, they answer it with CAPTCHAs (`servers/searxng.nix`). Its `web_url_read` is refused at
+   the edge, fetch reads the pages. Public, so cloud sessions search through it too.
 2. **fetch** reads a plain page as markdown (`/fetch/mcp`), robots.txt honoured, private addresses refused.
 3. **Chromium** (`/sb/<project>/mcp`), then **Firefox** (`/sb/<project>/firefox/mcp`), to open a page. A site that
    challenges one browser often lets the other through.

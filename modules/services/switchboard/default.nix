@@ -158,13 +158,7 @@ in
       gateway = mkOption {
         type = types.str;
         example = "mcp-sandbox";
-        description = "The host whose gateway the relay serves. Its relay API is http://<host>.labs.internal:<relayPort>.";
-      };
-
-      relayPort = mkOption {
-        type = types.port;
-        default = 8401;
-        description = "The gateway's relay API port.";
+        description = "The host whose gateway the relay serves. Its relay API is http://<host>.labs.internal:<relayPort>, the port that host's gateway sets.";
       };
 
       secretsFile = mkOption {
@@ -316,7 +310,7 @@ in
         enable = true;
         secretFile = config.sops.secrets.switchboard-relay.path;
         settings = {
-          gateway = "http://${cfg.relay.gateway}.labs.internal:${toString cfg.relay.relayPort}";
+          gateway = "http://${cfg.relay.gateway}.labs.internal:${toString (nodeConfig cfg.relay.gateway).homelab.switchboard.gateway.relayPort}";
           # One key per project, made by the relay: add it to the repo's deploy keys from the project's page.
           deployKeys = true;
           sshCommand = "${lib.getExe pkgs.openssh} -o StrictHostKeyChecking=accept-new"
