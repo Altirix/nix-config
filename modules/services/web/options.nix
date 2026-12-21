@@ -5,6 +5,10 @@ let
   inherit (lib) mkOption types;
   inherit (import ./sites.nix { inherit config lib nodes; }) ssoClient ssoSites;
   inherit (import ./limits.nix { inherit lib; }) limits;
+  web = config.homelab.web;
+  outer = config;
+  # Another host's config: a system of the flake (nixosConfigurations), or a node of a VM test.
+  nodeConfig = n: if nodes.${n} ? extendModules then nodes.${n}.config else nodes.${n};
 
   site = types.submodule {
     options = {
@@ -44,22 +48,25 @@ let
         '';
       };
       mcpAuth = mkOption {
-        type = types.nullOr (types.submodule {
+        type = types.nullOr (types.submodule ({ config, ... }: {
           options = {
             issuer = mkOption {
               type = types.str;
+              default = "${web.sso.issuer}${config.audience}";
+              defaultText = lib.literalExpression ''"''${config.homelab.web.sso.issuer}''${audience}"'';
               example = "https://auth.example.com/oauth2/openid/mcp";
               description = "The OAuth issuer whose access tokens open the site. Clients are sent there (RFC 9728).";
             };
             audience = mkOption {
               type = types.str;
-              example = "mcp";
+              default = "mcp";
               description = "The `aud` a token must have: the issuer's client id.";
             };
             jwks = mkOption {
               type = types.str;
-              example = "https://auth.example.com/oauth2/openid/mcp/public_key.jwk";
-              description = "Where agentgateway gets the issuer's signing keys: a URL, or a path to a file.";
+              default = "${config.issuer}/public_key.jwk";
+              defaultText = lib.literalExpression ''"''${issuer}/public_key.jwk"'';
+              description = "Where agentgateway gets the issuer's signing keys: a URL, or a path to a file. The default is Kanidm's.";
             };
             scope = mkOption {
               type = types.strMatching "[a-z0-9_:]+";
@@ -114,41 +121,57 @@ let
               description = "Named sets of `locations`. A Switchboard scope opens the profiles that the owner ticks.";
             };
             hub = mkOption {
-              type = types.submodule {
-                options = {
-                  check = mkOption {
-                    type = types.str;
-                    example = "http://192.0.2.12:8402/_scope/check";
-                    description = "Switchboard's scope check, on the hub's portal listener.";
+              type = types.submodule ({ config, ... }:
+                let gw = (nodeConfig config.host).homelab.switchboard.gateway; in {
+                  options = {
+                    host = mkOption {
+                      type = types.nullOr types.str;
+                      default = null;
+                      example = "mcp-sandbox";
+                      description = ''
+                        The host of the Switchboard gateway (modules/services/switchboard). It gives `check`, `prefix`
+                        and `identityFile` (secrets/switchboard-identity.yaml), and the hub takes its `mcpBase` and
+                        profiles from this site. null: set the three.
+                      '';
+                    };
+                    check = mkOption {
+                      type = types.str;
+                      default = "http://${(nodeConfig config.host).homelab.labs.address}:${toString gw.portalPort}/_scope/check";
+                      defaultText = lib.literalMD "the portal of `host`";
+                      example = "http://192.0.2.12:8402/_scope/check";
+                      description = "Switchboard's scope check, on the hub's portal listener.";
+                    };
+                    prefix = mkOption {
+                      type = types.strMatching "/[a-z0-9-]+/";
+                      default = if config.host == null then "/sb/" else "${gw.prefix}/";
+                      defaultText = lib.literalMD "the `prefix` of `host`'s gateway, else /sb/";
+                      description = ''
+                        The `locations` prefix of Switchboard's projects, the path of the hub's `portal.mcpBase`. The
+                        check sees the same path as the client, and the gateway gets the scope and the user.
+                      '';
+                    };
+                    identityFile = mkOption {
+                      type = types.str;
+                      default = outer.sops.secrets.switchboard-identity.path;
+                      defaultText = lib.literalMD "secrets/switchboard-identity.yaml, with `host`";
+                      example = "/run/secrets/switchboard-identity";
+                      description = ''
+                        The secret of the hub's `portal.identity.tokenFile`, outside the Nix store. agentgateway sends it
+                        with a verified token's user, so the hub reads the user.
+                      '';
+                    };
                   };
-                  prefix = mkOption {
-                    type = types.strMatching "/[a-z0-9-]+/";
-                    default = "/sb/";
-                    description = ''
-                      The `locations` prefix of Switchboard's projects, the path of the hub's `portal.mcpBase`. The
-                      check sees the same path as the client, and the gateway gets the scope and the user.
-                    '';
-                  };
-                  identityFile = mkOption {
-                    type = types.str;
-                    example = "/run/secrets/switchboard-identity";
-                    description = ''
-                      The secret of the hub's `portal.identity.tokenFile`, outside the Nix store. agentgateway sends it
-                      with a verified token's user, so the hub reads the user.
-                    '';
-                  };
-                };
-              };
+                });
               description = "The Switchboard hub that decides each request (0.8).";
             };
           };
-        });
+        }));
         default = null;
         description = ''
           Who may use an `audit` site's `locations`. Every request goes to the Switchboard hub's check (`hub`), which
           opens a path when a scope of the caller holds it: a project, or a profile. A caller brings an access token from
           `issuer` with `scope` (agentgateway verifies it and sends the user), or a Switchboard scope key
-          (`Bearer sbk_...`, which nginx sends). Without either it answers 401, pointing to
+          (`Bearer sbk_...`, which agentgateway sends on). Without either it answers 401, pointing to
           /.well-known/oauth-protected-resource/<path> (RFC 9728). A path that no scope of the caller opens gets 403.
           The upstream never sees the token or the key. null checks nothing.
         '';

@@ -1,4 +1,4 @@
-{ config, nodes, ... }:
+_:
 
 # REA with dynamic analysis, and KiCad, behind Switchboard: a server per agent session. REA runs the samples it's
 # given, so it's alone on its own VM and its root is reset from a snapshot after use (modules/services/mcp/README.md).
@@ -30,14 +30,6 @@
   # and the edge's identity secret, shared with ionos-de (modules/services/switchboard). The sessions can't read them
   # (the runner), root can. Samples run here.
   homelab.switchboard.gateway.secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
-
-  # Every project at https://mcp.peacocks.me/sb/<project>/mcp, as the edge's mcp site publishes them.
-  homelab.switchboard.gateway.mcpBase =
-    "https://${builtins.head nodes.ionos-de.config.homelab.web.sites.mcp.domains}${config.homelab.switchboard.gateway.prefix}";
-
-  # The profiles that a scope may open, as the edge's mcp site defines them: the portal's scope forms tick them, and
-  # the edge's check asks this hub.
-  services.switchboard.gateway.profiles = nodes.ionos-de.config.homelab.web.switchboardProfiles;
 
   # Its journal goes to the monitoring VM like every host's, the one connection the router lets it open
   # (`labs: mcp-sandbox ships logs`, Altirix/Mikrotik): add that rule before deploying, or the upload fails

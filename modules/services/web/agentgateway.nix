@@ -13,12 +13,14 @@ let
   jwksUrls = lib.mapAttrs (_: s: s.mcpAuth.jwks) (lib.filterAttrs (_: s: !lib.hasPrefix "/" s.mcpAuth.jwks) authSites);
   jwksFile = site: jwks: if lib.hasPrefix "/" jwks then jwks else "${jwksDir}/${site}.json";
 
-  # Who a request is, for the rate limits, which run before the routes' transformations: the token's subject, or the
-  # scope that nginx's check of a scope key named. Logs and metrics read X-MCP-Client, which every route sets.
-  identity = ''default(jwt.sub, default("scope:" + request.headers["x-switchboard-scope"], ""))'';
+  # Who a request is, for the rate limits, which run before the hub's check: the token's subject, or the scope key
+  # itself (a key that the check refuses gets no further). Logs and metrics read X-MCP-Client, which every route sets.
+  identity = ''default(jwt.sub, default(request.headers["authorization"], ""))'';
   client = ''default(request.headers["x-mcp-client"], "")'';
   scopeHeader = "x-switchboard-scope";
   userHeader = "x-switchboard-user";
+  # What only the edge sends the hub's check, never a client.
+  checkOnly = [ "x-switchboard-identity" "x-switchboard-grant" ];
   wellKnown = "/.well-known/oauth-protected-resource";
 
   # A prefix ending in / is a tree (Switchboard's projects), anything else one endpoint.
@@ -69,22 +71,46 @@ let
   hubOf = url: let m = builtins.match "http://([^/]+)(/.*)" url; in { host = lib.elemAt m 0; path = lib.elemAt m 1; };
   # The identity secret goes in at start (agentgateway below), never in the store: the config holds this in its place.
   identityPlaceholder = site: "@identity-${site}@";
+  # The hub's check (Switchboard 0.8, its docs/gateway.md, section 10.4). agentgateway sends it the request's
+  # Authorization and only these headers, so a client's own copies don't reach it. On a 200 the scope and the user from
+  # the check take the place of a client's own: not removed below, agentgateway would remove the check's too.
+  extAuthz = r: headers: {
+    inherit (hubOf r.auth.hub.check) host;
+    protocol.http = {
+      path = builtins.toJSON (hubOf r.auth.hub.check).path;
+      addRequestHeaders = { x-original-uri = "request.path"; } // headers;
+      includeResponseHeaders = [ scopeHeader userHeader ];
+    };
+  };
 
-  # An endpoint's routes. Without `mcpAuth`, one that names nobody. With it, one for an access token and one for a
-  # scope key, matched by the scope that only nginx sets after its check of the key. For a token, agentgateway checks
-  # its signature (401 with where to get one), then asks the hub with the token's user and scopes and a secret that
-  # tells the hub to believe them: 200 opens it, 401 and 403 are the answer. The hub also decides the profile
-  # servers, so the scope rule (no web with data or git) holds for both. The upstream sees neither credential, only
-  # X-MCP-Client, and Switchboard's gateway also the scope and the user from the check.
+  # An endpoint's routes. Without `mcpAuth`, one that names nobody. With it, one for a Switchboard scope key
+  # (`Bearer sbk_...`) and one for an access token, and the hub's check decides both: 200 opens the path, 401 and 403
+  # are the answer. For a token, agentgateway first checks its signature (401 with where to get one), then sends the
+  # check the token's user and scopes, and the secret that tells the hub to believe them. The hub also decides the
+  # profile servers, so the scope rule (no web with data or git) holds for each request. The upstream sees neither
+  # credential, only X-MCP-Client, and the scope and the user from the check.
   routesOf = r:
     if r.auth == null then [
       (lib.recursiveUpdate (common r) {
         inherit (r) name;
         gateways = "mcp";
         matches = [{ path = pathMatch r.prefix; }];
-        policies.transformations.request.remove = [ "x-mcp-client" scopeHeader ];
+        policies.transformations.request.remove = [ "x-mcp-client" scopeHeader userHeader ] ++ checkOnly;
       })
     ] else [
+      (lib.recursiveUpdate (common r) {
+        name = "${r.name}-key";
+        gateways = "mcp";
+        matches = [{ path = pathMatch r.prefix; headers = [{ name = "authorization"; value.regex = "Bearer sbk_.*"; }]; }];
+        policies = {
+          extAuthz = extAuthz r { };
+          transformations.request = {
+            # A key has no user, whatever the client or the check sends.
+            remove = [ "authorization" userHeader ] ++ checkOnly;
+            set.x-mcp-client = ''"scope:" + request.headers["${scopeHeader}"]'';
+          };
+        };
+      })
       (lib.recursiveUpdate (common r) {
         inherit (r) name;
         gateways = "mcp";
@@ -101,37 +127,15 @@ let
               bearer_methods_supported = [ "header" ];
             };
           };
-          # Switchboard 0.8's check of a verified user (its docs/gateway.md, section 10.4). Only these headers reach
-          # it, so a client's own copies don't.
-          extAuthz = {
-            inherit (hubOf r.auth.hub.check) host;
-            protocol.http = {
-              path = builtins.toJSON (hubOf r.auth.hub.check).path;
-              addRequestHeaders = {
-                x-original-uri = "request.path";
-                x-switchboard-identity = builtins.toJSON (identityPlaceholder r.site);
-                x-switchboard-user = "jwt.sub";
-                x-switchboard-grant = "jwt.scope";
-              };
-              # The check sets both on each 200 (the user also when empty), in place of a client's own. Not removed
-              # below: agentgateway would remove the check's too.
-              includeResponseHeaders = [ scopeHeader userHeader ];
-            };
+          extAuthz = extAuthz r {
+            x-switchboard-identity = builtins.toJSON (identityPlaceholder r.site);
+            x-switchboard-user = "jwt.sub";
+            x-switchboard-grant = "jwt.scope";
           };
           transformations.request = {
-            remove = [ "authorization" ];
+            remove = [ "authorization" ] ++ checkOnly;
             set.x-mcp-client = "jwt.sub";
           };
-        };
-      })
-      (lib.recursiveUpdate (common r) {
-        name = "${r.name}-key";
-        gateways = "mcp";
-        matches = [{ path = pathMatch r.prefix; headers = [{ name = scopeHeader; value.regex = ".+"; }]; }];
-        policies.transformations.request = {
-          # Switchboard's gateway checks the scope again, and names the session's client after it.
-          remove = [ "authorization" userHeader ] ++ lib.optional (!r.auth.project) scopeHeader;
-          set.x-mcp-client = ''"scope:" + request.headers["${scopeHeader}"]'';
         };
       })
     ];
@@ -163,7 +167,7 @@ let
         };
       };
     };
-    # Loopback only. nginx sends everything to `mcp`, and nothing reaches an endpoint behind it without its check.
+    # Loopback only. nginx sends everything to `mcp`, and nothing reaches an endpoint behind it without the check.
     # The probe has `probe`, which nginx never uses.
     gateways = {
       mcp = {
@@ -271,6 +275,10 @@ in
         ExecStart = "${pkgs.systemd}/bin/systemctl try-restart agentgateway.service";
       };
     };
+
+    # The identity secret of a hub named by its host (mcpAuth.hub.host).
+    sops.secrets.switchboard-identity = lib.mkIf (lib.any (s: s.mcpAuth.hub.host != null) (lib.attrValues authSites))
+      (import ../switchboard/identity.nix // { restartUnits = [ "agentgateway.service" ]; });
 
     systemd.services.agentgateway = {
       description = "agentgateway, the audited sites' MCP endpoints";

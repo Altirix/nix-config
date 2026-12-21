@@ -126,8 +126,8 @@ it.
 
 In the portal, `https://switchboard.peacocks.me/mcp-sandbox/scopes`:
 
-- A new project gets a scope and a key of its own. The key shows once. Revoke or rotate it there. The edge stops an old
-  key within 30 seconds.
+- A new project gets a scope and a key of its own. The key shows once. Revoke or rotate it there. An old key stops at
+  once.
 - Add a person to a scope by their Kanidm id (`kanidm person get <name>` shows it). A token can ask for one scope
   with `sb:<name>`. Without it, the hub takes the person's scope that opens the path.
 - `oauthOnly` on a scope refuses its key: only its people open it.
@@ -560,7 +560,7 @@ KiCad master). Bump KiCad and kicad-python together, their API definitions have 
 flowchart LR
   agent["Agent (Claude)"] -->|"https://mcp.peacocks.me/sb/&lt;project&gt;/mcp<br/>scope key or Kanidm token"| edge
   subgraph edge["ionos-de (edge)"]
-    nginx["nginx<br/>scope key check at the hub"] --> gw["agentgateway<br/>token check, MCP calls audited"]
+    nginx["nginx"] --> gw["agentgateway<br/>token or key: the hub decides<br/>MCP calls audited"]
   end
   gw -->|"router: labs: edge to mcp-sandbox<br/>10.100.1.12:8400"| sb
   subgraph rea["mcp-sandbox VM"]

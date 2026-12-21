@@ -31,8 +31,6 @@ let
 
   inherit (import ./sites.nix { inherit config lib nodes; })
     sites fromProblems authSites authProblems combinedLimits https ssoSites proxyAddress;
-
-  logsUser = ssoSites != { } || authSites != { };
 in
 {
   imports = [ ./options.nix ./oauth2-proxy.nix ./agentgateway.nix ./probe.nix ];
@@ -105,7 +103,6 @@ in
                 # Through agentgateway the path stays as it is, it knows the upstream's.
                 proxyPass = if gateway then "http://agentgateway" else "http://${upstreamName name prefix}${(parse url).path}";
                 extraConfig = proxied.extraConfig + ssoCheck s
-                  + lib.optionalString (s.mcpAuth != null) (builtins.readFile ./config/scope-check.conf)
                   + snippet "proxy-location.conf" {
                   inherit prefix;
                   path = if gateway then prefix else (parse url).path;
@@ -125,8 +122,7 @@ in
               extraConfig = proxied.extraConfig + builtins.readFile ./config/mcp-resource.conf;
             };
           };
-          extraConfig = lib.optionalString (s.sso != null || s.mcpAuth != null) "access_log ${accessLog} edge_user;\n"
-            + lib.optionalString (s.mcpAuth != null) (snippet "scope-server.conf" { inherit (s.mcpAuth.hub) check; })
+          extraConfig = lib.optionalString (s.sso != null) "access_log ${accessLog} edge_user;\n"
             + lib.optionalString (s.sso != null) (snippet "sso-server.conf" { proxy = proxyAddress name; })
             + lib.optionalString (s.maxBodySize != null) "client_max_body_size ${s.maxBodySize};\n";
         })
@@ -144,12 +140,11 @@ in
         sites);
 
       # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the monitoring VM, not a file. On sso sites
-      # they name the signed-in user, on mcpAuth sites the scope of a key (agentgateway logs the token's user).
+      # they name the signed-in user. On mcpAuth sites agentgateway names the user or the scope (agentgateway.nix).
       commonHttpConfig = builtins.readFile ./config/access-log.conf + ''
         access_log ${accessLog} edge;
       '' + builtins.readFile ./config/upgrade-map.conf
-        + lib.optionalString logsUser (builtins.readFile ./config/access-log-user.conf)
-        + lib.optionalString (authSites != { }) (builtins.readFile ./config/scope-cache.conf);
+        + lib.optionalString (ssoSites != { }) (builtins.readFile ./config/access-log-user.conf);
     };
 
     # The directories files are copied into by hand. A root in the nix store is read-only and needs none.

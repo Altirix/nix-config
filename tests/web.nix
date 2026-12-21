@@ -256,12 +256,12 @@ in
         status, _, body = get("https://tools.test/files/a.txt", forged, bearer("sbk_lab"))
         assert status == 200 and "scope=[lab] user=[] identity=[] client=[scope:lab]" in body, (status, body)
 
-    with subtest("access log: the scope of a key, without the query string"):
+    with subtest("access log: each request, without the query string"):
         get("https://tools.test/files/b.txt?x=1", bearer("sbk_lab"))
         edge.wait_until_succeeds("journalctl -t nginx_access -o cat | grep -qF /files/b.txt")
         lines = edge.succeed("journalctl -t nginx_access -o cat").splitlines()
         hits = [r for r in map(json.loads, lines) if r["site"] == "tools.test" and r["path"] == "/files/b.txt"]
-        assert [(r["client"], r["user"], r["status"]) for r in hits] == [(client_ip, "lab", 200)], hits
+        assert [(r["client"], r["status"]) for r in hits] == [(client_ip, 200)], hits
         assert isinstance(hits[0]["duration"], float) and "x=1" not in json.dumps(hits), hits
 
     with subtest("agentgateway: its log and metrics name the client"):

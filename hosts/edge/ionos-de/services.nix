@@ -111,9 +111,8 @@ in
       from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
       audit = true;
       mcpAuth = {
-        issuer = "https://auth.peacocks.me/oauth2/openid/mcp";
-        audience = "mcp";
-        jwks = "https://auth.peacocks.me/oauth2/openid/mcp/public_key.jwk";
+        # Kanidm's client `mcp` (homelab.sso.gateway), and the hub's check, prefix and identity secret.
+        hub.host = "mcp-sandbox";
         # The servers outside Switchboard, by what they reach (modules/services/web/README.md, Profiles). The hub
         # keeps a scope from mixing tools that read the web with tools that reach private data or push to git: a page
         # an agent reads must not steer either. The browsers are Switchboard's `playwright` kind, marked `web` there.
@@ -135,12 +134,6 @@ in
             data = true;
           };
         };
-        hub =
-          let gw = nodes.mcp-sandbox.config; in {
-            check = "http://${gw.homelab.labs.address}:${toString gw.homelab.switchboard.gateway.portalPort}/_scope/check";
-            prefix = "${gw.homelab.switchboard.gateway.prefix}/";
-            identityFile = config.sops.secrets.switchboard-identity.path;
-          };
       };
     };
 
@@ -244,12 +237,5 @@ in
       https = true;
       locations."/" = "http://127.0.0.1:${toString config.homelab.ntfy.port}/";
     };
-  };
-
-  # The secret that tells Switchboard's hub to believe the user agentgateway names (homelab.web.sites.mcp.mcpAuth.hub),
-  # shared with mcp-sandbox.
-  sops.secrets.switchboard-identity = {
-    sopsFile = ../../../secrets/switchboard-identity.yaml;
-    restartUnits = [ "agentgateway.service" ];
   };
 }

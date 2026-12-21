@@ -59,16 +59,17 @@ upstream's table stops the kinds' users from reaching the gateway's 8403.
 
 A scope is a set of projects and profiles, with one key (`sbk_...`) and a list of users (Kanidm ids). The portal
 makes them at `https://switchboard.peacocks.me/mcp-sandbox/scopes`, and a new project gets one of its own. The hub
-keeps only each key's hash. The edge asks the hub's portal (`/_scope/check`) about each request, with a key or with a
-user that agentgateway verified, and keeps a key's answer 30 seconds ([web/README.md](../web/README.md), MCP auth).
+keeps only each key's hash. The edge's agentgateway asks the hub's portal (`/_scope/check`) about each request, with a
+key or with a user that it verified ([web/README.md](../web/README.md), MCP auth).
 Set a scope's users (Kanidm ids) and "Sign-in only" on its page, or with `PATCH /api/v1/scopes/<name>` (`users`,
 `oauthOnly`).
 
 The hub believes a user only with the edge's identity secret (`portal.identity.tokenFile`, from
 `secrets/switchboard-identity.yaml`). The profiles are the edge's (`mcpAuth.profiles`, in
-`hosts/edge/ionos-de/services.nix`). mcp-sandbox sets `services.switchboard.gateway.profiles` from them, so a change
-there needs a deploy of `ionos-de` and `mcp-sandbox`. Switchboard refuses a scope that reads the web (a `web` profile,
-the `playwright` kind) with a `data` profile, a `data` kind or a project that pushes.
+`hosts/edge/ionos-de/services.nix`). The edge's site names this hub (`mcpAuth.hub.host`), and the gateway takes its
+profiles and `mcpBase` from that site, so a change there needs a deploy of `ionos-de` and `mcp-sandbox`. Switchboard
+refuses a scope that reads the web (a `web` profile, the `playwright` kind) with a `data` profile, a `data` kind or a
+project that pushes.
 
 ## Projects
 

@@ -67,7 +67,7 @@ caller brings one of these:
 | Credential | Who checks it | Identity (X-MCP-Client, logs) |
 |---|---|---|
 | An access token from `issuer`, `aud` = `audience`, with `scope` (`sb`) | agentgateway checks it offline with the issuer's keys (`jwks`), then asks the hub (`extAuthz`) with the token's `sub` and scopes | The token's `sub` |
-| A Switchboard scope key (`Bearer sbk_...`) | nginx asks the hub, then agentgateway takes the scope | `scope:<name>` |
+| A Switchboard scope key (`Bearer sbk_...`) | agentgateway asks the hub (`extAuthz`) with the key | `scope:<name>` |
 
 | Answer | When |
 |---|---|
@@ -75,34 +75,32 @@ caller brings one of these:
 | 403 | No scope of the caller opens the path |
 | 200 at `/.well-known/oauth-protected-resource/<path>` | The metadata: the issuer and the scope `sb`. agentgateway answers it. |
 
-The upstream never sees the token, the key or the identity secret. A client cannot set X-MCP-Client,
-X-Switchboard-Scope or X-Switchboard-User: nginx and agentgateway replace them. Switchboard's projects
-(`hub.prefix`) get the scope and the user from the check.
+agentgateway does all of it. nginx only passes the request on. The upstream never sees the token, the key or the
+identity secret. A client cannot set X-MCP-Client, X-Switchboard-Scope or X-Switchboard-User: the check's answer
+replaces them. Switchboard's projects (`hub.prefix`) get the scope and the user from the check.
 
 ```nix
 mcpAuth = {
-  issuer = "https://auth.example.com/oauth2/openid/mcp";
-  audience = "mcp";
-  jwks = "https://auth.example.com/oauth2/openid/mcp/public_key.jwk";
   profiles = {
     web = { paths = [ "/searxng/mcp" ]; web = true; };
     docs = { paths = [ "/nixos/mcp" "/memory/*" ]; data = true; };
   };
-  hub = {
-    check = "http://192.0.2.12:8402/_scope/check";
-    prefix = "/sb/";
-    identityFile = config.sops.secrets.switchboard-identity.path;
-  };
+  # The host of the Switchboard gateway (modules/services/switchboard).
+  hub.host = "sandbox";
 };
 ```
 
 | Field | Default | Meaning |
 |---|---|---|
+| `audience` | `mcp` | The `aud` a token must have: the Kanidm client |
+| `issuer` | `homelab.web.sso.issuer` + `audience` | The issuer of the tokens. Clients are sent there. |
+| `jwks` | `<issuer>/public_key.jwk` | The issuer's signing keys (Kanidm's address), a URL or a file |
 | `scope` | `sb` | The OAuth scope a token must hold. The hub's `portal.identity.scope`. |
 | `group` | `mcp_users` | Kanidm gives `scope` to the members of this group ([sso/README.md](../sso/README.md)) |
-| `hub.check` | none | The hub's scope check, on its portal listener |
-| `hub.prefix` | `/sb/` | The location of Switchboard's projects, the path of the hub's `mcpBase` |
-| `hub.identityFile` | none | The identity secret, outside the store. agentgateway sends it with each user. |
+| `hub.host` | none | The host of the Switchboard gateway. It gives the next three. The hub takes its `mcpBase` and profiles from this site. |
+| `hub.check` | the portal of `hub.host` | The hub's scope check, on its portal listener |
+| `hub.prefix` | the gateway's `prefix` + `/`, else `/sb/` | The location of Switchboard's projects, the path of the hub's `mcpBase` |
+| `hub.identityFile` | `secrets/switchboard-identity.yaml` with `hub.host` | The identity secret, outside the store. agentgateway sends it with each user. |
 
 ### Profiles
 
@@ -121,7 +119,7 @@ Rule: no scope mixes tools that read the web with tools that reach private data 
 reads can then not steer either. Switchboard refuses a scope with a `web` profile or a `web` kind (the browsers) and a
 `data` profile, a `data` kind or a project that pushes. The build refuses a profile with both.
 
-`homelab.web.switchboardProfiles` gives the profiles, with each combined endpoint. The hub sets
+`homelab.web.switchboardProfiles` gives the profiles, with each combined endpoint. The hub named by `hub.host` sets
 `services.switchboard.gateway.profiles` from it, so the edge and the hub use the same paths.
 
 ### Who opens what
@@ -132,13 +130,13 @@ scope, a key or a user changes.
 | Caller | Steps |
 |---|---|
 | A signed-in user | 1. agentgateway checks the token. 2. It asks the hub with `X-Switchboard-User` (the `sub`), `X-Switchboard-Grant` (the scopes) and the identity secret. 3. The hub finds the user's scope that opens the path. A token can name one scope with `sb:<name>`. 4. The answer's `X-Switchboard-Scope` and `X-Switchboard-User` replace the client's. |
-| A scope key | 1. nginx asks the hub (`config/scope-server.conf`) with the key and the path. 2. nginx sends the scope to agentgateway in `X-Switchboard-Scope`. 3. agentgateway's `-key` route takes it, with no token. |
+| A scope key | 1. agentgateway's `-key` route takes a request with `Bearer sbk_`. 2. It asks the hub with the key and the path, and no identity secret. 3. The answer's `X-Switchboard-Scope` and `X-Switchboard-User` replace the client's. |
 
 The hub sees the path as the client asked it. A user is the token's `sub`, a UUID in Kanidm: the Scopes page lists
-users by it (`kanidm person get <name>` shows it). nginx keeps the answer for a key 30 seconds, so a removed key stops
-within 30 seconds. A removed user keeps access until the token expires.
+users by it (`kanidm person get <name>` shows it). The hub answers each request, so a removed key or scope stops at
+once. A removed user keeps access until the token expires.
 
-The identity secret goes into agentgateway's config at start (`scripts/agentgateway-config.sh`), in
+The identity secret goes into agentgateway's config at start (`scripts/agentgateway-start.sh`), in
 `/run/agentgateway`, never in the store.
 
 ### Signing keys

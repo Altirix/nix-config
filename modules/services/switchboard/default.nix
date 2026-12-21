@@ -34,6 +34,16 @@ let
   remote = runners != { };
   remoteKinds = lib.foldl' (a: r: a // r.kinds) { } (lib.attrValues runners);
 
+  # The front doors' sites whose mcpAuth names this host as the hub (modules/services/web), with their host.
+  edges = lib.concatMap
+    (n:
+      let c = nodeConfig n; in
+      map (s: { inherit s; config = c; })
+        (lib.filter (s: s.mcpAuth != null && s.mcpAuth.hub.host == hostName)
+          (lib.attrValues (c.homelab.web.sites or { }))))
+    (lib.attrNames nodes);
+  edge = if edges == [ ] then null else lib.head edges;
+
   ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort ++ lib.optional remote gw.runnersPort;
 in
 {
@@ -72,7 +82,8 @@ in
 
       mcpBase = mkOption {
         type = types.nullOr types.str;
-        default = null;
+        default = if edge == null then null else "https://${lib.head edge.s.domains}${gw.prefix}";
+        defaultText = lib.literalMD "https://<domain><prefix> of the front door's site whose `mcpAuth.hub.host` is this host, else null";
         example = "https://mcp.example.com/sb";
         description = "The address that the portal shows for projects: <mcpBase>/<project>/mcp.";
       };
@@ -202,9 +213,11 @@ in
 
         # The hub's check believes the user that the edge names only with this secret (Switchboard 0.8, docs/gateway.md
         # 10.4). mkDefault: a VM test puts its own file in, without sops.
+        # The profiles that a scope may open, as the front door defines them: the portal's scope forms tick them.
+        services.switchboard.gateway.profiles = lib.mkIf (edge != null) edge.config.homelab.web.switchboardProfiles;
+
         services.switchboard.gateway.identityTokenFile = lib.mkDefault config.sops.secrets.switchboard-identity.path;
-        sops.secrets.switchboard-identity = {
-          sopsFile = ../../../secrets/switchboard-identity.yaml;
+        sops.secrets.switchboard-identity = import ./identity.nix // {
           restartUnits = [ "switchboard-gateway.service" ];
         };
 
