@@ -21,6 +21,14 @@
     };
   };
 
+  # Photos and PDFs of a group: 10 GiB, and room for that many files (Balance's defaults are 50 MiB and 500 files).
+  # The whole instance keeps Balance's 10 GiB attachment cap (quota.maxInstanceAttachmentBytes), within the 32 GiB
+  # disk.
+  services.balance.limits.quota = {
+    maxAttachmentBytesPerGroup = 10737418240;
+    maxAttachmentsPerGroup = 10000;
+  };
+
   # One public group with sample data, "Try the demo" on the start page: anyone can open it and change it, the worker
   # replaces it every 6 hours. Only the operator makes the other groups.
   services.balance.demo.enable = true;
