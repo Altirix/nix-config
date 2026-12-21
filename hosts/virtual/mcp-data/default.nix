@@ -27,9 +27,8 @@
     # (modules/services/mcp/README.md, Parts), the host doesn't build with it on and them missing.
     jlcpcb = { enable = true; public = true; profile = "hw"; };
     digikey = { enable = false; public = true; profile = "hw"; };
-    # The router's config, read-only: a copy of its export (modules/networking/router/README.md). Not public: only
-    # agents on the LAN reach it.
-    router.enable = true;
+    # The router's config, read-only: a copy of its export without secrets (modules/networking/router/README.md).
+    router = { enable = true; public = true; profile = "lab"; };
   };
 
   # KiCad moved to mcp-sandbox's Switchboard (hosts/virtual/mcp-sandbox). The relay below pushes its sessions' branches.

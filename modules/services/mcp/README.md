@@ -82,7 +82,7 @@ ever masquerades into labs, the edge arrives as `10.100.0.1` instead of `10.0.0.
 
 ## From outside
 
-The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey; fetch and searxng on
+The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router; fetch and searxng on
 `mcp-web`; Switchboard's projects on `mcp-sandbox`) are published (`homelab.publish`), and the edge's `mcp` site
 (`hosts/edge/ionos-de/services.nix`, `from = [ "mcp-data" "mcp-web" "mcp-sandbox" ]`)
 serves them at `https://mcp.peacocks.me/<server>/mcp`, proxied over the tunnel (streamable
@@ -117,13 +117,14 @@ A scope holds projects (REA, KiCad, the browsers) and profiles (the servers outs
 | `web` | fetch, searxng | `/web/mcp` | reads the web |
 | `hw` | jlcpcb, fdfdb, digikey | `/hw/mcp` | private data (keys) |
 | `docs` | nixos, context7, time, paperless, memory | `/docs/mcp` | private data |
+| `lab` | router (its export, read-only, no secrets) | `/lab/mcp` | private data |
 
 Reading the web never goes in one scope with private data or a project that pushes: Switchboard refuses it. The
 browsers' kind (`playwright`) counts as web, as the `web` profile does. So a design (its REA and KiCad projects, with
 `hw` if needed) is one scope, and research (`web`, and a project of the `playwright` kind) another. Each server also
 has its own endpoint, `/<server>/mcp`, in the same profile. A server names its profile on its host
-(`homelab.mcp.servers.<name>.profile`); the edge defines the profiles. The router server is not public: only agents on
-the LAN reach it.
+(`homelab.mcp.servers.<name>.profile`); the edge defines the profiles. The router server is alone in `lab`, so a scope opens the
+lab's config only when it asks for it.
 
 In the portal, `https://switchboard.peacocks.me/mcp-sandbox/scopes`:
 

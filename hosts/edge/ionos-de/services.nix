@@ -130,6 +130,11 @@ in
             description = "NixOS, library docs, time, Paperless, memory";
             data = true;
           };
+          # Its own profile: a scope opens the lab's config only when it asks for it.
+          lab = {
+            description = "The router's config, read-only";
+            data = true;
+          };
         };
       };
     };
