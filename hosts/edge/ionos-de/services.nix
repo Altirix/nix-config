@@ -145,12 +145,11 @@ in
       from = [ "balance" ];
     };
 
-    # modules/services/finance, on Balance's VM. One person's: Kanidm in front of its own password.
+    # modules/services/finance, on Balance's VM. The app asks for Kanidm sign-in itself.
     finance = {
       domains = [ "finance.peacocks.me" ];
       https = true;
       from = [ "balance" ];
-      sso.title = "Finance";
     };
 
     # modules/services/monitoring: Grafana, and the UIs of VictoriaLogs (/select/vmui/), VictoriaMetrics (/metrics/vmui/),

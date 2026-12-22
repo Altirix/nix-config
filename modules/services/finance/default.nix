@@ -2,8 +2,7 @@
 
 # Finance, one person's investments over time (Altirix/finance): its packages and its module, services.finance, come from
 # Altirix/nix-packages. Published for a front door as Balance is, and on the same VM: Caddy tells the two apart by name.
-# Unlike Balance it is private, so its site has Kanidm sign-in in front of the app's own password. Setting it up:
-# README.md.
+# People sign in with the lab's Kanidm, in the app itself. Setting it up: README.md.
 let
   cfg = config.homelab.finance;
 in
@@ -21,6 +20,21 @@ in
       default = config.homelab.publish.proxies;
       description = "Addresses of the front door. Only their X-Forwarded-For header counts.";
     };
+    sso = {
+      domain = lib.mkOption {
+        type = lib.types.str;
+        description = "Kanidm's domain, e.g. auth.example.com. The client there is homelab.sso.server.apps.finance.";
+      };
+      groups = lib.mkOption {
+        type = lib.types.nonEmptyListOf lib.types.str;
+        default = [ "finance_users" ];
+        description = "Kanidm groups that may sign in. All of them see the same data.";
+      };
+      secretsFile = lib.mkOption {
+        type = lib.types.path;
+        description = "sops file with the client secret under `finance`, shared with the Kanidm host.";
+      };
+    };
     prices.enable = lib.mkEnableOption ''
       daily prices from EODHD for accounts kept from files. The key is `finance-eodhd-key` in the host's secrets.yaml
     '';
@@ -33,10 +47,21 @@ in
       inherit (cfg) trustedProxies;
       # The front door serves https, plain HTTP from it to here.
       https = false;
+      sso = {
+        issuer = "https://${cfg.sso.domain}/oauth2/openid/finance";
+        clientSecretFile = config.sops.secrets.finance-sso-secret.path;
+        name = "Kanidm";
+        # As Kanidm's `groups` claim names them.
+        allowedGroups = map (group: "${group}@${cfg.sso.domain}") cfg.sso.groups;
+      };
       credentialsKeyFile = config.sops.secrets.finance-credentials-key.path;
       eodhdKeyFile = lib.mkIf cfg.prices.enable config.sops.secrets.finance-eodhd-key.path;
     };
 
+    sops.secrets.finance-sso-secret = {
+      sopsFile = cfg.sso.secretsFile;
+      key = "finance";
+    };
     # Encrypts the provider keys in the database. Never in a backup: README.md.
     sops.secrets.finance-credentials-key = { };
     sops.secrets.finance-eodhd-key = lib.mkIf cfg.prices.enable { };

@@ -13,19 +13,25 @@
 
 ## Access
 
-There are two sign-ins. Kanidm at the edge lets in `web_users`. Then the app asks for its own password.
+People sign in with Kanidm, in the app itself. There is no password and no passkey in the app. The site has no sign-in
+at the edge.
 
-When the Kanidm session ends while the app is open, the app says that it cannot reach the server. Load the page again to
-sign in.
+| Item | Where |
+|---|---|
+| Kanidm client | `homelab.sso.server.apps.finance` in `hosts/virtual/auth` |
+| Client secret | `finance` in `secrets/balance-sso.yaml`, read by auth and balance |
+| Who may sign in | `finance_users`, in `homelab.sso.server.people`. All of them see the same data. |
+
+When Kanidm is down, nobody can sign in. Open sessions continue.
 
 ## Set up
 
 1. Point an A record for `finance.peacocks.me` at the VPS.
-2. Add the secret of the edge's Kanidm client:
+2. Add the secret of the Kanidm client:
 
    ```sh
    openssl rand -base64 32 | tr -- '+/' '-_'
-   sops secrets/sso.yaml   # ionos-de-finance: <it>
+   sops secrets/balance-sso.yaml   # finance: <it>
    ```
 
 3. Add the key that encrypts the provider keys. Keep a copy in a password manager. It is not in the backups.
@@ -37,11 +43,7 @@ sign in.
 
 4. Deploy `auth`, then `balance`, then `ionos-de`. ACME gets the certificate. The router needs no new rule: the edge
    already reaches port 80 of this VM.
-5. On `balance`, set the password of the app:
-
-   ```sh
-   sudo finance-set-password
-   ```
+5. Open the address and sign in.
 
 ## Prices
 
@@ -51,8 +53,8 @@ Accounts that come from files need daily prices. Make a free key at [EODHD](http
 
 ## Outgoing connections
 
-The API reads `live.trading212.com`, `api.snaptrade.com`, `api.kraken.com`, `api.binance.com` and `eodhd.com`. The apps
-zone can already reach the internet.
+The API reads `live.trading212.com`, `api.snaptrade.com`, `api.kraken.com`, `api.binance.com`, `eodhd.com` and
+`auth.peacocks.me`. The apps zone can already reach the internet.
 
 ## Backups
 
