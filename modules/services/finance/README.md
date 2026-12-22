@@ -55,8 +55,14 @@ Accounts that come from files and the Benchmark page need daily prices. Finance 
 
 ## Outgoing connections
 
-The API reads `live.trading212.com`, `api.snaptrade.com`, `api.kraken.com`, `api.binance.com`, `eodhd.com` and
-`auth.peacocks.me`. The apps zone can already reach the internet.
+The API connects over https to these services:
+
+- `auth.peacocks.me`, for the sign-in.
+- The banks, brokers, exchanges and wallet services that you connect. The
+  [README of Finance](https://github.com/Altirix/Finance#connect-a-provider) has their addresses.
+- `eodhd.com`, with a price key.
+
+The apps zone can already reach the internet.
 
 ## Backups
 
