@@ -47,9 +47,11 @@ When Kanidm is down, nobody can sign in. Open sessions continue.
 
 ## Prices
 
-Accounts that come from files need daily prices. Make a free key at [EODHD](https://eodhd.com), add it as
-`finance-eodhd-key` to `hosts/virtual/balance/secrets.yaml`, set `homelab.finance.prices.enable = true`, and deploy
-`balance`.
+Accounts that come from files and the Benchmark page need daily prices. Finance runs without them.
+
+1. Make a free key at [EODHD](https://eodhd.com).
+2. Add it as `finance-eodhd-key` to `hosts/virtual/balance/secrets.yaml`.
+3. Set `homelab.finance.prices.enable = true` in `hosts/virtual/balance` and deploy `balance`.
 
 ## Outgoing connections
 

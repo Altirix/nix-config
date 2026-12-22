@@ -36,7 +36,7 @@ in
       };
     };
     prices.enable = lib.mkEnableOption ''
-      daily prices from EODHD for accounts kept from files. The key is `finance-eodhd-key` in the host's secrets.yaml
+      prices from EODHD, for the benchmark and for accounts kept from files. The key is `finance-eodhd-key` in the host's secrets.yaml
     '';
   };
 
