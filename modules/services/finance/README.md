@@ -30,7 +30,7 @@ When Kanidm is down, nobody can sign in. Open sessions continue.
 2. Add the secret of the Kanidm client:
 
    ```sh
-   openssl rand -base64 32 | tr -- '+/' '-_'
+   openssl rand -hex 32
    sops secrets/balance-sso.yaml   # finance: <it>
    ```
 
