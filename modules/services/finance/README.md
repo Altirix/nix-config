@@ -47,7 +47,7 @@ When Kanidm is down, nobody can sign in. Open sessions continue.
 
 ## Prices
 
-Accounts that come from files and the Benchmark page need daily prices. Finance runs without them.
+Accounts that come from files, and the comparison with an index fund, need daily prices. Finance runs without them.
 
 1. Make a free key at [EODHD](https://eodhd.com).
 2. Add it as `finance-eodhd-key` to `hosts/virtual/balance/secrets.yaml`.
@@ -60,6 +60,7 @@ The API connects over https to these services:
 - `auth.peacocks.me`, for the sign-in.
 - The banks, brokers, exchanges and wallet services that you connect. The
   [README of Finance](https://github.com/Altirix/Finance#connect-a-provider) has their addresses.
+- `www.blackrock.com` and `www.vanguard.co.uk`, one time each week, for what is inside your funds.
 - `eodhd.com`, with a price key.
 
 The apps zone can already reach the internet.
