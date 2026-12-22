@@ -63,6 +63,7 @@ in
       browser.description = "The MCP playwrights' screens";
       chat.description = "Open WebUI";
       code.description = "T3 Code, coding agents";
+      finance.description = "Investments";
       inventree.description = "Parts and stock";
       ntfy.description = "Phone alerts";
       paperless.description = "Documents";
@@ -142,6 +143,14 @@ in
       domains = [ "balance.peacocks.me" ];
       https = true;
       from = [ "balance" ];
+    };
+
+    # modules/services/finance, on Balance's VM. One person's: Kanidm in front of its own password.
+    finance = {
+      domains = [ "finance.peacocks.me" ];
+      https = true;
+      from = [ "balance" ];
+      sso.title = "Finance";
     };
 
     # modules/services/monitoring: Grafana, and the UIs of VictoriaLogs (/select/vmui/), VictoriaMetrics (/metrics/vmui/),
