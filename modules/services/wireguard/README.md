@@ -37,6 +37,7 @@ addresses (`homelab.publish.proxies` in `modules/virtual.nix`).
 | `endpoint` | `null` | Where to reach the peer. |
 | `persistentKeepalive` | `null` | Keepalive interval, in seconds. |
 | `presharedKey` | `false` | Read `wireguard-psk-<peer>` from `keyFile`. |
+| `internetOnly` | `false` | The peer reaches the internet (with `egress`), not other peers or the networks they route. |
 
 Never give a peer `0.0.0.0/0`. Each `allowedIPs` entry becomes a route in the main table.
 
@@ -74,7 +75,7 @@ Forwarding is denied by default. The module allows:
 
 | Traffic | Rule |
 |---|---|
-| Peer to peer | Always |
+| Peer to peer | Always, but not from a peer with `internetOnly` |
 | Peer to anywhere | With `egress` |
 | Forwarded ports in, and replies | The firewall accepts `ct status dnat` |
 

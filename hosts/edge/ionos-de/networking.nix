@@ -32,6 +32,12 @@
         publicKey = "mQJ8YqJk1EGf6IO07PoyNa8PciAlQT9pWIQizvyV0Gc=";
         allowedIPs = [ "10.0.0.5/32" ];
       };
+      # Out to the internet from here. It reaches the lab over the router's wg-admin (Altirix/Mikrotik, Admin tunnel).
+      laptop = {
+        publicKey = "9A48SpiqNnDQeSiW60PUcaH2YwzHvHvVZzcT21szqng=";
+        allowedIPs = [ "10.0.0.6/32" ];
+        internetOnly = true;
+      };
     };
 
     # Public port -> anything the router routes, e.g. a lab VM. Also reachable from peers on the public IP.
