@@ -3,7 +3,7 @@ keys:
 # User Keys
 
   - &admin_desktop age1hzd4wek48s4mpptw00l30uhgpmcm4atuhjnqtxttftnhp8xflgnqxzdhmz # Main PC
-  - &admin_laptop age1g09fykt8gdhxqzh5w3exrss3rd3vhqsp9u7sfjxmldvnqq6yfv9skw2k7k # Laptop (WSL), its key file has a passphrase
+  - &admin_laptop ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAyppMrg6ziI0yflJpHfZvzKBo2/HW9LIaW9YuTKzlrO laptop # Its ssh key, sops finds it in ~/.ssh/id_ed25519
 
 # Host Keys
 

@@ -127,18 +127,13 @@ sops hosts/<group>/<name>/secrets.yaml
 Login is key-only as `admin`, every `modules/system/keys/admin/*.pub` is authorized on every
 host and no host builds without one. There is no root or console password.
 
-The admin devices, `desktop` and `laptop`, each have an ssh key, an age key (`admin_*` in `.sops.yaml`), and a
-certificate for the Incus UI (`modules/compute/incus-ui-*.crt`).
+The admin devices are `desktop` and `laptop`. Each has an ssh key and a certificate for the Incus UI
+(`modules/compute/incus-ui-*.crt`). For sops:
 
-The age key is on the Windows side, in `%APPDATA%\sops\age\keys.txt`, and `SOPS_AGE_KEY_FILE` points WSL's sops at it.
-This flake doesn't set that variable. The laptop's file has a passphrase (`age -p`), sops asks for it at each use. On a
-new device, set it as a Windows user variable that `WSLENV` passes on with its path translated, then `wsl --shutdown`.
-The second line replaces a `WSLENV` you set before, add to that one instead:
-
-```powershell
-[Environment]::SetEnvironmentVariable("SOPS_AGE_KEY_FILE", "$env:APPDATA\sops\age\keys.txt", "User")
-[Environment]::SetEnvironmentVariable("WSLENV", "SOPS_AGE_KEY_FILE/p", "User")
-```
+| Device | Key in `.sops.yaml` | Where sops finds it |
+|---|---|---|
+| `desktop` | An age key | `%APPDATA%\sops\age\keys.txt` in Windows, WSL's `SOPS_AGE_KEY_FILE` points at it (set by hand) |
+| `laptop` | Its ssh key, the line in `laptop.pub` | `~/.ssh/id_ed25519`, sops' default, so nothing to set. It reads the file, not the ssh agent, and asks for the passphrase if the key has one |
 
 To remove a lost device, from another admin device:
 
