@@ -9,7 +9,7 @@
 let
   cfg = config.homelab.decoy;
   sshPort = 52022;
-  sendUser = "contexthole-send";
+  sendUser = "chhp-send";
   uid = name: toString config.ids.uids.${name};
   isAddress = server: builtins.match "[0-9.]+|[0-9a-fA-F:]+" server != null;
   sharedKeys = lib.concatMap (file: lib.splitString "\n" (builtins.readFile file))
@@ -60,6 +60,7 @@ in
     };
 
     # --- Nothing that names the lab or its owner ---
+    # ContextHole's module calls what the server shows `chhp`, its own name leads to the source.
     homelab.monitoring.shipTo = null;
     # CI pushes what it builds to a public cache, and the system holds the trap's name.
     homelab.ci.build = false;
@@ -106,7 +107,7 @@ in
         enable = true;
         # Root included, unlike ContextHole's own rule for its users. Answers to visitors pass as established. This
         # also closes the provider's metadata service, which gives out what it knows about the server and its account.
-        tables.decoy-machine = {
+        tables.chhp-machine = {
           family = "inet";
           content = ''
             chain output {
@@ -178,7 +179,7 @@ in
     zramSwap = { enable = true; priority = 100; };
     swapDevices = [{ device = "/var/lib/swapfile"; size = 2048; priority = 1; }];
     # The core: ContextHole's module puts SSH and the system before visitors.
-    systemd.services.contexthole.serviceConfig.OOMScoreAdjust = 500;
+    systemd.services.chhp.serviceConfig.OOMScoreAdjust = 500;
     boot.kernelModules = [ "nf_conntrack" ];
     boot.kernel.sysctl = {
       "vm.swappiness" = 100;
