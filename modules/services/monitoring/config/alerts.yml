@@ -22,9 +22,9 @@ groups:
         annotations:
           summary: "{{ $labels.instance }} has sent no metrics for {{ $value | humanizeDuration }}"
 
-      # The router has its own (RouterUnreachable).
+      # The router and the honeypot have their own (RouterUnreachable, HoneypotDashboardUnreachable).
       - alert: ExporterDown
-        expr: up{job!="router"} == 0
+        expr: up{job!~"router|contexthole"} == 0
         for: 5m
         labels:
           severity: warning
@@ -265,6 +265,49 @@ groups:
           severity: warning
         annotations:
           summary: "Router interface {{ $labels.ifName }}: {{ $value | humanize }} errors per second"
+
+  # The ContextHole honeypot, over its dashboard's VM (monitoring/honeypot.nix). Quiet until that VM first answered.
+  - name: honeypot
+    interval: 1m
+    rules:
+      - alert: HoneypotStopped
+        expr: (time() - contexthole_pulse_timestamp_seconds > 300) and (time() - contexthole_link_timestamp_seconds < 300)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The honeypot has stopped. Its server still answers"
+
+      - alert: HoneypotUnreachable
+        expr: time() - contexthole_link_timestamp_seconds > 600
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The honeypot's log can't be fetched for 10 minutes: its server is off, or the way to it is closed"
+
+      # Somebody else answers at its address, or the server was installed again.
+      - alert: HoneypotHostKeyChanged
+        expr: contexthole_hostkey_changed == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "The honeypot's server shows another SSH host key. It may have been taken over"
+
+      - alert: HoneypotLogTampered
+        expr: time() - contexthole_log_replaced_timestamp_seconds < 3600
+        labels:
+          severity: critical
+        annotations:
+          summary: "The honeypot's log lost events that were copied before. Its server may have been taken over"
+
+      - alert: HoneypotDashboardUnreachable
+        expr: up{job="contexthole"} == 0 and on(instance) count_over_time(contexthole_link_timestamp_seconds[7d]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The honeypot's dashboard VM doesn't answer, so its alerts can't come"
 
   # The monitoring stack itself. A stopped part is ExporterDown, a silent VM the ntfy watchdog.
   - name: monitoring

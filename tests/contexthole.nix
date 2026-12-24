@@ -39,6 +39,7 @@ in
       environment.etc.pull-key = { source = keys.snakeOilEd25519PrivateKey; mode = "0600"; };
       homelab.contexthole = {
         enable = true;
+        statusReader = nodes.other.networking.primaryIPAddress;
         trap = {
           address = nodes.trap.networking.primaryIPAddress;
           hostKey = keys.snakeOilPublicKey;

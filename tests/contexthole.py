@@ -19,6 +19,12 @@ with subtest("the dashboard is not on the trap, nor open to others"):
     other.fail(f"curl -s --max-time 5 http://{dashboard_ip}:9090/")
     other.fail(f"curl -s --max-time 5 http://{trap_ip}:9090/")
 
+with subtest("the monitoring VM may read four numbers, and nobody else any"):
+    numbers = f"curl -sf --max-time 10 http://{dashboard_ip}:9100/metrics"
+    other.wait_until_succeeds(f"{numbers} | grep -E '^contexthole_pulse_timestamp_seconds 1.*e'", timeout=150)
+    assert other.succeed(f"{numbers} | grep -c '^contexthole_'").strip() == "4"
+    trap.fail(numbers)
+
 with subtest("the dashboard's machine reaches the trap's SSH and nothing else, root included"):
     dashboard.succeed(f"timeout 10 bash -c 'echo > /dev/tcp/{trap_ip}/52022'")
     dashboard.fail(f"curl -s --max-time 5 http://{trap_ip}/")
