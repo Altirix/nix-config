@@ -10,6 +10,7 @@
     ./services/ntfy
     ./services/status
     ./services/home
+    ./services/blog
     ./services/backup
   ];
 
