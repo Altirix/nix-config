@@ -8,6 +8,7 @@ compute/                 incus certificates
 storage.nix              HDD storage nodes (no host uses it yet)
 virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
 edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache, ntfy, status and home modules, site checks
+decoy.nix                a ContextHole trap on a rented server: no tunnel, no logs or metrics to the lab, real ssh on 52022
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
@@ -17,7 +18,8 @@ desktop/                 the desktop blocks: login and session, Hyprland config,
 system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
                          deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool),
                          agents/ (homelab.agents: agent-config hook, skills and delegate-mcp for Claude Code on dev),
-                         secure-boot (lanzaboote), hibernate (and what must pass first), unfree (allowed names)
+                         secure-boot (lanzaboote), hibernate (and what must pass first), unfree (allowed names),
+                         tools (what every host gets for work on it)
 hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches from Armbian, extlinux, panthor shader mask, AIC8800 wifi)
                          chromebook/ (stock-firmware Depthcharge boot: signed A/B + recovery kernel slots, installer images)
                          tomato.nix + tomato/ (Google Tomato MT8195 board on chromebook/, radio kill-line overlay)
@@ -38,6 +40,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          router.nix: the router over SNMP), partdb/ (Part-DB),
                          inventree/ (InvenTree), paperless/ (Paperless-ngx),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
+                         contexthole/ (the dashboard of the trap: Altirix/nix-packages' module, locked down),
                          finance/ (Finance, investments over time: the same, on Balance's VM),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
                          code/ (T3 Code and the coding agents),
@@ -53,7 +56,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
 Details: [networking/README.md](networking/README.md), [system/agents/README.md](system/agents/README.md), [disks/README.md](disks/README.md),
 [desktop/README.md](desktop/README.md),
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
-[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md), [code](services/code/README.md), [finance](services/finance/README.md),
+[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
 [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
 [ntfy](services/ntfy/README.md), [status](services/status/README.md), [home](services/home/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).

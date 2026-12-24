@@ -41,6 +41,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/sso/README.md](modules/services/sso/README.md) | Kanidm: the server, sign-in in front of a site, people and groups |
 | [modules/services/monitoring/README.md](modules/services/monitoring/README.md) | logs, metrics, Grafana and alerts: what each host sends, how to read it |
 | [modules/services/balance/README.md](modules/services/balance/README.md) | Balance: set up, values, backups |
+| [modules/services/contexthole/README.md](modules/services/contexthole/README.md) | ContextHole: the trap on its own server, the dashboard VM, setting both up |
 | [modules/services/finance/README.md](modules/services/finance/README.md) | Finance: set up, backups, restore |
 | [modules/services/partdb/README.md](modules/services/partdb/README.md) | Part-DB |
 | [modules/services/inventree/README.md](modules/services/inventree/README.md) | InvenTree |
@@ -100,6 +101,7 @@ before the push, or on a branch against where it left `main`.
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
+| `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, a break-in on the trap reaches no other machine |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 

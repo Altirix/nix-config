@@ -1,4 +1,4 @@
-{ inputs, lib, pkgs, ... }:
+{ inputs, lib, ... }:
 
 # Every host gets this: the generic building blocks and the baseline config.
 # Host-type modules (compute.nix, storage.nix, virtual.nix, edge.nix, sbc.nix, wsl.nix, desktop.nix) add their own
@@ -19,6 +19,7 @@
     ./system/unfree.nix
     ./system/deploy
     ./system/ci.nix
+    ./system/tools.nix
     ./networking/lan.nix
     ./networking/wifi.nix
     ./disks/zfs.nix
@@ -40,18 +41,6 @@
   # --- Locale / time ---
   time.timeZone = lib.mkDefault "Europe/London";
   i18n.defaultLocale = lib.mkDefault "en_GB.UTF-8";
-
-  # --- Baseline packages ---
-  environment.systemPackages = with pkgs; [
-    vim
-    git
-    htop
-    tmux
-    curl
-    dig
-    smartmontools
-    ssh-to-age
-  ];
 
   nixpkgs.config.allowUnfree = false;
 
