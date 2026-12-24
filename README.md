@@ -127,9 +127,17 @@ sops hosts/<group>/<name>/secrets.yaml
 Login is key-only as `admin`, every `modules/system/keys/admin/*.pub` is authorized on every
 host and no host builds without one. There is no root or console password.
 
-The admin devices, `desktop` and `laptop`, each have an ssh key, an age key (`admin_*` in `.sops.yaml`, in
-`~/.config/sops/age/keys.txt` on the device), and a certificate for the Incus UI (`modules/compute/incus-ui-*.crt`).
-The laptop's age key file has a passphrase.
+The admin devices, `desktop` and `laptop`, each have an ssh key, an age key (`admin_*` in `.sops.yaml`), and a
+certificate for the Incus UI (`modules/compute/incus-ui-*.crt`).
+
+The age key is on the Windows side, in `%APPDATA%\sops\age\keys.txt`. WSL's sops finds it with `SOPS_AGE_KEY_FILE`, a
+Windows user variable that `WSLENV` passes on with its path translated. This flake doesn't set it. The laptop's file has
+a passphrase (`age -p`), sops asks for it at each use. On a new device, in PowerShell, then `wsl --shutdown`:
+
+```powershell
+[Environment]::SetEnvironmentVariable("SOPS_AGE_KEY_FILE", "$env:APPDATA\sops\age\keys.txt", "User")
+[Environment]::SetEnvironmentVariable("WSLENV", "$env:WSLENV`:SOPS_AGE_KEY_FILE/p".TrimStart(":"), "User")
+```
 
 To remove a lost device, from another admin device:
 
