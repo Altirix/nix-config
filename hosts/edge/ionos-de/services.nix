@@ -127,7 +127,7 @@ in
         # either. The browsers are Switchboard's `playwright` kind, marked `web` there.
         profiles = {
           web = {
-            description = "Web search and pages";
+            description = "Web search, pages, library docs";
             web = true;
           };
           hw = {
@@ -135,7 +135,7 @@ in
             data = true;
           };
           docs = {
-            description = "NixOS, library docs, time, Paperless, memory";
+            description = "NixOS, time, Paperless, memory";
             data = true;
           };
           # Its own profile: a scope opens the lab's config only when it asks for it.

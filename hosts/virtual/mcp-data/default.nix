@@ -18,7 +18,6 @@
   # `profile`: the edge's profile that opens the server (hosts/edge/ionos-de/services.nix, mcpAuth).
   homelab.mcp.servers = {
     nixos = { enable = true; public = true; profile = "docs"; };
-    context7 = { enable = true; public = true; profile = "docs"; };
     time = { enable = true; public = true; profile = "docs"; };
     memory = { enable = true; public = true; profile = "docs"; };
     paperless = { enable = true; public = true; profile = "docs"; };
