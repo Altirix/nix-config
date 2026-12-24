@@ -177,8 +177,8 @@ in
     # Memory: compressed swap first, the disk only when that is full. When both are, the trap goes first and SSH stays.
     zramSwap = { enable = true; priority = 100; };
     swapDevices = [{ device = "/var/lib/swapfile"; size = 2048; priority = 1; }];
-    # The core: SSH comes before visitors.
-    systemd.services.contexthole.serviceConfig = { OOMScoreAdjust = 500; CPUWeight = 20; };
+    # The core: ContextHole's module puts SSH and the system before visitors.
+    systemd.services.contexthole.serviceConfig.OOMScoreAdjust = 500;
     boot.kernelModules = [ "nf_conntrack" ];
     boot.kernel.sysctl = {
       "vm.swappiness" = 100;

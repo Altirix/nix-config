@@ -151,7 +151,7 @@ first if it allows honeypots.
 ### 1. The keys and the host
 
 Make two keys on the deploy box. Use them nowhere else. They have no passphrase, because the installer and the
-dashboard use them on their own:
+dashboard use them on their own. The first one gets a passphrase after the install:
 
 ```sh
 ssh-keygen -t ed25519 -N "" -C admin -f ~/.ssh/trap
@@ -220,7 +220,13 @@ Do it in this order.
    ssh trap 'sudo nft delete table inet decoy-machine; curl -m 10 https://1.1.1.1; sudo reboot'
    ```
 
-5. Only when it timed out, let in TCP 22, 23, 80, 443, 5432 and 8080 from everywhere.
+5. Put a passphrase on the admin key. The key alone gives root on the trap:
+
+   ```sh
+   ssh-keygen -p -f ~/.ssh/trap
+   ```
+
+6. Only when `curl` timed out, let in TCP 22, 23, 80, 443, 5432 and 8080 from everywhere.
 
 ### 5. The dashboard
 
@@ -250,6 +256,7 @@ dashboard).
 
    ```sh
    sops secrets.yaml
+   rm ~/.ssh/contexthole-pull
    ```
 
 4. Deploy the VM:
