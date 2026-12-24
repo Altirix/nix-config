@@ -48,13 +48,9 @@ variable "rules" {
     dst_address      = optional(string)
     dst_port         = optional(string)
     in_interface     = optional(string)
+    before           = string
   }))
-  description = "Firewall filter rules. The comment is the rule's name on the router. `adopt_comment` is the comment from before the owner's mark: pending.jq adopts a rule that has it."
-}
-
-variable "rules_before" {
-  type        = string
-  description = "Comment of the rule that new rules go above. Adopted rules keep their place."
+  description = "Firewall filter rules. The comment is the rule's name on the router. `adopt_comment` is the comment from before the owner's mark: pending.jq adopts a rule that has it. `before` is the comment of the rule that it goes above."
 }
 
 provider "routeros" {
@@ -63,7 +59,7 @@ provider "routeros" {
 }
 
 locals {
-  # Which item on the router is which wanted name or rule, and the rule that new rules go above.
+  # Which item on the router is which wanted name or rule, and the rules that new rules go above.
   current = jsondecode(file("${path.module}/current/pending.json"))
 }
 
@@ -102,14 +98,14 @@ resource "routeros_ip_firewall_filter" "rule" {
   in_interface     = each.value.in_interface
 
   # Only read when the rule is made.
-  place_before = local.current.anchor
+  place_before = local.current.anchors[each.value.before]
 
   lifecycle {
     ignore_changes = [place_before]
 
     precondition {
-      condition     = local.current.anchor != null
-      error_message = "The router has no rule with the comment \"${var.rules_before}\" to put new rules above."
+      condition     = local.current.anchors[each.value.before] != null
+      error_message = "The router has no rule with the comment \"${each.value.before}\" to put \"${each.value.comment}\" above."
     }
   }
 }

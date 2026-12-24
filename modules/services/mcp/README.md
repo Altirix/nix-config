@@ -58,7 +58,9 @@ VXLAN goes VM to VM past the router.
 
 Who gets in, and what they open, is on the router. `homelab-router apply` makes the three edge rules from what
 each VM publishes ([modules/networking/router/README.md](../../networking/router/README.md)): `nix-config: labs: edge to mcp-data` (the public
-servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to mcp-sandbox`. The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
+servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to mcp-sandbox`. It also makes the rules between the VMs, for
+Switchboard: `nix-config: labs: mcp-data to mcp-sandbox` (the relay) and `nix-config: labs: mcp-web to mcp-sandbox` (the
+remote runner). The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
 (no other tunnel peer reaches either VM), `labs: mcp-sandbox opens nothing` (not the router, labs, home or out the
 tunnel) and `labs: nothing private` (mcp and mcp-web reach the internet, for context7, nixos, fetch, searxng and the playwrights,
 but never home, mgmt, labs or the edge's tunnel address). ssh from home still reaches them for deploys (`labs: home ssh, rdp`).
@@ -343,9 +345,9 @@ minutes ends, and its REA with it.
 | Port | What | Who reaches it (router) |
 |---|---|---|
 | 8400 | MCP, `https://mcp.peacocks.me/rea/<project>/mcp` | the edge (`nix-config: labs: edge to mcp-sandbox`) |
-| 8401 | the relay API | `mcp-data` only (`labs: mcp-data to mcp-sandbox relay`) |
+| 8401 | the relay API | `mcp-data` only (`nix-config: labs: mcp-data to mcp-sandbox`) |
 | 8402 | the portal, `https://switchboard.peacocks.me/mcp-sandbox/` behind Kanidm | the edge (`nix-config: labs: edge to mcp-sandbox`) |
-| 8403 | the remote runners' TLS listener | `mcp-web` only (`labs: mcp-web to mcp-sandbox runners`) |
+| 8403 | the remote runners' TLS listener | `mcp-web` only (`nix-config: labs: mcp-web to mcp-sandbox`) |
 
 A repo's `.mcp.json` points at its project:
 
@@ -450,13 +452,8 @@ their own extractors, which is why they stay on this VM.
 The VM serves nothing else (asserted), holds only Switchboard's secrets (the relay's, and the key of the runners' listener) and is contained:
 
 - **Who connects**: the router, `nix-config: labs: edge to mcp-sandbox` (and `labs: agents to mcp-sandbox` per LAN agent),
-  `labs: mcp-data to mcp-sandbox relay` for the relay and `labs: mcp-web to mcp-sandbox runners` for the browsers' runner:
-
-  ```routeros
-  /ip firewall filter
-  add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp-data to mcp-sandbox relay" place-before=[find comment="labs: only home and tunnel in"]
-  add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to mcp-sandbox runners" place-before=[find comment="labs: only home and tunnel in"]
-  ```
+  `nix-config: labs: mcp-data to mcp-sandbox` for the relay and `nix-config: labs: mcp-web to mcp-sandbox` for the browsers'
+  runner. `homelab-router apply` makes all but the LAN agents' rules.
 
 - **Egress**: the router's `labs: mcp-sandbox opens nothing` drops every connection the VM opens but its journal's to the
   monitoring VM's insert port (`labs: mcp-sandbox ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM

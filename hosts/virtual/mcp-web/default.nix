@@ -15,7 +15,7 @@
   };
 
   # The playwrights: a browser and a display per session (servers/playwright.nix). This VM is a remote runner of
-  # mcp-sandbox's Switchboard: it dials mcp-sandbox (`labs: mcp-web to mcp-sandbox runners`), and the sessions and their displays are in
+  # mcp-sandbox's Switchboard: it dials mcp-sandbox (`nix-config: labs: mcp-web to mcp-sandbox`), and the sessions and their displays are in
   # mcp-sandbox's portal (switchboard.peacocks.me). What reaches past the browser is refused for every client.
   homelab.mcp.playwright = {
     gateway = "mcp-sandbox";

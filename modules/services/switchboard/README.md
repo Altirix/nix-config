@@ -105,20 +105,13 @@ VM (backed up).
 
 ## Router
 
-`homelab-router apply` makes the edge's rules (8400, 8402 on each gateway) from the sites. The relay's and the runners' rules
-are by hand, in Altirix/Mikrotik, for each gateway:
+`homelab-router apply` makes every rule ([modules/networking/router/README.md](../../networking/router/README.md)):
 
-```routeros
-/ip firewall filter
-add chain=forward action=accept connection-state=new src-address=10.100.1.11 dst-address=10.100.1.12 protocol=tcp dst-port=8401 comment="labs: mcp-data to mcp-sandbox relay" place-before=[find comment="labs: only home and tunnel in"]
-```
-
-And for each remote runner:
-
-```routeros
-/ip firewall filter
-add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to mcp-sandbox runners" place-before=[find comment="labs: only home and tunnel in"]
-```
+| Rule | Port | From |
+|---|---|---|
+| `nix-config: labs: edge to <gateway>` | 8400, 8402 | the edge's sites |
+| `nix-config: labs: <relay's host> to <gateway>` | 8401 | `relay.gateway` |
+| `nix-config: labs: <runner's host> to <gateway>` | 8403 | `remoteRunner.gateway` |
 
 ## Data
 

@@ -44,4 +44,13 @@
     # New rules go above this one: the drop for everything else from the edge.
     before = "labs: edge only to its sites";
   };
+
+  # What a VM opens on another (homelab.dials).
+  vms = {
+    # As `edge.comment`: the owner's mark is in front of it on the router.
+    comment = from: to: "labs: ${from} to ${to}";
+    # Above every drop between VMs, also the one for all that mcp-sandbox opens. It is the first rule of the lab itself,
+    # below the C2 quarantine's.
+    before = "labs: home ssh, rdp";
+  };
 }

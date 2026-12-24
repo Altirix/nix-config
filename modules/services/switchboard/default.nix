@@ -44,7 +44,7 @@ let
   ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort ++ lib.optional remote gw.runnersPort;
 in
 {
-  imports = [ inputs.nix-packages.nixosModules.switchboard ../web/publish.nix ../backup ];
+  imports = [ inputs.nix-packages.nixosModules.switchboard ../web/publish.nix ../backup ../../networking/dials.nix ];
 
   options.homelab.switchboard = {
     gateway = {
@@ -327,6 +327,7 @@ in
           caFile = lib.mkDefault config.sops.secrets.switchboard-runners-cert.path;
           kinds = lib.mapAttrs (_: k: k.runner) rr.kinds;
         };
+        homelab.dials.${rr.gateway} = [ g.runnersPort ];
 
         sops.secrets = {
           switchboard-runner = {
@@ -354,6 +355,7 @@ in
             + " -o UserKnownHostsFile=/var/lib/switchboard-relay/known_hosts";
         };
       };
+      homelab.dials.${cfg.relay.gateway} = [ cfg.relay.relayPort ];
 
       sops.secrets.switchboard-relay = {
         sopsFile = cfg.relay.secretsFile;

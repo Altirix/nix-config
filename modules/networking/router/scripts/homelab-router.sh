@@ -150,29 +150,29 @@ plan() {
   if [[ $(jq '(.remove + .move) | length' "$now") != 0 ]]; then
     echo
     echo "homelab-router: apply also does this, it is not in OpenTofu's plan:"
-    jq -r '.before as $before | (.remove[] | "  - remove \(.text)"), (.move[] | "  ~ move \(.text) above \"\($before)\"")' "$now"
+    jq -r '(.remove[] | "  - remove \(.text)"), (.move[] | "  ~ move \(.text) above \"\(.before)\"")' "$now"
     rc=2
   fi
   return "$rc"
 }
 
 # After OpenTofu: read the router again, remove what nix-config owns and no longer wants, and move the wanted rules
-# that are below `rules_before`, where they match nothing. The provider places a rule only when it adds it, and with
+# that are below their `before`, where they can match nothing. The provider places a rule only when it adds it, and with
 # several changes at once it puts some new rules at the end of the list.
 settle() {
-  local line lines before
+  local line lines
   fetch
-  before=$(jq -r .before "$now")
   mapfile -t lines < <(jq -r '.remove[] | "\(.path)/\(.id)\t\(.text)"' "$now")
   for line in "${lines[@]}"; do
     rest DELETE "${line%%$'\t'*}" > /dev/null || die "could not remove ${line#*$'\t'}"
     echo "homelab-router: removed ${line#*$'\t'}"
   done
-  if [[ $(jq '.move | length' "$now") != 0 ]]; then
-    rest POST ip/firewall/filter/move "$(jq -c '{ numbers: ([.move[].id] | join(",")), destination: .anchor }' "$now")" > /dev/null \
-      || die "could not move the rules above \"$before\""
-    jq -r --arg before "$before" '.move[] | "homelab-router: moved \(.text) above \"\($before)\""' "$now"
-  fi
+  # One request for each rule that others go above.
+  mapfile -t lines < <(jq -c '.move | group_by(.anchor)[] | { numbers: (map(.id) | join(",")), destination: .[0].anchor }' "$now")
+  for line in "${lines[@]}"; do
+    rest POST ip/firewall/filter/move "$line" > /dev/null || die "could not move the rules to their place"
+  done
+  jq -r '.move[] | "homelab-router: moved \(.text) above \"\(.before)\""' "$now"
 
   # The router must now be as wanted.
   fetch
