@@ -53,6 +53,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/status/README.md](modules/services/status/README.md) | the public status page: what it shows, how to leave a site out |
 | [modules/services/home/README.md](modules/services/home/README.md) | the start page: its tiles and links, where sign-in lands |
+| [modules/services/blog/README.md](modules/services/blog/README.md) | the personal site: how a push to Altirix/web reaches it, making it public |
 | [modules/services/ntfy/README.md](modules/services/ntfy/README.md) | ntfy: the lab's alerts on the phone, and the watchdog for when they stop |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |

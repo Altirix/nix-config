@@ -48,6 +48,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          cache/ (attic binary cache, CI's, on the edge), ntfy/ (push to the phone, on the edge),
                          status/ (the public status page, Gatus, on the edge),
                          home/ (the start page, Homepage, on the edge, where sign-in lands),
+                         blog/ (the personal site on the edge, its pages synced from Altirix/web without a deploy),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the
@@ -57,7 +58,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
 Details: [networking/README.md](networking/README.md), [system/agents/README.md](system/agents/README.md), [disks/README.md](disks/README.md),
 [desktop/README.md](desktop/README.md),
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
-[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
+[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
 [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
 [ntfy](services/ntfy/README.md), [status](services/status/README.md), [home](services/home/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md).

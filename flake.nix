@@ -30,6 +30,12 @@
     # and cached by that repo's CI. Its own nixpkgs, not this one: a host only gets the cached builds while it asks for
     # the same derivations.
     nix-packages.url = "github:Altirix/nix-packages";
+    # The personal site: only its config/, the Caddyfile and security headers (modules/services/blog). Its pages reach the
+    # server on their own.
+    web = {
+      url = "github:Altirix/web";
+      flake = false;
+    };
     # Shared agent instructions, skills and the enhance-prompt hook (modules/system/agents).
     # Generic, no secrets: the keys it uses are in this repo's sops files.
     agent-config = {

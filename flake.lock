@@ -238,7 +238,8 @@
         "nix-packages": "nix-packages",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs_2",
-        "sops-nix": "sops-nix"
+        "sops-nix": "sops-nix",
+        "web": "web"
       }
     },
     "rust-overlay": {
@@ -319,6 +320,22 @@
         "shallow": true,
         "type": "git",
         "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
+      }
+    },
+    "web": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797380577,
+        "narHash": "sha256-gXJ/YBfZT9Bz9mom1p5gIp47+W2mlV2Ko3ld6Tx+JY0=",
+        "owner": "Altirix",
+        "repo": "web",
+        "rev": "04bfb0d72df2b0dd52a45990670a24eeffcd0584",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "web",
+        "type": "github"
       }
     }
   },

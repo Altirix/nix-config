@@ -90,6 +90,12 @@ in
     };
   };
 
+  # modules/services/blog, the blog-staging site below: Altirix/web, a push there is on the site minutes later.
+  homelab.blog = {
+    enable = true;
+    repository = "https://github.com/Altirix/web";
+  };
+
   homelab.web.sites = {
     blog = {
       root = "/var/www/blog/public";
@@ -98,9 +104,9 @@ in
       # https = true;
       default = true;
     };
-    # Only reachable through the tunnel.
+    # modules/services/blog, a dummy for now. Only reachable through the tunnel.
     blog-staging = {
-      root = "/var/www/blog-staging/public";
+      upstream = "http://127.0.0.1:${toString config.homelab.blog.port}";
       address = "10.0.0.1";
     };
 
