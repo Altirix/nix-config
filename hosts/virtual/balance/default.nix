@@ -30,6 +30,7 @@
       # Balance's file: the same two hosts read both.
       secretsFile = ../../../secrets/balance-sso.yaml;
     };
+    prices.enable = true;
   };
 
   # Photos and PDFs of a group: 10 GiB, and room for that many files (Balance's defaults are 50 MiB and 500 files).
