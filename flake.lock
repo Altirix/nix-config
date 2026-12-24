@@ -47,17 +47,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798131649,
-        "narHash": "sha256-Kx1V0dVVuL1XrIBRQOodSxUd+WsmquDVnAdvucd7PR8=",
+        "lastModified": 1798132814,
+        "narHash": "sha256-an1jmOPed4rt3oNbwDwWyMHf4T3Z2cTPzh3SoS0q3iE=",
         "owner": "Altirix",
         "repo": "ContextHole",
-        "rev": "a1c88d658dc1308c7c1fa173069f04eb28061457",
+        "rev": "394e7aefab71a47974aa9fda08d72d3a608cf4d2",
         "type": "github"
       },
       "original": {
         "owner": "Altirix",
         "repo": "ContextHole",
-        "rev": "a1c88d658dc1308c7c1fa173069f04eb28061457",
+        "rev": "394e7aefab71a47974aa9fda08d72d3a608cf4d2",
         "type": "github"
       }
     },
@@ -163,11 +163,11 @@
         "switchboard": "switchboard"
       },
       "locked": {
-        "lastModified": 1798131824,
-        "narHash": "sha256-+ftHUKkc/hM8X46iZr/6nZI8tMKpdnCitugr3RW0LNQ=",
+        "lastModified": 1798132840,
+        "narHash": "sha256-urIWE4dn9kIwpgR6QU9WolFVNQWf7CE+WwVxjHpHRTI=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "68e278769c25453756a2ec934c5f0f4e6ff60398",
+        "rev": "007db513f62e1fda994a9135d77747b777b81f80",
         "type": "github"
       },
       "original": {

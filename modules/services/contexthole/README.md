@@ -28,8 +28,8 @@ This repository is public. Never put these in it, in a pull request or in an iss
 The code of ContextHole is public, so the address is what an attacker needs to spot the trap. Both hosts have
 `homelab.ci.build = false`: CI pushes what it builds to a public cache, and these systems hold the address.
 
-So the trap's host and the dashboard's values are in a private flake of their own, `contexthole-site`, on the deploy
-box or in a private repository. It takes everything else from this repository, and nothing here points to it.
+So the trap's host and the dashboard's values are in a private flake of their own, `contexthole-site`, in a private
+repository that both admin devices clone. It takes everything else from this repository, and nothing here points to it.
 `flake.nix`:
 
 ```nix
@@ -86,12 +86,31 @@ box or in a private repository. It takes everything else from this repository, a
 ```nix
 {
   publicUrl = "http://tools.example.net";
-  adminKeys = [ "ssh-ed25519 AAAA... admin" ];
+  # One for each admin device, so that a lost one is taken out alone.
+  adminKeys = [
+    "ssh-ed25519 AAAA... admin" # desktop
+    "ssh-ed25519 AAAA... admin" # laptop
+  ];
   pullKeys = [ "ssh-ed25519 AAAA... pull" ];
   # Known after the install.
   address = null;
   hostKey = null;
 }
+```
+
+`.sops.yaml`, with the two `admin_` lines of this repository's [.sops.yaml](../../../.sops.yaml). The VM's key follows
+when it is installed (5. The dashboard):
+
+```yaml
+keys:
+  - &admin_desktop age1...
+  - &admin_laptop ssh-ed25519 AAAA...
+creation_rules:
+  - path_regex: secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin_desktop
+        - *admin_laptop
 ```
 
 Run `git add` for each new file, or Nix does not see it. Private keys never go in it, except encrypted with `sops`.
@@ -151,16 +170,44 @@ first if it allows honeypots.
 
 ### 1. The keys and the host
 
-Make two keys on the deploy box. Use them nowhere else. They have no passphrase, because the installer and the
-dashboard use them on their own. The first one gets a passphrase after the install:
+The keys here are for the trap alone, use them nowhere else. They have no passphrase, because the installer and the
+dashboard use them on their own. The admin keys get one after the install.
 
-```sh
-ssh-keygen -t ed25519 -N "" -C admin -f ~/.ssh/trap
-ssh-keygen -t ed25519 -N "" -C pull -f ~/.ssh/contexthole-pull
-```
+1. Make an admin key **on each admin device**, desktop and laptop. Each private key stays on its device. The comment
+   can be read on the trap, so it names no device:
 
-Make the private flake (Private values). `~/.ssh/trap.pub` goes in `adminKeys` and `~/.ssh/contexthole-pull.pub` in
-`pullKeys`. Run the commands below from its directory.
+   ```sh
+   ssh-keygen -t ed25519 -N "" -C admin -f ~/.ssh/trap
+   cat ~/.ssh/trap.pub
+   ```
+
+2. Make the private flake on one of them (Private values), with both public keys in `adminKeys`.
+3. Make the dashboard's key in its directory. It is only kept encrypted, for both devices. The last line prints the
+   public key for `pullKeys`:
+
+   ```sh
+   ssh-keygen -q -t ed25519 -N "" -C pull -f /dev/shm/pull
+   nix run nixpkgs#jq -- -n --rawfile key /dev/shm/pull '{"contexthole-pull-key": $key}' |
+     sops encrypt --filename-override secrets.yaml --input-type json --output-type yaml --output secrets.yaml
+   cat /dev/shm/pull.pub
+   rm /dev/shm/pull /dev/shm/pull.pub
+   ```
+
+4. Commit it, make its private repository and push:
+
+   ```sh
+   gh api user/repos -f name=contexthole-site -F private=true --jq .ssh_url
+   git remote add origin <that address>
+   git push -u origin HEAD
+   ```
+
+5. Clone it on the other device, and check there that it can decrypt. This must print the key in `pullKeys`:
+
+   ```sh
+   sops decrypt --extract '["contexthole-pull-key"]' secrets.yaml | ssh-keygen -y -f /dev/stdin
+   ```
+
+Run the commands below from its directory, on either device. Pull before and push after, so that both have the same.
 
 ### 2. The server at Oracle
 
@@ -169,8 +216,8 @@ Make the private flake (Private values). `~/.ssh/trap.pub` goes in `adminKeys` a
 2. Make a new VCN with one public subnet and no IPv6. Do not peer it with another network.
 3. In the subnet's security list, let in only TCP 22 from your own address. Keep the outbound rule until the install is
    done. Use no network security group: Oracle adds its rules to those of the security list.
-4. Make the instance: Ubuntu 24.04 Minimal, `VM.Standard.E2.1.Micro`, a public IPv4 address, `~/.ssh/trap.pub`
-   as its key, no initialization script.
+4. Make the instance: Ubuntu 24.04 Minimal, `VM.Standard.E2.1.Micro`, a public IPv4 address, the
+   `~/.ssh/trap.pub` of the device you install from as its key, no initialization script.
 5. Under **Instance metadata service**, allow **Version 2 only**.
 6. Check the disk. It must be `/dev/sda`, and the boot volume must be attached as paravirtualized. With iSCSI, the
    host's firewall can cut the server off from its own disk.
@@ -202,7 +249,8 @@ Do it in this order.
 
 1. Delete **every** outbound rule of the security list.
 2. Let in TCP 52022 from your own address and from the lab's. Remove TCP 22 from your own address.
-3. Put this in `~/.ssh/config` on the deploy box:
+   Away from home the laptop has another address, let that in for as long as you need it.
+3. Put this in `~/.ssh/config` on both devices:
 
    ```
    Host trap
@@ -221,13 +269,14 @@ Do it in this order.
    ssh trap 'sudo nft delete table inet chhp-machine; curl -m 10 https://1.1.1.1; sudo reboot'
    ```
 
-5. Put a passphrase on the admin key. The key alone gives root on the trap:
+5. Check that the other device gets in too: `ssh trap true` there prints no error.
+6. Put a passphrase on the admin key, on both devices. The key alone gives root on the trap:
 
    ```sh
    ssh-keygen -p -f ~/.ssh/trap
    ```
 
-6. Only when `curl` timed out, let in TCP 22, 23, 80, 443, 5432 and 8080 from everywhere.
+7. Only when `curl` timed out, let in TCP 22, 23, 80, 443, 5432 and 8080 from everywhere.
 
 ### 5. The dashboard
 
@@ -240,24 +289,17 @@ dashboard).
    ssh trap cat /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-2. Read the VM's age key. Put it in `.sops.yaml` of the private flake, next to your own from this repository's
-   `.sops.yaml`:
+2. Read the VM's age key:
 
    ```sh
    ssh-keyscan -t ed25519 contexthole.labs.internal | nix run nixpkgs#ssh-to-age
    ```
 
-   ```yaml
-   creation_rules:
-     - path_regex: secrets\.yaml$
-       age: age1...yours,age1...the-vm
-   ```
-
-3. Put the private half of `~/.ssh/contexthole-pull` in `secrets.yaml` as `contexthole-pull-key`, a block with `|`:
+   Add it to `.sops.yaml`, as `- &host_contexthole age1...` under `keys` and `- *host_contexthole` under `age`.
+3. Encrypt the file for the VM too:
 
    ```sh
-   sops secrets.yaml
-   rm ~/.ssh/contexthole-pull
+   sops updatekeys -y secrets.yaml
    ```
 
 4. Deploy the VM:
