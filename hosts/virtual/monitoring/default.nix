@@ -23,6 +23,8 @@ in
     grafana.url = "https://monitoring.peacocks.me/";
     # The router over SNMPv3 (router rule `labs: monitoring polls router`), passwords in secrets.yaml.
     router.enable = true;
+    # The honeypot's dashboard VM, for alerts (router rule `labs: monitoring polls contexthole`).
+    honeypot.address = nodes.contexthole.config.homelab.labs.address;
     # To the phone through ntfy on the edge (modules/services/ntfy), password in secrets.yaml.
     alerts.ntfy = "https://${edge.homelab.ntfy.domain}/alerts";
   };

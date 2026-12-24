@@ -9,7 +9,7 @@ say what it does and have every option.
 | Settings | `modules/decoy.nix` | `homelab.contexthole` (this directory) |
 | Real SSH | Port 52022 | Port 22 |
 | It connects to | Nothing, except its provider's DHCP server and clock | The trap's port 52022, and the router for its time |
-| Logs and metrics to the monitoring VM | No | No |
+| Logs and metrics to the monitoring VM | No | It sends none. The monitoring VM asks it for four numbers (Alerts). |
 | Built by CI | No | No. The VM test `tests/contexthole.nix` covers both. |
 
 The dashboard copies the trap's log over SSH. The trap never connects to the lab, and it holds no address of the lab.
@@ -107,6 +107,7 @@ values: it would stop the dashboard.
    |---|---|---|
    | home | `10.100.4.0/24`, TCP 22 | accept |
    | `10.100.4.0/24` | the router, UDP 123 | accept |
+   | `10.100.0.11` | `10.100.4.10`, TCP 9100 | accept, for the alerts |
    | `10.100.4.0/24` | the trap's address, TCP 52022 | accept, when there is a trap |
    | `10.100.4.0/24` | everything else | drop |
 
@@ -265,6 +266,30 @@ dashboard).
    git add -A
    nixos-rebuild switch --flake .#contexthole --target-host admin@contexthole.labs.internal --sudo
    ```
+
+## Alerts
+
+They come to the phone through the lab's own monitoring and ntfy ([monitoring](../monitoring/README.md#alerts)). The
+monitoring VM asks the dashboard's VM each minute, so that one still starts no connection and has no ntfy account.
+
+| Alert | When |
+|---|---|
+| `HoneypotStopped` | ContextHole on the trap gives no sign of life for 5 minutes, but its server answers |
+| `HoneypotUnreachable` | the log can't be fetched for 10 minutes |
+| `HoneypotHostKeyChanged` | the server shows another SSH host key |
+| `HoneypotLogTampered` | the trap's log lost events that the dashboard had copied |
+| `HoneypotDashboardUnreachable` | the dashboard's VM gives no answer for 10 minutes. Quiet until it answered once. |
+
+After a restart ContextHole reads its log first, which can take minutes on a small server. A restart after an update
+can send `HoneypotStopped` when the log is large.
+
+Only times and one flag leave the VM (`contexthole-status.timer`, port 9100), never text from the log. Whoever takes
+over the trap can hide that it stopped, by sending signs of life of their own. The router needs one rule, the table in
+Set up the dashboard has it:
+
+```
+/ip firewall filter add chain=forward action=accept protocol=tcp dst-port=9100 src-address=10.100.0.11 dst-address=10.100.4.10 comment="labs: monitoring polls contexthole" place-before=<the labs drop rule>
+```
 
 ## Memory on a 1 GB server
 
