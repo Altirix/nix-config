@@ -40,6 +40,8 @@ in
       homelab.switchboard.gateway = {
         enable = true;
         secretsFile = pkgs.writeText "unused" "";
+        # The name that `client` uses for the portal.
+        publicNames = [ "gw" ];
       };
       # curl picks IPv6 for the hosts file's names.
       homelab.publish.proxies = with nodes.client.networking; [ primaryIPAddress primaryIPv6Address ];

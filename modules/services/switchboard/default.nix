@@ -34,6 +34,13 @@ let
   remote = runners != { };
   remoteKinds = lib.foldl' (a: r: a // r.kinds) { } (lib.attrValues runners);
 
+  # The names that browsers use for this host's portal: the domains of the front doors' sites in front of it.
+  portalNames = lib.unique (lib.concatMap
+    (n: lib.concatMap (s: s.domains)
+      (lib.filter (s: s.upstream == "http://${config.homelab.labs.address or ""}:${toString gw.portalPort}")
+        (lib.attrValues ((nodeConfig n).homelab.web.sites or { }))))
+    (lib.attrNames nodes));
+
   ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort ++ lib.optional remote gw.runnersPort;
 in
 {
@@ -90,6 +97,14 @@ in
         type = types.port;
         default = 8402;
         description = "The portal. Only the front door may reach it.";
+      };
+
+      publicNames = mkOption {
+        type = types.listOf types.str;
+        default = portalNames;
+        defaultText = lib.literalMD "the domains of the sites whose `upstream` is this host's portal";
+        example = [ "portal.example.com" ];
+        description = "The host names that browsers use for the portal. It answers 421 to any other name, but not to an address.";
       };
 
       mcpBase = mkOption {
@@ -209,6 +224,7 @@ in
                 # And the host itself, for root's scripts (rea-migrate). The sessions can't reach it (nftables below).
                 trustedProxies = config.homelab.publish.proxies ++ [ "127.0.0.1" ];
                 host = hostName;
+                inherit (gw) publicNames;
               } // lib.optionalAttrs (gw.mcpBase != null) { inherit (gw) mcpBase; };
               kinds = gw.kinds // lib.mapAttrs (_: k: k.gateway) remoteKinds;
             };

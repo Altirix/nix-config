@@ -36,6 +36,8 @@ in
       homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
       # A test secret in place of the sops one (secrets/switchboard-mcp-sandbox.yaml).
       homelab.switchboard.gateway.secretsFile = pkgs.writeText "unused" "";
+      # The name that `client` uses for the portal.
+      homelab.switchboard.gateway.publicNames = [ "rea" ];
       sops.secrets = lib.mkForce { };
       services.switchboard.gateway.relaySecretFile = lib.mkForce "/etc/switchboard-test/relay-secret";
       environment.etc."switchboard-test/relay-secret".text = "a-test-secret-of-32-characters!!";

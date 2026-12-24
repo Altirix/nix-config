@@ -26,6 +26,9 @@ runner open the connection to the gateway, so the gateway needs no egress and ho
 | `mcp-sandbox` | Gateway, portal, runner | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp-data` |
 | `mcp-web` | Remote runner `mcp-web` | `playwright-chromium`, `playwright-firefox` (no projects) | None: nothing to push |
 
+The portal answers only to its own names, and with 421 to any other. They are the domains of the edge's site in front of
+it (`gateway.publicNames`).
+
 A remote runner's host sets its kinds in `remoteRunner.kinds.<kind>`: `gateway` (what a session is: capabilities,
 view, times, tool lists), `runner` (what runs: user, caps, server, sidecars) and `endpoint` (published at
 `/<kind>/mcp`). The gateway takes them from that host's config, so a new runner needs only its own host's change
