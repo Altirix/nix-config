@@ -125,7 +125,7 @@ The MCP servers set their own (`homelab.mcp.servers.<name>`):
 | Servers | `timeout` | `requestsPerMinute` |
 |---|---|---|
 | KiCad projects, REA, memory, fdfdb, jlcpcb, digikey, paperless | `1h` | 120 |
-| fetch, searxng, time, context7, nixos | `2m` | 120 |
+| fetch, searxng, time, context7, nixos, victorialogs | `2m` | 120 |
 | playwright-chromium, playwright-firefox | `10m` | 120 |
 
 ```nix
