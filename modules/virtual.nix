@@ -9,6 +9,7 @@
     ./services/vgpu/guest.nix
     ./services/mcp
     ./services/balance
+    ./services/finance
     ./services/inventree
     ./services/bifrost
     ./services/code

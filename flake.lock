@@ -39,6 +39,28 @@
         "url": "https://github.com/addyosmani/agent-skills"
       }
     },
+    "contexthole": {
+      "inputs": {
+        "nixpkgs": [
+          "nix-packages",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798106186,
+        "narHash": "sha256-1bkYBJA9B/hWG3jL+6mv5y8f8ITBRfcdNtmE/W4aJxQ=",
+        "owner": "Altirix",
+        "repo": "ContextHole",
+        "rev": "c4e8be7102e56c195cc80e121231b311e785016f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "ContextHole",
+        "rev": "c4e8be7102e56c195cc80e121231b311e785016f",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1789760033,
@@ -136,15 +158,16 @@
     },
     "nix-packages": {
       "inputs": {
+        "contexthole": "contexthole",
         "nixpkgs": "nixpkgs",
         "switchboard": "switchboard"
       },
       "locked": {
-        "lastModified": 1797881347,
-        "narHash": "sha256-1rFN2h5OYYowFYY96Su74ZqJPsHSzxo6OSRw1twpOIc=",
+        "lastModified": 1798117783,
+        "narHash": "sha256-Py5LyYQPpeKayinDGfw/8uu4lgaIPMkJMYoIP7G+SIQ=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "ba1c0a1bf4efebc06e1c79395fc8845e5031fd9a",
+        "rev": "ef7b5a9382c2eab129f862b4294e716a6aaa29f5",
         "type": "github"
       },
       "original": {

@@ -63,6 +63,7 @@ in
       browser.description = "The MCP playwrights' screens";
       chat.description = "Open WebUI";
       code.description = "T3 Code, coding agents";
+      finance.description = "Investments";
       inventree.description = "Parts and stock";
       ntfy.description = "Phone alerts";
       paperless.description = "Documents";
@@ -140,6 +141,13 @@ in
     # aren't in Kanidm too.
     balance = {
       domains = [ "balance.peacocks.me" ];
+      https = true;
+      from = [ "balance" ];
+    };
+
+    # modules/services/finance, on Balance's VM. The app asks for Kanidm sign-in itself.
+    finance = {
+      domains = [ "finance.peacocks.me" ];
       https = true;
       from = [ "balance" ];
     };
