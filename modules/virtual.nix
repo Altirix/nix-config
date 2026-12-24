@@ -10,6 +10,7 @@
     ./services/mcp
     ./services/balance
     ./services/contexthole
+    ./services/finance
     ./services/inventree
     ./services/bifrost
     ./services/code

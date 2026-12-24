@@ -42,6 +42,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/monitoring/README.md](modules/services/monitoring/README.md) | logs, metrics, Grafana and alerts: what each host sends, how to read it |
 | [modules/services/balance/README.md](modules/services/balance/README.md) | Balance: set up, values, backups |
 | [modules/services/contexthole/README.md](modules/services/contexthole/README.md) | ContextHole: the trap on its own server, the dashboard VM, setting both up |
+| [modules/services/finance/README.md](modules/services/finance/README.md) | Finance: set up, backups, restore |
 | [modules/services/partdb/README.md](modules/services/partdb/README.md) | Part-DB |
 | [modules/services/inventree/README.md](modules/services/inventree/README.md) | InvenTree |
 | [modules/services/bifrost/README.md](modules/services/bifrost/README.md) | Bifrost, one API for every model provider |
