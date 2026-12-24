@@ -3,8 +3,8 @@ self:
 
 # modules/services/home and the sso gateway's landing as ionos-de runs them, reached from `client`: the start page has
 # a tile for each https site but those turned off, a site's links in a group of its own, and is reached only through
-# its site. Kanidm's list of apps sends the browser to the start page, its other pages pass through. `auth` stands in
-# for Kanidm.
+# its site. Kanidm's list of apps sends the browser to the start page, its other pages pass through, but for its stylesheet, which is
+# the pixel look's. `auth` stands in for Kanidm.
 let
   names = [ "home.test" "auth.test" "app.test" "hidden.test" ];
 in
@@ -19,6 +19,7 @@ in
         ../modules/services/web
         ../modules/services/sso/gateway.nix
         ../modules/services/home
+        ../modules/services/look
       ];
       # As on the real host: modules/packages.nix.
       _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
@@ -106,6 +107,7 @@ in
 
   testScript = { nodes, ... }: ''
     import json
+    import re
 
     port = ${toString nodes.edge.homelab.home.port}
 
@@ -159,5 +161,20 @@ in
             assert status == 200 and body.strip() == "kanidm", (path, status, body)
             auth.succeed(f"grep -qF 'GET {path} ' /var/log/nginx/access.log")
         auth.fail("grep -qF 'GET /ui/apps ' /var/log/nginx/access.log")
+
+    with subtest("look: Kanidm's stylesheet is the theme's, and every file it names is there"):
+        status, headers, css = get("https://auth.test/pkg/override.css")
+        assert status == 200 and "content-type: text/css" in headers, (status, headers)
+        paths = set(re.findall(r'url\("(/look/[^"]+)"\)', css))
+        assert {"/look/random/background.png", "/look/random/crab.png"} <= paths, paths
+        for path in sorted(paths):
+            status = client.succeed(f"curl -ksS -o /tmp/body -w '%{{http_code}} %{{content_type}}' https://auth.test{path}")
+            assert status in ("200 image/png", "200 font/woff2"), (path, status)
+        # Another site of the host does not have it.
+        assert get("https://app.test/look/theme.json")[0] == 404
+
+    with subtest("look: the crab is a random one"):
+        sums = client.succeed("for i in $(seq 40); do curl -ksS https://auth.test/look/random/crab.png | sha256sum; done")
+        assert len(set(sums.split("\n"))) > 3, sums
   '';
 }

@@ -26,6 +26,11 @@ in
         the sign-ins of the sites are as before. null keeps the list.
       '';
     };
+    look = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Kanidm's pages in the lab's pixel look (modules/services/look), in place of its own.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -40,6 +45,8 @@ in
       from = [ cfg.server ];
     };
 
+    homelab.look.sites = lib.optional cfg.look site;
+
     services.nginx.virtualHosts.${site} = {
       extraConfig = builtins.readFile ./config/well-known.conf;
       # Kanidm sends a browser to its list of apps after signing in, and when it opens the sign-in page signed in. A
@@ -51,6 +58,11 @@ in
         }
         return 302 ${cfg.landing};
       '';
+      # The stylesheet Kanidm loads last, empty in its package and at a path fixed when it is built.
+      locations."= /pkg/override.css" = lib.mkIf cfg.look {
+        alias = "${config.homelab.look.package}/share/pixel-theme/kanidm.css";
+        extraConfig = "expires 5m;";
+      };
     };
 
     homelab.web.sso = {
