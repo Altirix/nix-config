@@ -18,11 +18,21 @@
       groups = [ "balance_users" ];
       secretsFile = ../../../secrets/balance-sso.yaml;
     };
+    # Finance (modules/services/finance), on the balance host too, so its secret is in the same file. It reads the
+    # groups from the ID token.
+    apps.finance = {
+      title = "Finance";
+      url = "https://finance.peacocks.me";
+      redirectPath = "/v1/session/callback";
+      groups = [ "finance_users" ];
+      scopes = [ "openid" "groups" ];
+      secretsFile = ../../../secrets/balance-sso.yaml;
+    };
     people.altirix = {
       displayName = "Altirix";
       # mcp_users: Kanidm sign-in for MCP (Claude's connectors and Claude Code). What it opens is set on Switchboard's
       # Scopes page, for the user's Kanidm id.
-      groups = [ "web_users" "balance_users" "switchboard_admins" "mcp_users" ];
+      groups = [ "web_users" "balance_users" "finance_users" "switchboard_admins" "mcp_users" ];
       # The Kanidm id (`kanidm person get altirix`, after deploying auth), so the MCP logs show the name.
       # uuid = "<id>";
     };

@@ -28,6 +28,7 @@ let
   tools = {
     nixos = "nix";
     context7 = "resolve-library-id";
+    fetch = "fetch";
     time = "get_current_time";
     memory = "read_graph";
     memory-t = "read_graph";
@@ -39,6 +40,8 @@ let
     digikey = "search_products";
     router = "export_info";
   };
+
+  page = pkgs.writeTextDir "index.html" "<html><head><title>mcp-test</title></head><body><h1>Hello from client</h1></body></html>";
 in
 {
   name = "mcp";
@@ -57,7 +60,10 @@ in
       # As on the real host: modules/packages.nix.
       _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
 
-      homelab.mcp.servers = lib.genAttrs enabled (_: { enable = true; }) // lib.mapAttrs
+      homelab.mcp.servers = lib.genAttrs enabled (_: { enable = true; }) // {
+        # The page it fetches is on the test network, a private address the server refuses by default.
+        fetch = { enable = true; args = [ "--allow-private-ips" ]; };
+      } // lib.mapAttrs
         (_: env: {
           enable = true;
           environment = lib.mkForce env;
@@ -79,11 +85,16 @@ in
       virtualisation.diskSize = 4096;
     };
 
-    # The agent.
+    # The agent, and a web page for the tools that fetch.
     client = {
       environment.systemPackages = [
         (pkgs.writers.writePython3Bin "mcp-call" { flakeIgnore = [ "E501" ]; } (builtins.readFile ./mcp-call.py))
       ];
+      services.nginx = {
+        enable = true;
+        virtualHosts.default.root = page;
+      };
+      networking.firewall.allowedTCPPorts = [ 80 ];
     };
   };
 
@@ -110,6 +121,7 @@ in
               # Its own graph: the default one's entity isn't there.
               ("read_graph", {}, "in namespace t"),
           ],
+          "fetch": [("fetch", {"url": "http://client/"}, "Hello from client")],
           "fdfdb": [
               ("search_part_number", {"part_number": "MT29F512G08EEHAF"}, "2CA40832A100"),
               ("search_flash_id", {"flash_id": "2C A4 08 32 A1 00"}, "MT29F512G08EEHAF"),
@@ -145,7 +157,8 @@ in
                   assert not result.get("isError") and expect in text, f"{name} {tool}: {text}"
 
       start_all()
-      client.wait_for_unit("multi-user.target")
+      client.wait_for_unit("nginx.service")
+      client.wait_for_open_port(80)
 
       # The router's export, as admin leaves it there over ssh.
       mcp.wait_until_succeeds("test -d /var/lib/router-export")
@@ -160,9 +173,9 @@ in
 
       with subtest("no server opens another over loopback"):
           curl = "${pkgs.curl}/bin/curl -sS --max-time 5 -o /dev/null"
-          target = f"http://127.0.0.1:{servers['nixos']['port']}/mcp"
+          target = f"http://127.0.0.1:{servers['fetch']['port']}/mcp"
           mcp.fail(f"runuser -u mcp-time -- {curl} {target}")
-          mcp.fail(f"runuser -u mcp-time -- {curl} http://mcp:{servers['nixos']['port']}/mcp")
+          mcp.fail(f"runuser -u mcp-time -- {curl} http://mcp:{servers['fetch']['port']}/mcp")
           # Anyone else on the VM still does (it's the router that keeps others out).
           mcp.succeed(f"{curl} {target}")
 

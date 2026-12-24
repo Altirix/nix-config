@@ -1,8 +1,9 @@
-# Balance (modules/services/balance), at balance.peacocks.me through the edge.
+# Balance (modules/services/balance), at balance.peacocks.me through the edge, and Finance (modules/services/finance), at
+# finance.peacocks.me.
 {
   system.stateVersion = "26.05";
 
-  # The API and the worker (Node), PostgreSQL and Caddy.
+  # Balance's API and worker and Finance's API (Node), PostgreSQL and Caddy.
   homelab.vm = {
     cpus = 2;
     memory = "2GiB";
@@ -19,6 +20,17 @@
       issuer = "https://auth.peacocks.me/oauth2/openid/balance";
       secretsFile = ../../../secrets/balance-sso.yaml;
     };
+  };
+
+  homelab.finance = {
+    enable = true;
+    url = "https://finance.peacocks.me";
+    sso = {
+      domain = "auth.peacocks.me";
+      # Balance's file: the same two hosts read both.
+      secretsFile = ../../../secrets/balance-sso.yaml;
+    };
+    prices.enable = true;
   };
 
   # Photos and PDFs of a group: 10 GiB, and room for that many files (Balance's defaults are 50 MiB and 500 files).

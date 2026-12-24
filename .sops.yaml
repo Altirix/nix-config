@@ -104,7 +104,7 @@ creation_rules:
         - *host_paperless
         - *host_mcp_data
 
-  # Balance's Kanidm client: the server sets it, Balance signs in with it.
+  # Balance's and Finance's Kanidm clients: the server sets them, the apps, on one host, sign in with them.
   - path_regex: ^secrets[\\/]balance-sso\.yaml$
     key_groups:
       - age:

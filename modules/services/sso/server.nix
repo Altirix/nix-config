@@ -109,13 +109,18 @@ in
           };
           groups = mkOption {
             type = types.listOf types.str;
-            description = "Groups whose members get the openid scope, so may sign in.";
+            description = "Groups whose members get `scopes`, so may sign in.";
+          };
+          scopes = mkOption {
+            type = types.listOf types.str;
+            default = [ "openid" ];
+            description = "Scopes the client may ask for. `groups` puts the person's groups in the ID token.";
           };
           secretsFile = mkOption {
             type = types.path;
             description = ''
               sops file with the client secret under the client's name. This host and the app's host read it, so
-              each app has its own file.
+              only apps of the same host share a file.
             '';
           };
         };
@@ -176,7 +181,7 @@ in
             displayName = a.title;
             originUrl = "${a.url}${a.redirectPath}";
             originLanding = "${a.url}/";
-            scopeMaps = lib.genAttrs a.groups (_: [ "openid" ]);
+            scopeMaps = lib.genAttrs a.groups (_: a.scopes);
           })
           cfg.apps // lib.mapAttrs
           (_: c: {

@@ -15,7 +15,7 @@ Kanidm, SSO for the lab, in two halves:
 | Client | For | Redirect |
 |---|---|---|
 | `mcp` (each gateway's `mcpAuth` site's `audience`) | Claude's connectors (claude.ai, the apps) and Claude Code, public (PKCE, no secret) | `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/...`, any `http://localhost:<port>/...` |
-| `<app>` (`apps`) | An app with its own OpenID Connect sign-in, such as `balance`. Secret in its own sops file. | `<url><redirectPath>` |
+| `<app>` (`apps`) | An app with its own OpenID Connect sign-in, such as `balance`. Secret in a sops file for each app host. | `<url><redirectPath>` |
 | `<gateway>-<site>` (`ionos-de-monitoring`, `ionos-de-partdb`) | that site's oauth2-proxy on the edge, browser sign-in, confidential | `https://<site>/oauth2/callback` |
 
 After sign-in Kanidm shows its list of apps (`/ui/apps`). The gateway sends the browser to `landing` instead, the
@@ -66,11 +66,11 @@ The edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-route
    sops secrets/sso.yaml   # ionos-de-monitoring: <it>, one per site
    ```
 
-   Each entry of `apps` reads its secret from its own file, so the app's host sees only its own:
+   Each entry of `apps` reads its secret from a file for the app's host, so the host sees only its own:
 
    ```sh
    openssl rand -base64 32 | tr -- '+/' '-_'
-   sops secrets/balance-sso.yaml   # balance: <it>
+   sops secrets/balance-sso.yaml   # balance: <it>, finance: <another>
    ```
 
    Deploy `auth` and `ionos-de` (either first), ACME gets the certificate.
