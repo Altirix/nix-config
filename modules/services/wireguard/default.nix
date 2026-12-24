@@ -33,6 +33,11 @@ let
         default = false;
         description = "Use a preshared key, read from wireguard-psk-<peer> in `keyFile`.";
       };
+      internetOnly = mkOption {
+        type = types.bool;
+        default = false;
+        description = "The peer opens nothing to other peers or the networks they route, only to the internet (`egress`).";
+      };
     };
   };
 
@@ -82,6 +87,7 @@ let
 
   tunnelAddresses = map (a: lib.head (lib.splitString "/" a)) (lib.filter (a: !lib.hasInfix ":" a) cfg.address);
 
+  internetOnly = lib.concatMap (p: p.allowedIPs) (lib.attrValues (lib.filterAttrs (_: p: p.internetOnly) cfg.peers));
   pskPeers = lib.attrNames (lib.filterAttrs (_: p: p.presharedKey) cfg.peers);
 in
 {
@@ -206,6 +212,12 @@ in
     boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
     networking.firewall.filterForward = true;
     networking.firewall.extraForwardRules = lib.mkMerge [
+      # First, so the accept for peers below doesn't take them.
+      (lib.mkBefore (lib.concatMapStrings
+        (address: builtins.replaceStrings [ "@family@" "@address@" ]
+          [ (if lib.hasInfix ":" address then "ip6" else "ip") address ]
+          (withInterface ./config/internet-only.nft))
+        internetOnly))
       (withInterface ./config/allow-peers.nft)
       (lib.mkIf cfg.egress (withInterface ./config/allow-egress.nft))
     ];

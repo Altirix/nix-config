@@ -1,0 +1,2 @@
+# A peer with internetOnly opens nothing to the others or what they route. WireGuard ties the address to its key.
+iifname "@interface@" oifname "@interface@" @family@ saddr @address@ drop
