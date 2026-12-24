@@ -62,6 +62,6 @@ in
     trap_ip = "${nodes.trap.networking.primaryIPAddress}"
     other_ip = "${nodes.other.networking.primaryIPAddress}"
     dashboard_ip = "${nodes.dashboard.networking.primaryIPAddress}"
-    shared_key = "${lib.head (lib.splitString "\n" (builtins.readFile ../modules/system/keys/admin/id_ed25519.pub))}"
+    shared_key = "${lib.head (lib.splitString "\n" (builtins.readFile ../modules/system/keys/admin/desktop.pub))}"
   '' + builtins.readFile ./contexthole.py;
 }
