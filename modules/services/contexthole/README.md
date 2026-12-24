@@ -5,7 +5,7 @@ say what it does and have every option.
 
 | Item | Trap | Dashboard |
 |---|---|---|
-| Host | `hosts/decoy/trap`, a rented server. Not made until there is one. | `hosts/virtual/contexthole`, `10.100.4.10`, trap zone |
+| Host | `trap`, a rented server. It is in a private flake, not here (Private values). | `hosts/virtual/contexthole`, `10.100.4.10`, trap zone |
 | Settings | `modules/decoy.nix` | `homelab.contexthole` (this directory) |
 | Real SSH | Port 52022 | Port 22 |
 | It connects to | Nothing, except its provider's DHCP server and clock | The trap's port 52022, and the router for its time |
@@ -28,29 +28,76 @@ This repository is public. Never put these in it, in a pull request or in an iss
 The code of ContextHole is public, so the address is what an attacker needs to spot the trap. Both hosts have
 `homelab.ci.build = false`: CI pushes what it builds to a public cache, and these systems hold the address.
 
-Keep the values in a private repository, `Altirix/contexthole-site`, in `site.nix`:
+So the trap's host and the dashboard's values are in a private flake of their own, `contexthole-site`, on the deploy
+box or in a private repository. It takes everything else from this repository, and nothing here points to it.
+`flake.nix`:
 
 ```nix
 {
-  address = "203.0.113.7";
-  hostKey = "ssh-ed25519 AAAA...";
-  publicUrl = "http://tools.example.net";
-  adminKeys = [ "ssh-ed25519 AAAA... admin" ];
-  pullKeys = [ "ssh-ed25519 AAAA... pull" ];
+  inputs.nix-config.url = "github:Altirix/nix-config";
+
+  outputs = { nix-config, ... }:
+    let
+      site = import ./site.nix;
+    in
+    {
+      nixosConfigurations = {
+        trap = nix-config.inputs.nixpkgs.lib.nixosSystem {
+          specialArgs = { inputs = nix-config.inputs; nodes = nix-config.nixosConfigurations; };
+          modules = [
+            "${nix-config}/modules"
+            "${nix-config}/modules/decoy.nix"
+            ({ modulesPath, ... }: {
+              imports = [ (modulesPath + "/profiles/qemu-guest.nix") ];
+
+              nixpkgs.hostPlatform = "x86_64-linux";
+              system.stateVersion = "26.11";
+              networking.hostName = "trap";
+              # Oracle's serial console.
+              boot.kernelParams = [ "console=tty1" "console=ttyS0,115200" ];
+              homelab.storage = {
+                disks.root = "/dev/sda";
+                # With `bios` it starts from BIOS and from UEFI.
+                boot = { disks = [ "root" ]; bios = true; };
+              };
+
+              homelab.decoy.adminKeys = site.adminKeys;
+              services.contexthole = {
+                inherit (site) publicUrl;
+                send.keys = site.pullKeys;
+              };
+            })
+          ];
+        };
+
+        contexthole = nix-config.nixosConfigurations.contexthole.extendModules {
+          modules = [{
+            homelab.contexthole.trap = { inherit (site) address hostKey; };
+            sops.defaultSopsFile = ./secrets.yaml;
+          }];
+        };
+      };
+    };
 }
 ```
 
-Then add the input to `flake.nix`. `flake.lock` holds a commit and a hash, not the values:
+`site.nix`:
 
 ```nix
-contexthole-site = {
-  url = "git+ssh://git@github.com/Altirix/contexthole-site";
-  flake = false;
-};
+{
+  publicUrl = "http://tools.example.net";
+  adminKeys = [ "ssh-ed25519 AAAA... admin" ];
+  pullKeys = [ "ssh-ed25519 AAAA... pull" ];
+  # Known after the install.
+  address = null;
+  hostKey = null;
+}
 ```
 
-From then on, `nix flake check` and the weekly lock update need an SSH key that can read that repository. In CI, that
-is a read-only deploy key as an Actions secret, put in `~/.ssh` before Nix runs.
+Run `git add` for each new file, or Nix does not see it. Private keys never go in it, except encrypted with `sops`.
+
+From then on, deploy `contexthole` from the private flake. `homelab-deploy` uses this repository, where the VM has no
+values: it would stop the dashboard.
 
 ## Set up the dashboard
 
@@ -97,55 +144,22 @@ Do not clean a server that was taken over. Terminate it with its boot volume, an
 ## Set up the trap
 
 The steps are for Oracle's free AMD server (`VM.Standard.E2.1.Micro`: a share of one core, 1 GB of memory). The
-install, the update and the reboot ran on a test VM with 1 GB. Nobody has run them at Oracle yet. Another provider works the same way if it has a firewall outside the server that can block outbound traffic. Ask the provider
+install, the update and the reboot ran on a test VM with 1 GB. Nobody has run them at Oracle yet. Another
+provider works the same way if it has a firewall outside the server that can block outbound traffic. Ask the provider
 first if it allows honeypots.
 
 ### 1. The keys and the host
 
-Make two keys on the deploy box. Use them nowhere else:
+Make two keys on the deploy box. Use them nowhere else. They have no passphrase, because the installer and the
+dashboard use them on their own:
 
 ```sh
-ssh-keygen -t ed25519 -C admin -f ~/.ssh/trap
-ssh-keygen -t ed25519 -N "" -C pull -f ./contexthole-pull
+ssh-keygen -t ed25519 -N "" -C admin -f ~/.ssh/trap
+ssh-keygen -t ed25519 -N "" -C pull -f ~/.ssh/contexthole-pull
 ```
 
-The public halves go in `site.nix`. The private half of `contexthole-pull` goes in the secrets of the dashboard as
-`contexthole-pull-key`. First add the VM's age key and a rule for the file to `.sops.yaml`
-([README.md](../../../README.md#secrets)):
-
-```sh
-sops hosts/virtual/contexthole/secrets.yaml
-```
-
-Make `hosts/decoy/trap/default.nix`:
-
-```nix
-{ inputs, modulesPath, ... }:
-let
-  site = import "${inputs.contexthole-site}/site.nix";
-in
-{
-  imports = [ (modulesPath + "/profiles/qemu-guest.nix") ];
-
-  nixpkgs.hostPlatform = "x86_64-linux";
-  system.stateVersion = "26.11";
-  # Oracle's serial console.
-  boot.kernelParams = [ "console=tty1" "console=ttyS0,115200" ];
-  homelab.storage = {
-    disks.root = "/dev/sda";
-    # With `bios` it starts from BIOS and from UEFI.
-    boot = { disks = [ "root" ]; bios = true; };
-  };
-
-  homelab.decoy.adminKeys = site.adminKeys;
-  services.contexthole = {
-    inherit (site) publicUrl;
-    send.keys = site.pullKeys;
-  };
-}
-```
-
-Run `git add hosts/decoy/trap`, or Nix does not see it.
+Make the private flake (Private values). `~/.ssh/trap.pub` goes in `adminKeys` and `~/.ssh/contexthole-pull.pub` in
+`pullKeys`. Run the commands below from its directory.
 
 ### 2. The server at Oracle
 
@@ -154,8 +168,8 @@ Run `git add hosts/decoy/trap`, or Nix does not see it.
 2. Make a new VCN with one public subnet and no IPv6. Do not peer it with another network.
 3. In the subnet's security list, let in only TCP 22 from your own address. Keep the outbound rule until the install is
    done. Use no network security group: Oracle adds its rules to those of the security list.
-4. Make the instance: Ubuntu 24.04 Minimal, `VM.Standard.E2.1.Micro`, a public IPv4 address, `~/.ssh/trap.pub` as its key, no
-   initialization script.
+4. Make the instance: Ubuntu 24.04 Minimal, `VM.Standard.E2.1.Micro`, a public IPv4 address, `~/.ssh/trap.pub`
+   as its key, no initialization script.
 5. Under **Instance metadata service**, allow **Version 2 only**.
 6. Check the disk. It must be `/dev/sda`, and the boot volume must be attached as paravirtualized. With iSCSI, the
    host's firewall can cut the server off from its own disk.
@@ -199,37 +213,50 @@ Do it in this order.
      ForwardAgent no
    ```
 
-4. Test Oracle's firewall alone. This takes the host's own firewall down until the reboot. `curl` must fail:
+4. Test Oracle's firewall alone. This takes the host's own firewall down until the reboot. `curl` must say
+   that the connection timed out:
 
    ```sh
    ssh trap 'sudo nft delete table inet decoy-machine; curl -m 10 https://1.1.1.1; sudo reboot'
    ```
 
-5. Only when `curl` failed, let in TCP 22, 23, 80, 443, 5432 and 8080 from everywhere.
+5. Only when it timed out, let in TCP 22, 23, 80, 443, 5432 and 8080 from everywhere.
 
 ### 5. The dashboard
 
-1. Read the trap's host key and put it in `site.nix`:
+The trap also works without it, and keeps its log until the dashboard fetches it. Set the VM up first (Set up the
+dashboard).
+
+1. Read the trap's host key. Put it in `site.nix` with the address:
 
    ```sh
    ssh trap cat /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-2. Give the dashboard the values, in `hosts/virtual/contexthole/default.nix`:
-
-   ```nix
-   { inputs, ... }:
-   {
-     homelab.contexthole.trap = {
-       inherit (import "${inputs.contexthole-site}/site.nix") address hostKey;
-     };
-   }
-   ```
-
-3. Deploy it:
+2. Read the VM's age key. Put it in `.sops.yaml` of the private flake, next to your own from this repository's
+   `.sops.yaml`:
 
    ```sh
-   homelab-deploy switch contexthole
+   ssh-keyscan -t ed25519 contexthole.labs.internal | nix run nixpkgs#ssh-to-age
+   ```
+
+   ```yaml
+   creation_rules:
+     - path_regex: secrets\.yaml$
+       age: age1...yours,age1...the-vm
+   ```
+
+3. Put the private half of `~/.ssh/contexthole-pull` in `secrets.yaml` as `contexthole-pull-key`, a block with `|`:
+
+   ```sh
+   sops secrets.yaml
+   ```
+
+4. Deploy the VM:
+
+   ```sh
+   git add -A
+   nixos-rebuild switch --flake .#contexthole --target-host admin@contexthole.labs.internal --sudo
    ```
 
 ## Memory on a 1 GB server
@@ -248,9 +275,11 @@ disk. When all of that is full, the kernel stops the trap first and SSH stays.
 ## Update the trap
 
 The trap downloads nothing, so it does not update itself. `homelab-deploy` does not know it. Update it after each
-weekly lock update, or its kernel gets old. The deploy box builds the system and copies it over:
+weekly lock update, or its kernel gets old. The deploy box builds the system and copies it over. Run this in the private
+flake:
 
 ```sh
+nix flake update nix-config
 nixos-rebuild boot --flake .#trap --target-host trap --sudo
 ssh trap sudo reboot
 ```

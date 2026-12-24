@@ -18,7 +18,7 @@ compute/<name>/            the three incus + ceph hypervisors
   storage.nix              disks, boot, ceph disks, zpools
   networking.nix           trunk interface, VLAN ids/addresses, mesh links/nodeId
   hardware-configuration.nix
-decoy/trap/                the ContextHole trap on a rented server, not made until there is one (see modules/services/contexthole/README.md)
+(decoy)                    the ContextHole trap on a rented server is in a private flake, not here (see modules/services/contexthole/README.md)
 edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
