@@ -3,6 +3,7 @@
     "docs": { "type": "http", "url": "https://mcp.peacocks.me/docs/mcp" },
     "hw": { "type": "http", "url": "https://mcp.peacocks.me/hw/mcp" },
     "lab": { "type": "http", "url": "https://mcp.peacocks.me/lab/mcp" },
+    "logs": { "type": "http", "url": "https://mcp.peacocks.me/logs/mcp" },
     "web": { "type": "http", "url": "https://mcp.peacocks.me/web/mcp" }
   }
 }

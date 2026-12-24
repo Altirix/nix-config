@@ -44,6 +44,26 @@ with subtest("the sender's journal reaches VictoriaLogs"):
         timeout=180,
     )
 
+with subtest("agents read the logs over MCP, and the server reaches nothing but the query port"):
+    collector.wait_for_unit("mcp-victorialogs.service")
+    collector.wait_for_open_port(8119)
+    calls = [
+        ["tools/list", {}],
+        ["tools/call", {"name": "query", "arguments": {
+            "query": "_HOSTNAME:sender SYSLOG_IDENTIFIER:\"monitoring-test\"", "start": "2020-01-01T00:00:00Z", "limit": 5}}],
+    ]
+    out = json.loads(sender.succeed(f"mcp-call http://collector:8119/mcp {shlex.quote(json.dumps(calls))}"))
+    tools = {t["name"] for t in out["results"][0]["tools"]}
+    assert {"query", "hits", "streams", "documentation"} <= tools and "flags" not in tools, tools
+    answer = "\n".join(c.get("text", "") for c in out["results"][1]["content"])
+    assert not out["results"][1].get("isError") and "hello-from-sender" in answer, answer
+    # As the server's user: the query port answers, VictoriaLogs itself (which also takes writes) is out of reach.
+    as_server = "runuser -u mcp-victorialogs -- curl -sf -o /dev/null -m 10"
+    collector.succeed(f"{as_server} 'http://127.0.0.1:9427/select/logsql/query?query=*&limit=1'")
+    collector.succeed("curl -sf -o /dev/null http://127.0.0.1:9429/health", "curl -sf -o /dev/null http://127.0.0.1:8428/health")
+    for port in (9429, 8428):
+        collector.fail(f"{as_server} http://127.0.0.1:{port}/health")
+
 with subtest("the sender's metrics reach VictoriaMetrics, named after the host"):
     collector.wait_until_succeeds(
         "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode 'query=up{job=\"node\",instance=\"sender\"}'"

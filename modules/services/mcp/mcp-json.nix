@@ -3,7 +3,7 @@
 # `nix build .#mcp-json && install -m 644 result .mcp.json`, the lint check fails when the two differ.
 { lib, writeText, nodes }:
 let
-  site = nodes.ionos-de.config.homelab.web.sites.mcp;
+  site = (import ../web/sites.nix { inherit (nodes.ionos-de) config; inherit lib nodes; }).sites.mcp;
   base = "https://${lib.head site.domains}";
 
   profiles = lib.attrNames (lib.filterAttrs (_: p: p.combined) site.mcpAuth.profiles);

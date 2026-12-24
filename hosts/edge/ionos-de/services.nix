@@ -4,6 +4,8 @@
 { config, nodes, ... }:
 
 let
+  monitoring = nodes.monitoring.config;
+  victorialogs = monitoring.homelab.mcp.servers.victorialogs;
   # A host's Switchboard portal (modules/services/switchboard), for an sso site.
   portal = host:
     let c = nodes.${host}.config; in
@@ -110,6 +112,11 @@ in
       domains = [ "mcp.peacocks.me" ];
       https = true;
       from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
+      # The logs' server on the monitoring VM. Named here rather than through `from`, which would bring Grafana, that
+      # VM's own site, along.
+      locations."/victorialogs/mcp" = "http://${monitoring.homelab.labs.address}:${toString victorialogs.port}${victorialogs.endpoint}";
+      mcp = [ "/victorialogs/mcp" ];
+      limits."/victorialogs/mcp" = { inherit (victorialogs) timeout requestsPerMinute; };
       audit = true;
       mcpAuth = {
         # Kanidm's client `mcp` (homelab.sso.gateway), and the hub's check and prefix.
@@ -135,6 +142,13 @@ in
           lab = {
             description = "The router's config, read-only";
             data = true;
+          };
+          # Its own too: every log of the lab, other clients' tool calls with arguments and results among them. Its
+          # server is a location of this site (above), so its profile is named here.
+          logs = {
+            description = "Every log of the lab, read-only";
+            data = true;
+            paths = [ "/victorialogs/mcp" ];
           };
         };
       };
