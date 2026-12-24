@@ -127,6 +127,23 @@ sops hosts/<group>/<name>/secrets.yaml
 Login is key-only as `admin`, every `modules/system/keys/admin/*.pub` is authorized on every
 host and no host builds without one. There is no root or console password.
 
+The admin devices are `desktop` and `laptop`. Each has an ssh key and a certificate for the Incus UI
+(`modules/compute/incus-ui-*.crt`). For sops:
+
+| Device | Key in `.sops.yaml` | Where sops finds it |
+|---|---|---|
+| `desktop` | An age key | `%APPDATA%\sops\age\keys.txt` in Windows, WSL's `SOPS_AGE_KEY_FILE` points at it (set by hand) |
+| `laptop` | Its ssh key, the line in `laptop.pub` | `~/.ssh/id_ed25519`, sops' default, so nothing to set. It reads the file, not the ssh agent. A passphrase is asked for once, until WSL stops (`modules/wsl/scripts/sops-ssh-key.sh`) |
+
+To remove a lost device, from another admin device:
+
+1. Remove its WireGuard peer on the router (Altirix/Mikrotik, Admin tunnel).
+2. Delete its `.pub`, its `.crt` with the line in `modules/compute.nix`, and its lines in `.sops.yaml`.
+3. Run `sops updatekeys` as above, commit, and deploy every host.
+4. Remove its certificate on a hypervisor, a deploy only adds them: `incus config trust list`, then
+   `incus config trust remove <fingerprint>`.
+5. Replace the value of every secret it could read. The old files stay in git's history, and its key still opens them.
+
 ## Install and deploy
 
 ```sh

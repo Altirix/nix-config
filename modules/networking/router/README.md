@@ -106,10 +106,10 @@ Do this once. The router needs these items:
 | Item | Value |
 |---|---|
 | A certificate authority, and a certificate that it signed for `10.10.0.1` | The service `www-ssl` uses the certificate |
-| Service `www-ssl` | On, and only from home (`10.10.0.0/24`) |
+| Service `www-ssl` | On, and only from home (`10.10.0.0/24`) and the admin tunnel (`10.91.0.0/24`, Altirix/Mikrotik) |
 | A firewall rule in the chain `input` | Accepts ssh (22) and `www-ssl` (443) from `VLAN 10 HomeNet`. Without it the router drops both, because HomeNet is not in the list `LAN` |
 | A group for this tool | Policies `read`, `write`, `api` and `rest-api` only. The REST service logs in through the API, so it needs both |
-| A user in that group | Allowed from home only, with a password from `openssl rand -hex 32` |
+| A user in that group | Allowed from home and the admin tunnel only, with a password from `openssl rand -hex 32` |
 
 The group has no `sensitive` and no `policy`. So the user cannot read keys or passwords, and cannot change users.
 It has no `ssh` also, so an ssh login as this user fails. The tool uses ssh as `admin`, for the export only.
@@ -130,10 +130,10 @@ These commands were not run on the router yet. Run them one at a time, and look 
    /certificate sign router-ca
    /certificate add name=router-rest common-name=10.10.0.1 subject-alt-name=IP:10.10.0.1 key-usage=digital-signature,key-encipherment,tls-server days-valid=3650
    /certificate sign router-rest ca=router-ca
-   /ip service set www-ssl certificate=router-rest available-from=10.10.0.0/24 disabled=no
+   /ip service set www-ssl certificate=router-rest available-from=10.10.0.0/24,10.91.0.0/24 disabled=no
    /ip firewall filter add chain=input action=accept protocol=tcp dst-port=22,443 in-interface="VLAN 10 HomeNet" comment="home: ssh and REST to the router" place-before=[find comment="VLAN10 WinBox"]
    /user group add name=nix-config policy=read,write,api,rest-api
-   /user add name=nix-config group=nix-config address=10.10.0.0/24 password=<the password>
+   /user add name=nix-config group=nix-config address=10.10.0.0/24,10.91.0.0/24 password=<the password>
    /certificate export-certificate router-ca file-name=router-ca type=pem
    ```
 
