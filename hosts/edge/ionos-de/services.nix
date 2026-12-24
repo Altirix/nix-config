@@ -119,11 +119,11 @@ in
       # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
       # the web with tools that push to git: a page an agent reads must not steer a push.
       profiles = {
-        web = [ "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
+        web = [ "/context7/mcp" "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
         hw = [ "/kicad/*" "/jlcpcb/mcp" "/fdfdb/mcp" ]
           ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
         rea = [ "/rea/*" ];
-        docs = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
+        docs = [ "/nixos/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
         # Every log of the lab, other clients' tool calls with arguments and results among them.
         logs = [ "/victorialogs/mcp" ];
       };

@@ -10,6 +10,8 @@
   };
 
   homelab.mcp.servers = {
+    # Library docs: text from the internet, so it is kept from the tokens and keys on mcp-data.
+    context7 = { enable = true; public = true; };
     fetch = { enable = true; public = true; };
     searxng = { enable = true; public = true; };
   };

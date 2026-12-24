@@ -17,7 +17,6 @@
 
   homelab.mcp.servers = {
     nixos = { enable = true; public = true; };
-    context7 = { enable = true; public = true; };
     time = { enable = true; public = true; };
     memory = { enable = true; public = true; };
     fdfdb = { enable = true; public = true; };
