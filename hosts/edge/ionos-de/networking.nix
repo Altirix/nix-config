@@ -20,19 +20,23 @@
         publicKey = "MLTrLJxPhjRheNYPav6FUjTwHHIS9pSnvpS62uc++l8=";
         allowedIPs = [ "10.0.0.3/32" "10.10.0.0/24" "10.100.0.0/16" ];
       };
+      # Every device is internetOnly: this tunnel is their way out to the internet. The lab, home and management are
+      # behind the router's own tunnel, wg-admin (Altirix/Mikrotik, Admin tunnel).
       main-pc = {
         publicKey = "Be4XOH/XrF5HPGTzQhfNcOn2sIHT3kh7Ni4NLeHW6y4=";
         allowedIPs = [ "10.0.0.2/32" ];
+        internetOnly = true;
       };
       phone = {
         publicKey = "nAeufOnk9k8zdXCchl+ohJx/re4E5uXMSyQUbNnmbAc=";
         allowedIPs = [ "10.0.0.4/32" ];
+        internetOnly = true;
       };
       portable-pc = {
         publicKey = "mQJ8YqJk1EGf6IO07PoyNa8PciAlQT9pWIQizvyV0Gc=";
         allowedIPs = [ "10.0.0.5/32" ];
+        internetOnly = true;
       };
-      # Out to the internet from here. It reaches the lab over the router's wg-admin (Altirix/Mikrotik, Admin tunnel).
       laptop = {
         publicKey = "9A48SpiqNnDQeSiW60PUcaH2YwzHvHvVZzcT21szqng=";
         allowedIPs = [ "10.0.0.6/32" ];
