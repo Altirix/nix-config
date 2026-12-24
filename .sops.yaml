@@ -25,7 +25,7 @@ keys:
 
   - &host_dls age17lhpf7t5av07y4d85cjt9rn5nut4m5qnc59xs88eg76xeh8ugg5s6amk8t # Nvidia DLS
   - &host_mcp_data age15t5rf2zahu0a8dd99knu9sj5t7nhfnu4tutt8pxyx5v8krmdugusnusj86 # MCP data (was mcp)
-  - &host_mcp_sandbox age1uyv9yrzamhxlt3ejdutkuhz65jrwgg2zn4cm8y4km4vex3kgf57qrk97p3 # MCP sandbox: REA, KiCad, Switchboard (was rea)
+  - &host_mcp_sandbox age1560vnp0m9yx079v68z436j6v2gf34r2fpuqul4xpsleqfkkrsc4qpa3kgg # MCP sandbox: REA, KiCad, Switchboard (was rea)
   - &host_auth age1fhr9ufh7p5g9tmj5e5nq5wg38xqpt3gw3sc6dghd3my3p3cqt4qsgjdlqw # Kanidm Auth
   - &host_monitoring age15ahlqk9gs90z550knyv5pyfvalj9g7wqpej5kmeu73jcn35sqg5quja7s5 # Monitoring (VictoriaLogs, VictoriaMetrics, Grafana)
   - &host_paperless age13603y8jh0jhspm2pfu8my20qzz74dewsfexvg0gm6e9pxzpp4pesa9drpv # Paperless
