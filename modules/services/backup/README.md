@@ -109,7 +109,8 @@ creation_rules:
   - path_regex: ^hosts[\\/]virtual[\\/]partdb[\\/]secrets\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_partdb
 ```
 
