@@ -4,7 +4,7 @@ self:
 # modules/decoy.nix as the trap and modules/services/contexthole as its dashboard: the log arrives, and neither machine
 # reaches more than it should.
 let
-  keys = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
+  keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
   common = [
     self.inputs.sops-nix.nixosModules.sops
     ../modules/services/monitoring
