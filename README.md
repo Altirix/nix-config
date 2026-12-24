@@ -101,7 +101,7 @@ before the push, or on a branch against where it left `main`.
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
-| `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, a break-in on the trap reaches no other machine |
+| `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 
@@ -126,6 +126,23 @@ sops hosts/<group>/<name>/secrets.yaml
 
 Login is key-only as `admin`, every `modules/system/keys/admin/*.pub` is authorized on every
 host and no host builds without one. There is no root or console password.
+
+The admin devices are `desktop` and `laptop`. Each has an ssh key and a certificate for the Incus UI
+(`modules/compute/incus-ui-*.crt`). For sops:
+
+| Device | Key in `.sops.yaml` | Where sops finds it |
+|---|---|---|
+| `desktop` | An age key | `%APPDATA%\sops\age\keys.txt` in Windows, WSL's `SOPS_AGE_KEY_FILE` points at it (set by hand) |
+| `laptop` | Its ssh key, the line in `laptop.pub` | `~/.ssh/id_ed25519`, sops' default, so nothing to set. It reads the file, not the ssh agent. A passphrase is asked for once, until WSL stops (`modules/wsl/scripts/sops-ssh-key.sh`) |
+
+To remove a lost device, from another admin device:
+
+1. Remove its WireGuard peer on the router (Altirix/Mikrotik, Admin tunnel).
+2. Delete its `.pub`, its `.crt` with the line in `modules/compute.nix`, and its lines in `.sops.yaml`.
+3. Run `sops updatekeys` as above, commit, and deploy every host.
+4. Remove its certificate on a hypervisor, a deploy only adds them: `incus config trust list`, then
+   `incus config trust remove <fingerprint>`.
+5. Replace the value of every secret it could read. The old files stay in git's history, and its key still opens them.
 
 ## Install and deploy
 

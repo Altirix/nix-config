@@ -12,7 +12,7 @@ let
   inherit (lib) mkOption types;
 in
 {
-  imports = [ ./. ../web/publish.nix ./grafana.nix ./alerts.nix ./router.nix ];
+  imports = [ ./. ../web/publish.nix ./grafana.nix ./alerts.nix ./router.nix ./honeypot.nix ];
 
   options.homelab.monitoring.collector = {
     enable = lib.mkEnableOption "the collector: VictoriaLogs, VictoriaMetrics, Grafana and vmalert";
