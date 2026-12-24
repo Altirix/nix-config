@@ -9,11 +9,13 @@ let
 
   # The gateways' sso sites, client -> { title; groups; domain; }.
   siteClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.ssoClients) { } cfg.gateways;
-  # The groups sites and `mcp` use, and web_users (sso sites' default) even before one does. Kanidm's module
-  # refuses people in any other, a typo fails the build.
+  # The gateways' `mcpAuth` sites, client -> { scopes; group; } (homelab.web.mcpScopes).
+  mcpClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.mcpScopes) { } cfg.gateways;
+  # The groups sites, apps and MCP clients use, and web_users (sso sites' default) even before one does. Kanidm's
+  # module refuses people in any other, a typo fails the build.
   groups = lib.unique ([ "web_users" ] ++ lib.concatMap (c: c.groups) (lib.attrValues siteClients)
     ++ lib.concatMap (a: a.groups) (lib.attrValues cfg.apps)
-    ++ lib.optional cfg.mcp "mcp_users");
+    ++ map (c: c.group) (lib.attrValues mcpClients));
 in
 {
   imports = [ ../web/publish.nix ../backup ];
@@ -70,8 +72,18 @@ in
             type = types.listOf types.str;
             default = [ "web_users" ];
             description = ''
-              Groups of the person: the groups that the `sso` sites of the gateways name, and mcp_users for MCP
-              (with `mcp`).
+              Groups of the person: the groups that the `sso` sites of the gateways, the apps and the MCP clients
+              name. What an MCP user opens is set on Switchboard's Scopes page.
+            '';
+          };
+          uuid = mkOption {
+            type = types.nullOr (types.strMatching "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+            default = null;
+            example = "00000000-0000-4000-8000-000000000001";
+            description = ''
+              The id that Kanidm gave the person, which its tokens carry as `sub` (`kanidm person get <name>` shows it,
+              after the first deploy). The gateways name the person by name, not by this id, in the MCP logs and
+              metrics (homelab.web.sso.names). null: they show the id.
             '';
           };
         };
@@ -119,10 +131,6 @@ in
         https://<domain>/oauth2/openid/<client>.
       '';
     };
-
-    # The clients MCP's OAuth sign-in needs (modules/services/mcp/README.md), ready before mcp.peacocks.me switches
-    # from bearer tokens.
-    mcp = lib.mkEnableOption "Kanidm's clients for MCP: mcp (Claude's connectors) and mcp-cli (Claude Code)";
   };
 
   config = lib.mkIf cfg.enable {
@@ -175,24 +183,23 @@ in
             originLanding = "${a.url}/";
             scopeMaps = lib.genAttrs a.groups (_: a.scopes);
           })
-          cfg.apps // lib.optionalAttrs cfg.mcp {
-          # Claude's connectors (claude.ai, the apps). Its secret is Kanidm's own, README.md.
-          mcp = {
+          cfg.apps // lib.mapAttrs
+          (_: c: {
+            # Each gateway's `mcpAuth` site: Claude's connectors and Claude Code, with PKCE and no secret, so one
+            # client serves both (modules/services/mcp/README.md). A member of the group gets Switchboard's
+            # scopes (`sb`, and `sb:<profile>` to hold a token to one profile), and the hub's Scopes page says which projects and profiles each user opens.
             displayName = "MCP";
-            originUrl = [ "https://claude.ai/api/mcp/auth_callback" "https://claude.com/api/mcp/auth_callback" ];
-            originLanding = "https://claude.ai/";
-            scopeMaps.mcp_users = [ "openid" ];
-          };
-          # Claude Code, PKCE without a secret and a callback on any localhost port.
-          mcp-cli = {
-            displayName = "MCP (Claude Code)";
             public = true;
             enableLocalhostRedirects = true;
-            originUrl = "http://localhost/callback";
-            originLanding = "http://localhost/";
-            scopeMaps.mcp_users = [ "openid" ];
-          };
-        };
+            originUrl = [
+              "https://claude.ai/api/mcp/auth_callback"
+              "https://claude.com/api/mcp/auth_callback"
+              "http://localhost/callback"
+            ];
+            originLanding = "https://claude.ai/";
+            scopeMaps.${c.group} = [ "openid" ] ++ c.scopes;
+          })
+          mcpClients;
       };
     };
 

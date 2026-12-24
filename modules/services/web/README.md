@@ -10,9 +10,9 @@ also get a certificate and check who gets in.
 | `default.nix` | nginx: the sites (`homelab.web`) |
 | `options.nix` | The options of `homelab.web` |
 | `sites.nix` | The sites with what their `from` hosts publish, and the names the other files share |
-| `oauth2-proxy.nix` | Sign-in for `sso` sites, token checks for `oauth` sites |
-| `agentgateway.nix` | The audit of MCP tool calls on `audit` sites |
-| `probe.nix` | A timer that checks each audited MCP endpoint (`scripts/mcp-probe.py`) |
+| `oauth2-proxy.nix` | Sign-in for `sso` sites |
+| `agentgateway.nix` | The audit of MCP tool calls on `audit` sites, and the question to the hub on `mcpAuth` sites |
+| `probe.nix` | A timer that checks each audited MCP endpoint and each `mcpAuth` hub (`scripts/mcp-probe.py`) |
 | `publish.nix` | What a lab host offers to a site (`homelab.publish`) |
 | `limits.nix` | The limits of one location, shared by sites and `homelab.publish` (Limits) |
 | `config/` | nginx snippets with `@name@` placeholders |
@@ -37,10 +37,8 @@ Each site is `homelab.web.sites.<name>`.
 | `default` | `false` | Answer requests that no other site claims. |
 | `maxBodySize` | `null` | nginx `client_max_body_size`, e.g. `"1g"`. |
 | `limits` | `{ }` | Limits of single `locations`, over what the `from` hosts publish (Limits). |
-| `tokens` | `null` | Clients with a bearer token each. `locations` answer 401 without a token. A list, or client to profile names. |
-| `profiles` | `{ }` | Named groups of `locations` prefixes for `tokens` clients (Profiles). |
 | `sso` | `null` | Kanidm sign-in in front of the site. `true`, or `{ title; groups; }`. `groups` default: `[ "web_users" ]`. |
-| `oauth` | `false` | `locations` need an OAuth access token (RFC 9728). No site uses it yet. |
+| `mcpAuth` | `null` | Switchboard's hub decides each request, for an OAuth access token or a scope key (MCP auth). Needs `audit` and `https`. |
 | `audit` | `false` | Send the MCP endpoints through agentgateway, which logs each tool call. |
 | `mcp` | `[ ]` | `locations` prefixes that are MCP endpoints. |
 | `mcpDeny` | `{ }` | Tools that agentgateway refuses for each MCP prefix. |
@@ -51,63 +49,108 @@ An assertion stops the build if a site has:
 
 - both `root` and `upstream`,
 - `https` without `domains`, or `https` with `address`,
-- `oauth` or `sso` without `https`,
-- more than one of `tokens`, `oauth` and `sso`,
+- `sso` without `https`, or both `sso` and `mcpAuth`,
+- `mcpAuth` without `audit` and `https`,
 - `upstreamCertificate` without an https `upstream` and `domains`,
 - a `from` host without a labs address, or one that publishes nothing,
 - two `from` hosts that publish the same prefix, more than one whole site, or different `maxBodySize` values,
-- a client in `tokens` with a profile that `profiles` does not define,
-- a `profiles` item that matches no location.
+- a profile path that matches no location, a location published in a profile that the site does not have, a profile
+  without locations, a combined profile with a location that is not MCP, or a profile that is both `web` and `data`,
+- an `mcpAuth.hub.prefix` that is not a location.
 
-## Profiles
+## MCP auth
 
-A profile is a named list of `locations` prefixes. `*` in an item matches any characters, `/` included. Give
-`tokens` as client to profile names, and each client reaches only the locations of its profiles.
+`mcpAuth` is MCP authorization (RFC 9728) for the site's `locations`. All of them go through agentgateway. Switchboard's
+hub (0.9) decides each request: its check opens a path when a scope of the caller holds it, a project or a profile. A
+caller brings one of these, in `Authorization`:
+
+| Credential | Who checks it | Identity (X-MCP-Client, logs) |
+|---|---|---|
+| An access token from `issuer`, `aud` = `audience`, with `scope` (`sb`) | The hub asks the issuer about it (token introspection) | The person's name (`sso.names`), else the token's `sub` |
+| A Switchboard scope key (`Bearer sbk_...`) | The hub, which keeps its hash | `scope:<name>` |
+
+| Answer | When |
+|---|---|
+| 401, with `WWW-Authenticate: Bearer resource_metadata=...` | No token, a bad or expired token, a token without `sb`, an unknown key |
+| 403 | No scope of the caller opens the path, or a token without `sb:<name>` of a user whose scopes mix the web with data or git |
+| 503 | The hub gets no answer from the issuer. Scope keys still work. |
+| 200 at `/.well-known/oauth-protected-resource/<path>` | The metadata: the issuer and the scopes to ask for. nginx answers it. |
+
+agentgateway asks the hub (`extAuthz`) with the credential and the path, and passes its answer on. nginx adds the address
+of the metadata to a 401. The edge holds no secret for it and no key of the issuer. The upstream never sees the token
+or the key. A client cannot set X-MCP-Client, X-Switchboard-Scope or X-Switchboard-User: the check's answer
+replaces them. Switchboard's projects (`hub.prefix`) get the scope and the user from the check.
 
 ```nix
-profiles = {
-  web = [ "/fetch/mcp" "/playwright-*/mcp" ];
-  docs = [ "/nixos/mcp" "/memory/*" ];
-};
-tokens = {
-  agent = [ "web" "docs" ];
-  laptop = [ "docs" ];
+mcpAuth = {
+  # The servers put themselves in them (homelab.mcp.servers.<name>.profile).
+  profiles = {
+    web.web = true;
+    docs.data = true;
+  };
+  # The host of the Switchboard gateway (modules/services/switchboard).
+  hub.host = "sandbox";
 };
 ```
 
-| Layer | What it does with a location outside the client's profiles |
+| Field | Default | Meaning |
+|---|---|---|
+| `audience` | `mcp` | The `aud` a token must have: the Kanidm client |
+| `issuer` | `homelab.web.sso.issuer` + `audience` | The issuer of the tokens. Clients are sent there. |
+| `scope` | `sb` | The OAuth scope a token must hold. The hub's `portal.identity.scope`. |
+| `group` | `mcp_users` | Kanidm gives `scope`, and `<scope>:<profile>` for each profile, to the members of this group ([sso/README.md](../sso/README.md)) |
+| `hub.host` | none | The host of the Switchboard gateway. It gives the next two. The hub takes its `mcpBase`, profiles and issuer from this site. |
+| `hub.check` | the portal of `hub.host` | The hub's scope check, on its portal listener |
+| `hub.prefix` | the gateway's `prefix` + `/`, else `/sb/` | The location of Switchboard's projects, the path of the hub's `mcpBase` |
+
+### Profiles
+
+A profile is a named set of `locations`, for the servers outside Switchboard. A server puts itself in one where it
+runs (`homelab.mcp.servers.<name>.profile`, published with the location). `paths` adds locations by hand: `*` in an
+item matches any characters, `/` included.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `paths` | `[ ]` | More prefixes, besides the published ones. Each must match a location. |
+| `combined` | `true` | Also serve its MCP endpoints as one, at `/<name>/mcp`. Tool names get the endpoint's name first: `searxng_search`. |
+| `web` | `false` | Its tools read untrusted web content. |
+| `data` | `false` | Its tools reach private data. |
+| `description` | the name | The text in Switchboard's scope form. |
+
+Rule: no scope mixes tools that read the web with tools that reach private data or push to git. A page that an agent
+reads can then not steer either. Switchboard refuses a scope with a `web` profile or a `web` kind (the browsers) and a
+`data` profile, a `data` kind or a project that pushes. The build refuses a profile with both.
+
+`homelab.web.switchboardProfiles` gives the profiles, with each combined endpoint. The hub named by `hub.host` sets
+`services.switchboard.gateway.profiles` from it, so the edge and the hub use the same paths.
+
+### Who opens what
+
+The owner sets it in Switchboard's portal (Scopes page), not here. Nothing on the edge or in Kanidm changes when a
+scope, a key or a user changes.
+
+| Caller | Steps |
 |---|---|
-| nginx | Answers 403. A map of client and prefix to allow (`config/token-scope-map.conf`). |
-| agentgateway | Refuses the request (`audit` sites). Each route has a CEL rule on the `x-web-user` header. |
+| A signed-in user | 1. agentgateway asks the hub with the token and the path. 2. The hub asks Kanidm if the token is good, and whose it is. 3. It finds the user's scope that opens the path. 4. The answer's `X-Switchboard-Scope` and `X-Switchboard-User` replace the client's. |
+| A scope key | 1. agentgateway asks the hub with the key and the path. 2. The hub finds the key's scope. 3. The answer's `X-Switchboard-Scope` and `X-Switchboard-User` (empty) replace the client's. |
 
-Two layers: agentgateway still refuses if the nginx map lets too much through.
+The hub sees the path as the client asked it. A user is the token's `sub`, a UUID in Kanidm: the Scopes page lists
+users by it (`kanidm person get <name>` shows it). The hub answers each request, so a removed key or scope stops at
+once. So does a user's sign-in that ends at Kanidm.
 
-`tokens` as a list gives each client every location, as before profiles.
+### One scope for each token
 
-Rule: no profile mixes tools that read the web (fetch, search, browsers) with tools that push to git (KiCad
-projects). A page that an agent reads can then not steer a push. A client can have both kinds of profile, but give
-that only to a client you trust with both.
+A token that names no scope reaches each scope of its user. When those scopes together mix the web with data or git,
+the hub refuses the token with 403 on every path. So a token must name one scope, as `sb:<name>`:
 
-## Add a client
-
-1. Make a token: `openssl rand -hex 32`.
-2. Add it to the host's secrets as `<site>-token-<client>`, e.g. `sops hosts/edge/ionos-de/secrets.yaml`, then
-   `mcp-token-bench: <hex>`.
-3. Add the client to the site's `tokens`, with its profiles: `bench = [ "hw" "docs" ];`.
-4. Deploy the host. nginx reloads with the new token.
-5. Give the token to the client only. Check that the access log names it: `journalctl -t nginx_access`.
-
-| Item | Rule |
+| Path | Scopes that the metadata tells the client to ask for |
 |---|---|
-| Secret name | `<site>-token-<client>`, e.g. `mcp-token-bench` |
-| Format | 64 hex characters. `tests/secret-formats.toml` checks each `-token-` key already. |
-| New pattern | Add a rule to `tests/secret-formats.toml` only for a secret name that no rule matches. |
-| Client name | Lower case letters, digits and `-`. It shows in the access log and in agentgateway's log. |
+| A path of a profile (`/docs/mcp`, `/time/mcp`) | `sb` and `sb:<profile>` |
+| A project (`/sb/<project>/mcp`) | `sb` |
 
-The host does not build if the secret is missing. A client with no profiles reaches nothing.
-
-OAuth is the next step. `oauth` sites take Kanidm access tokens in place of bearer tokens, and the log names the
-user. The option is ready, and no site uses it yet. Keep `tokens` until clients can sign in with OAuth.
+So make one scope on the Scopes page for each profile, with the profile's name (`web`, `docs`), and add the users to it. Each
+connector then gets a token for its own profile. Use a scope key for the projects of a user who has both `web` and
+`docs`.
 
 ## Limits
 
@@ -124,9 +167,9 @@ The MCP servers set their own (`homelab.mcp.servers.<name>`):
 
 | Servers | `timeout` | `requestsPerMinute` |
 |---|---|---|
-| KiCad, REA (Switchboard), memory, fdfdb, jlcpcb, digikey, paperless | `1h` | 120 |
+| Switchboard's projects (REA, KiCad, the browsers) | `1h` | none: Switchboard limits sessions |
+| memory, fdfdb, jlcpcb, digikey, paperless | `1h` | 120 |
 | fetch, searxng, time, context7, nixos, victorialogs | `2m` | 120 |
-| playwright-chromium, playwright-firefox (Switchboard) | `11m` | 120 |
 
 ```nix
 limits."/fetch/mcp" = { timeout = "1m"; requestsPerMinute = 30; };
@@ -134,7 +177,8 @@ limits."/fetch/mcp" = { timeout = "1m"; requestsPerMinute = 30; };
 
 Notes:
 
-- The rate limit has one bucket for each client (`X-Web-User`) on each route. The probe has its own.
+- The rate limit has one bucket for each credential (a token or a key) on each route. A new token starts a new bucket. The probe has its
+  own.
 - Past the limit, agentgateway answers HTTP 200 with a JSON-RPC error, "rate limit exceeded", and
   `x-ratelimit-*` headers.
 - A client's idle event stream (`GET`) closes after `timeout`. MCP clients open it again.
@@ -148,12 +192,11 @@ Notes:
 | `homelab.web.sites` | `{ }` | The sites (above). |
 | `homelab.web.sso.issuer` | none | The issuer of the `sso` clients. The SSO gateway sets it. |
 | `homelab.web.sso.secretsFile` | none | The sops file with the client secrets. The SSO gateway sets it. |
+| `homelab.web.sso.names` | `{ }` | A token's `sub` to the person's name, for X-MCP-Client. The SSO gateway sets it from the people's `uuid`. |
 | `homelab.web.ssoClients` | read-only | The clients that `sso` sites need, `<host>-<site>`. Kanidm reads them. |
-| `homelab.web.oauth.issuer` | none | The issuer for `oauth` sites. |
-| `homelab.web.oauth.clientId` | none | The client whose access tokens open `oauth` sites. |
-| `homelab.web.oauth.scopes` | `[ "openid" ]` | The scopes that `oauth` sites tell clients to ask for. |
-| `homelab.web.oauth.extraIssuers` | `{ }` | More issuers whose tokens count, issuer to client id. |
-| `homelab.web.probe.enable` | `false` | Check each audited MCP endpoint on a timer (Probe). |
+| `homelab.web.mcpScopes` | read-only | The scopes and group that `mcpAuth` sites need, by client. Kanidm reads them. |
+| `homelab.web.switchboardProfiles` | read-only | The profiles that Switchboard scopes can open. The hub reads them. |
+| `homelab.web.probe.enable` | `false` | Check each audited MCP endpoint and each `mcpAuth` hub on a timer (Probe). |
 | `homelab.web.probe.interval` | `"5min"` | Time between two checks. |
 | `homelab.web.probe.exclude` | `[ ]` | MCP prefixes not to check. `*` matches any characters. |
 
@@ -173,17 +216,13 @@ A lab host sets `homelab.publish`. The service modules fill it in. A site names 
 
 ## Secrets
 
-All are in `hosts/edge/ionos-de/secrets.yaml`, except the client secrets of `sso` sites.
+All are in `hosts/edge/ionos-de/secrets.yaml`, except the client secrets of `sso` sites. MCP auth needs none: the
+hub keeps the scope keys.
 
 | Key | For | Format |
 |---|---|---|
-| `<site>-token-<client>` | Each client in `tokens` | Hex. Make one with `openssl rand -hex 32`. |
-| `oauth2-proxy-cookie-secret` | `sso` and `oauth` sites | 32 bytes or more ([sso/README.md](../sso/README.md)) |
+| `oauth2-proxy-cookie-secret` | `sso` sites | 32 bytes or more ([sso/README.md](../sso/README.md)) |
 | `<host>-<site>` in `secrets/sso.yaml` | Each `sso` site | The client secret ([sso/README.md](../sso/README.md)) |
-
-The host does not build if a token secret is missing.
-
-To revoke a token, remove the client from `tokens` and remove its secret. To rotate a token, edit the secret only.
 
 ## Ports
 
@@ -191,31 +230,36 @@ To revoke a token, remove the client from `tokens` and remove its secret. To rot
 |---|---|---|
 | 80 | all, or `address` | nginx |
 | 443 | all | nginx, when a site has `https` |
-| 4180 and up | 127.0.0.1 | oauth2-proxy, one for each `sso` site, and one for all `oauth` sites |
-| 15100 | 127.0.0.1 | agentgateway, for `audit` sites |
-| 15020 | 127.0.0.1 | agentgateway statistics, for vmagent. Each series has the label `client` (X-Web-User) |
+| 4180 and up | 127.0.0.1 | oauth2-proxy, one for each `sso` site |
+| 15100 | 127.0.0.1 | agentgateway, for `audit` sites. nginx sends everything here. |
+| 15101 | 127.0.0.1 | agentgateway, for the probe only, with no token check |
+| 15020 | 127.0.0.1 | agentgateway statistics, for vmagent. Each series has the label `client` (X-MCP-Client) |
 
 ## Probe
 
 `mcp-probe.timer` starts `mcp-probe.service` every `interval`. For each MCP prefix of each `audit` site, it does
-these steps through agentgateway on 127.0.0.1:15100:
+these steps through agentgateway on 127.0.0.1:15101:
 
 1. Send `initialize`.
 2. Send `tools/list`, all pages.
 3. End the session (`DELETE`).
 
-agentgateway sees the client `mcp-probe`. Each route lets it in, whatever the `profiles`. No token client can have
-that name.
+For each `mcpAuth` site, it also sends the hub's check (`hub.check`) a request without a key. The hub answers 401 when
+it is up. Every request to the site needs the hub, so with the hub down the whole site is down.
+
+agentgateway names the client `mcp-probe`. That listener has no token check, and nginx never sends anything to it. A
+Kanidm `sub` is a UUID, a person's name (`sso.names`) may not be `mcp-probe`, and a scope is `scope:<name>`, so no other
+client has that name.
 
 | Metric | Labels | Value |
 |---|---|---|
 | `mcp_probe_up` | `site`, `target` | 1 if `initialize` and `tools/list` worked, else 0 |
 | `mcp_probe_tools` | `site`, `target` | Number of tools listed. 0 when down. |
 | `mcp_probe_seconds` | `site`, `target` | Time for the whole check of the endpoint |
+| `mcp_probe_hub_up` | `site`, `hub` | 1 if the hub's check answered 401, else 0 |
 | `mcp_probe_last_run_timestamp_seconds` | none | Unix time when the last run finished |
 
-`target` is agentgateway's target name: the prefix without `/` and `/mcp`, e.g. `time`, `playwright-chromium`,
-`rea`. Keep these names stable. Dashboards and alerts use them.
+`target` is agentgateway's target name: the prefix without `/` and `/mcp`, e.g. `time`, `searxng`. Keep these names stable. Dashboards and alerts use them.
 
 | Where | What |
 |---|---|
@@ -237,7 +281,7 @@ Each line is one JSON object (`config/access-log.conf`):
 |---|---|
 | `site` | the Host header: the site's name, empty for scanners that send none |
 | `client` | the client's address |
-| `user` | on `tokens`, `oauth` and `sso` sites only: the token's client or the signed-in user, empty when refused |
+| `user` | on `sso` sites the signed-in user, on `mcpAuth` sites a key's scope. Else empty. |
 | `method`, `path` | the request. The path only: the query string can carry a credential and is never logged |
 | `status`, `bytes`, `duration` | the answer, its body size, seconds to answer |
 | `agent` | the User-Agent header |
@@ -248,8 +292,8 @@ Grafana's Edge traffic dashboard reads them. In LogsQL, `| unpack_json from _msg
 SYSLOG_IDENTIFIER:nginx_access | unpack_json from _msg | filter status:>=500 | stats by (site) count()
 ```
 
-agentgateway logs each MCP tool call. The full call, with arguments and result, goes to the monitoring VM over OTLP. A
-shorter line goes to the journal.
+agentgateway logs each MCP tool call, with the client in `mcp.client`. The full call, with arguments and result, goes
+to the monitoring VM over OTLP. A shorter line goes to the journal.
 
 ## Notes
 

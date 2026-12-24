@@ -5,9 +5,9 @@
 # the lab's part, README.md:
 #
 # - `gateway`: on the VM that runs the servers. The runner starts each session, and each of its sidecars, in a
-#   transient unit of its own. The edge publishes the MCP listener under each of `prefixes` (projects) and at each
-#   of `endpoints` (kinds with no projects, through agentgateway), and names the client (X-MCP-Client). Projects are
-#   data, added in the portal.
+#   transient unit of its own. The edge publishes the MCP listener under `prefix` (every project of every kind),
+#   asks the hub's check for each request, and names the client (X-MCP-Client). Projects are data, added in the
+#   portal.
 # - `relay`: on a VM that reaches GitHub, never on the gateway's. It pulls each saved branch from the gateway, checks
 #   it and pushes it with a deploy key that it made itself for the project.
 # - `remoteRunner`: on another VM, which dials the gateway and runs some of its kinds there (the playwrights on
@@ -34,6 +34,31 @@ let
   remote = runners != { };
   remoteKinds = lib.foldl' (a: r: a // r.kinds) { } (lib.attrValues runners);
 
+  # The front doors' sites whose mcpAuth names this host as the hub (modules/services/web), with their host.
+  edges = lib.concatMap
+    (n:
+      let c = nodeConfig n; in
+      map (s: { inherit s; config = c; })
+        (lib.filter (s: s.mcpAuth != null && s.mcpAuth.hub.host == hostName)
+          (lib.attrValues (c.homelab.web.sites or { }))))
+    (lib.attrNames nodes);
+  edge = if edges == [ ] then null else lib.head edges;
+
+  # The Kanidm behind that front door (modules/services/sso), whose tokens the hub's check takes.
+  kanidm =
+    if edge == null || !(edge.config.homelab.sso.gateway.enable or false) then null
+    else
+      let
+        host = edge.config.homelab.sso.gateway.server;
+        c = nodeConfig host;
+      in
+      {
+        inherit host;
+        inherit (c.homelab.sso.server) domain certificate;
+        inherit (c.homelab.publish.upstream) port;
+        inherit (c.homelab.labs) address;
+      };
+
   # The names that browsers use for this host's portal: the domains of the front doors' sites in front of it.
   portalNames = lib.unique (lib.concatMap
     (n: lib.concatMap (s: s.domains)
@@ -50,34 +75,12 @@ in
     gateway = {
       enable = lib.mkEnableOption "a Switchboard gateway with its runner";
 
-      prefixes = mkOption {
-        type = types.listOf (types.strMatching "/[a-z0-9-]+");
-        default = [ ];
-        example = [ "/rea" ];
+      prefix = mkOption {
+        type = types.strMatching "/[a-z0-9-]+";
+        default = "/sb";
         description = ''
-          Paths on the front door for the gateway's projects: <prefix>/<project>/mcp. Each one reaches every project
-          of the gateway, so the edge's profiles keep clients apart only by prefix.
-        '';
-      };
-
-      endpoints = mkOption {
-        type = types.attrsOf (types.submodule {
-          options.deny = mkOption {
-            type = types.listOf types.str;
-            default = [ ];
-            description = "Tools that the edge refuses and leaves out of the tool list (agentgateway).";
-          };
-          options.timeout = mkOption {
-            type = types.str;
-            default = "1h";
-            description = "The edge's timeout for one request. Keep it above the kind's callTimeout.";
-          };
-        });
-        default = { };
-        example = { playwright-chromium.deny = [ "browser_run_code" ]; };
-        description = ''
-          Kinds with no projects, by name, published at /<kind>/mcp through agentgateway, which audits each call and
-          refuses the `deny` tools.
+          The path on the front door for every project and kind of the gateway: <prefix>/<project>/mcp. The hub's
+          check sees the same path, so it is also the path of `mcpBase`.
         '';
       };
 
@@ -109,8 +112,9 @@ in
 
       mcpBase = mkOption {
         type = types.nullOr types.str;
-        default = null;
-        example = "https://mcp.example.com/rea";
+        default = if edge == null then null else "https://${lib.head edge.s.domains}${gw.prefix}";
+        defaultText = lib.literalMD "https://<domain><prefix> of the front door's site whose `mcpAuth.hub.host` is this host, else null";
+        example = "https://mcp.example.com/sb";
         description = "The address that the portal shows for projects: <mcpBase>/<project>/mcp.";
       };
 
@@ -170,11 +174,6 @@ in
               type = types.attrs;
               description = "The kind as the runner has it: user, memoryMax, server, sidecars, sharedTmp.";
             };
-            endpoint = mkOption {
-              type = types.nullOr types.attrs;
-              default = null;
-              description = "The gateway's `endpoints.<kind>` for it: a kind with no projects, at /<kind>/mcp.";
-            };
           };
         });
         default = { };
@@ -188,13 +187,7 @@ in
       gateway = mkOption {
         type = types.str;
         example = "mcp-sandbox";
-        description = "The host whose gateway the relay serves. Its relay API is http://<host>.labs.internal:<relayPort>.";
-      };
-
-      relayPort = mkOption {
-        type = types.port;
-        default = 8401;
-        description = "The gateway's relay API port.";
+        description = "The host whose gateway the relay serves. Its relay API is http://<host>.labs.internal:<relayPort>, the port that host's gateway sets.";
       };
 
       secretsFile = mkOption {
@@ -219,13 +212,24 @@ in
               listen = "0.0.0.0:${toString gw.port}";
               # Only the front door names the client: from anywhere else, the gateway ignores X-MCP-Client.
               trustedProxies = config.homelab.publish.proxies;
+              # Every MCP request must carry a scope that holds its project: the edge's check gives one to each key
+              # and each signed-in user (modules/services/web, mcpAuth).
+              scopes = "required";
               portal = {
                 listen = "0.0.0.0:${toString gw.portalPort}";
                 # And the host itself, for root's scripts (rea-migrate). The sessions can't reach it (nftables below).
                 trustedProxies = config.homelab.publish.proxies ++ [ "127.0.0.1" ];
                 host = hostName;
                 inherit (gw) publicNames;
-              } // lib.optionalAttrs (gw.mcpBase != null) { inherit (gw) mcpBase; };
+              } // lib.optionalAttrs (gw.mcpBase != null) { inherit (gw) mcpBase; }
+              // lib.optionalAttrs (kanidm != null) {
+                # The check asks Kanidm about each OAuth token (Switchboard 0.9, docs/gateway.md 10.4), straight at its
+                # VM: the router lets this host reach that (README.md).
+                identity = {
+                  inherit (edge.s.mcpAuth) issuer audience scope;
+                  introspectionUrl = "https://${kanidm.domain}:${toString kanidm.port}/oauth2/token/introspect";
+                };
+              };
               kinds = gw.kinds // lib.mapAttrs (_: k: k.gateway) remoteKinds;
             };
           };
@@ -239,27 +243,17 @@ in
           };
         };
 
-        homelab.publish.locations = lib.listToAttrs
-          (map
-            (prefix: lib.nameValuePair "${prefix}/" {
-              inherit (gw) port;
-              path = "/";
-              # Decompiles, firmware unpacks and board routing take long.
-              timeout = "1h";
-            })
-            gw.prefixes)
-        # Not through agentgateway: projects come and go without a deploy, and Switchboard audits each call itself.
-        // lib.mapAttrs'
-          (kind: e: lib.nameValuePair "/${kind}/mcp" {
+        # The profiles that a scope may open, as the front door defines them: the portal's scope forms tick them.
+        services.switchboard.gateway.profiles = lib.mkIf (edge != null) edge.config.homelab.web.switchboardProfiles;
+
+        homelab.publish.locations = {
+          "${gw.prefix}/" = {
             inherit (gw) port;
-            path = "/${kind}/mcp";
-            mcp = true;
-            inherit (e) deny timeout;
-            # As the other MCP servers (homelab.mcp.servers.<name>.requestsPerMinute).
-            requestsPerMinute = 120;
-          })
-          (gw.endpoints // lib.mapAttrs (_: k: { deny = [ ]; timeout = "1h"; } // k.endpoint)
-            (lib.filterAttrs (_: k: k.endpoint != null) remoteKinds));
+            path = "/";
+            # Decompiles, firmware unpacks and board routing take long.
+            timeout = "1h";
+          };
+        };
 
         # The units' users can't reach the gateway's listeners over loopback, where the edge's check and the router
         # don't apply: Switchboard's own nftables rule (services.switchboard.runner.firewall, on by default).
@@ -269,6 +263,27 @@ in
 
         networking.firewall.allowedTCPPorts = ports;
       }
+
+      (lib.mkIf (kanidm != null) {
+        homelab.dials.${kanidm.host} = [ kanidm.port ];
+        networking.hosts.${kanidm.address} = [ kanidm.domain ];
+        # Its certificate is self-signed.
+        systemd.services.switchboard-gateway.environment.SSL_CERT_FILE = "${kanidm.certificate}";
+        # The router lets this host reach Kanidm, for the gateway alone: not for what a session runs.
+        networking.nftables.tables.switchboard-kanidm = {
+          family = "ip";
+          content = ''
+            chain output {
+              type filter hook output priority 0; policy accept;
+              ip daddr ${kanidm.address} meta skuid != switchboard reject
+            }
+          '';
+        };
+        # The build sandbox, which checks the rules, has no such user.
+        networking.nftables.preCheckRuleset = ''
+          sed -i 's|meta skuid != switchboard reject|meta skuid != nobody reject|' ruleset.conf
+        '';
+      })
 
       (lib.mkIf remote {
         services.switchboard.gateway = {
@@ -348,14 +363,14 @@ in
         enable = true;
         secretFile = config.sops.secrets.switchboard-relay.path;
         settings = {
-          gateway = "http://${cfg.relay.gateway}.labs.internal:${toString cfg.relay.relayPort}";
+          gateway = "http://${cfg.relay.gateway}.labs.internal:${toString (nodeConfig cfg.relay.gateway).homelab.switchboard.gateway.relayPort}";
           # One key per project, made by the relay: add it to the repo's deploy keys from the project's page.
           deployKeys = true;
           sshCommand = "${lib.getExe pkgs.openssh} -o StrictHostKeyChecking=accept-new"
             + " -o UserKnownHostsFile=/var/lib/switchboard-relay/known_hosts";
         };
       };
-      homelab.dials.${cfg.relay.gateway} = [ cfg.relay.relayPort ];
+      homelab.dials.${cfg.relay.gateway} = [ (nodeConfig cfg.relay.gateway).homelab.switchboard.gateway.relayPort ];
 
       sops.secrets.switchboard-relay = {
         sopsFile = cfg.relay.secretsFile;

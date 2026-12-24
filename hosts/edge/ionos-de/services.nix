@@ -1,7 +1,7 @@
 # This host's sites: static ones from the old box (copy /var/www/<site>/public over after install), and the lab's
 # services it fronts (`from`). Each service's README has its secrets and router rules, every domain's A record points
 # here before the first deploy (ACME).
-{ config, lib, nodes, ... }:
+{ config, nodes, ... }:
 
 let
   monitoring = nodes.monitoring.config;
@@ -104,8 +104,10 @@ in
       address = "10.0.0.1";
     };
 
-    # MCP servers and REA, a bearer token per client (modules/services/mcp/README.md). No wireguard forward to either.
-    # Every call is audited.
+    # MCP servers and Switchboard's projects (modules/services/mcp/README.md). No wireguard forward to any. Every call
+    # is audited, and every request is decided by Switchboard's hub on mcp-sandbox: a client signs in with Kanidm (a
+    # member of mcp_users gets the scope `sb`), or brings a scope key that the portal made. The portal's Scopes page
+    # says which projects and profiles each user or key opens.
     mcp = {
       domains = [ "mcp.peacocks.me" ];
       https = true;
@@ -116,21 +118,39 @@ in
       mcp = [ "/victorialogs/mcp" ];
       limits."/victorialogs/mcp" = { inherit (victorialogs) timeout requestsPerMinute; };
       audit = true;
-      # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
-      # the web with tools that push to git: a page an agent reads must not steer a push.
-      profiles = {
-        web = [ "/context7/mcp" "/fetch/mcp" "/searxng/mcp" "/playwright-chromium/mcp" "/playwright-firefox/mcp" ];
-        hw = [ "/kicad/*" "/jlcpcb/mcp" "/fdfdb/mcp" ]
-          ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
-        rea = [ "/rea/*" ];
-        docs = [ "/nixos/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
-        # Every log of the lab, other clients' tool calls with arguments and results among them.
-        logs = [ "/victorialogs/mcp" ];
-      };
-      tokens = {
-        cloud = [ "web" "hw" "rea" "docs" "logs" ];
-        # A narrower client, boards and parts without the web. Its secret mcp-token-bench goes in first.
-        # bench = [ "hw" "docs" ];
+      mcpAuth = {
+        # Kanidm's client `mcp` (homelab.sso.gateway), and the hub's check and prefix.
+        hub.host = "mcp-sandbox";
+        # The servers outside Switchboard, by what they reach (modules/services/web/README.md, Profiles). Each server
+        # names its profile where it runs (hosts/virtual/mcp-data, mcp-web). The hub keeps a scope from mixing tools
+        # that read the web with tools that reach private data or push to git: a page an agent reads must not steer
+        # either. The browsers are Switchboard's `playwright` kind, marked `web` there.
+        profiles = {
+          web = {
+            description = "Web search, pages, library docs";
+            web = true;
+          };
+          hw = {
+            description = "Parts: JLCPCB, the footprint database, DigiKey";
+            data = true;
+          };
+          docs = {
+            description = "NixOS, time, Paperless, memory";
+            data = true;
+          };
+          # Its own profile: a scope opens the lab's config only when it asks for it.
+          lab = {
+            description = "The router's config, read-only";
+            data = true;
+          };
+          # Its own too: every log of the lab, other clients' tool calls with arguments and results among them. Its
+          # server is a location of this site (above), so its profile is named here.
+          logs = {
+            description = "Every log of the lab, read-only";
+            data = true;
+            paths = [ "/victorialogs/mcp" ];
+          };
+        };
       };
     };
 

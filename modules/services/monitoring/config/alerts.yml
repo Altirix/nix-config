@@ -137,7 +137,7 @@ groups:
 
   # postgres.nix, on every host that runs PostgreSQL.
   # The MCP probe on the edge (modules/services/web/probe.nix) opens a session on each audited endpoint every 5 minutes,
-  # through agentgateway, and writes the result to node_exporter's textfile directory.
+  # through agentgateway, asks each hub's scope check, and writes the result to node_exporter's textfile directory.
   - name: mcp
     interval: 1m
     rules:
@@ -149,6 +149,15 @@ groups:
           severity: warning
         annotations:
           summary: "MCP {{ $labels.target }} ({{ $labels.site }}) does not answer initialize and tools/list"
+
+      # Every request to an mcpAuth site needs its hub's check (Switchboard's portal): with it down, the whole site is.
+      - alert: McpHubDown
+        expr: mcp_probe_hub_up == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MCP hub {{ $labels.hub }} ({{ $labels.site }}): its scope check does not answer, every request fails"
 
       # The file keeps its last values when the probe stops. Three missed runs: timer off, unit failing or hung.
       - alert: McpProbeStale

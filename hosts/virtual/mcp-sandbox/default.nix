@@ -2,7 +2,8 @@ _:
 
 # REA with dynamic analysis, and KiCad, behind Switchboard: a server per agent session. REA runs the samples it's
 # given, so it's alone on its own VM and its root is reset from a snapshot after use (modules/services/mcp/README.md).
-# Root in the VM is assumed lost, so nothing in here contains it: the router drops every connection it opens and only
+# Root in the VM is assumed lost, so nothing in here contains it: the router drops every connection it opens (but to the
+# monitoring VM's logs, and to Kanidm for the hub's sign-in check) and only
 # lets the edge in on 8400 (MCP) and 8402 (portal), the mcp-data VM's relay on 8401 and mcp-web's runner on 8403.
 # Switchboard's state lives under /var/lib/rea on its own volume (storage.nix), so resets keep it. Its gateway and
 # portal are the lab's only ones: the playwrights run on mcp-web, which dials in (a remote runner).
@@ -16,7 +17,7 @@ _:
     memoryMax = "3G";
   };
 
-  # KiCad projects too, at /kicad/<project>/mcp (servers/kicad.nix), with routing: differential pairs and length
+  # KiCad projects too (servers/kicad.nix), with routing: differential pairs and length
   # tuning for the boards' display lanes, and KiCadRoutingTools.
   homelab.mcp.kicad = {
     enable = true;
@@ -26,11 +27,11 @@ _:
   # REA's sessions at 3G and KiCad's at 6G, a few of each at once.
   homelab.vm.memory = "32GiB";
 
-  # Its only secrets: the relay's, shared with the mcp-data VM, where the relay runs, and the key of the runners'
-  # listener (modules/services/switchboard). The sessions can't read them (the runner), root can. Samples run here.
+  # Its only secrets: the relay's, shared with the mcp-data VM, where the relay runs, and the key of the runners' listener
+  # (modules/services/switchboard). The sessions can't read them (the runner), root can. Samples run here.
   homelab.switchboard.gateway.secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
 
-  # Its journal goes to the monitoring VM like every host's, the one connection the router lets it open
+  # Its journal goes to the monitoring VM like every host's, which the router lets it reach
   # (`labs: mcp-sandbox ships logs`, Altirix/Mikrotik): add that rule before deploying, or the upload fails
   # (and a clean snapshot taken then keeps failing).
 

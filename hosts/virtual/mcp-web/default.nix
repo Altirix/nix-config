@@ -2,26 +2,28 @@
 # and their scripts, any URL, any file. Kept apart from the ones holding tokens and keys (hosts/virtual/mcp-data), with
 # nothing worth taking and no way into the lab, only the internet.
 {
-  # Headed browsers, a few sessions each with a display of its own, and SearXNG.
+  # Headed browsers, a few sessions each with a display of its own, SearXNG and fetch.
   homelab.vm = {
     cpus = 4;
-    # SearXNG and fetch, and up to 3 sessions per browser at 1.5G each (servers/playwright.nix).
+    # SearXNG and fetch, and a few browser sessions at 1.5G each (servers/playwright.nix).
     memory = "12GiB";
   };
 
   homelab.mcp.servers = {
     # Library docs: text from the internet, so it is kept from the tokens and keys on mcp-data.
-    context7 = { enable = true; public = true; };
-    fetch = { enable = true; public = true; };
-    searxng = { enable = true; public = true; };
+    context7 = { enable = true; public = true; profile = "web"; };
+    fetch = { enable = true; public = true; profile = "web"; };
+    # fetch reads the pages: searxng's own page reader is refused at the edge, so agents have one way to read a page.
+    searxng = { enable = true; public = true; profile = "web"; edgeDeny = [ "web_url_read" ]; };
   };
 
-  # The playwrights: a browser and a display per session (servers/playwright.nix). This VM is a remote runner of
-  # mcp-sandbox's Switchboard: it dials mcp-sandbox (`nix-config: labs: mcp-web to mcp-sandbox`), and the sessions and their displays are in
-  # mcp-sandbox's portal (switchboard.peacocks.me). What reaches past the browser is refused for every client.
+  # The browsers: Switchboard's `playwright` kind, a browser and a display per session (servers/playwright.nix). This
+  # VM is a remote runner of mcp-sandbox's Switchboard: it dials mcp-sandbox (`nix-config: labs: mcp-web to
+  # mcp-sandbox`), and the sessions and their displays are in mcp-sandbox's portal (switchboard.peacocks.me). What reaches past the
+  # browser is refused for every client.
   homelab.mcp.playwright = {
+    enable = true;
     gateway = "mcp-sandbox";
-    browsers = [ "chromium" "firefox" ];
   };
 
   # Its only secret: the runner's token, shared with rea (modules/services/switchboard/README.md, Secrets).

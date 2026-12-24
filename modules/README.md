@@ -30,8 +30,8 @@ networking/              lan (VLAN trunk), mesh, frr, wifi (wpa_supplicant, SSID
                          labs (an incus VM's address on VLAN 100, pinned by the hypervisors), labs-mesh (its static address on the overlay),
                          router/ (homelab-router: the hosts' DNS names and edge rules on the router with OpenTofu, its export for agents)
 services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+ egress NAT, port forwards),
-                         web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, bearer tokens
-                         or Kanidm sign-in), klipper/ (config/mainsail.cfg),
+                         web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, Kanidm sign-in,
+                         MCP auth with Kanidm tokens or Switchboard scope keys), klipper/ (config/mainsail.cfg),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, REA, KiCad and the playwrights behind Switchboard;
                          what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),

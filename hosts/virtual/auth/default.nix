@@ -10,7 +10,6 @@
     certificate = ./tls.pem;
     # Its gateways' site clients' secrets (modules/services/sso/README.md).
     secretsFile = ../../../secrets/sso.yaml;
-    mcp = true;
     # Balance's accounts (modules/services/balance). Its secret is shared with the balance host.
     apps.balance = {
       title = "Balance";
@@ -31,8 +30,11 @@
     };
     people.altirix = {
       displayName = "Altirix";
-      # mcp_users too once MCP switches to OAuth, until then its clients would only be dead tiles.
-      groups = [ "web_users" "balance_users" "finance_users" "switchboard_admins" ];
+      # mcp_users: Kanidm sign-in for MCP (Claude's connectors and Claude Code). What it opens is set on Switchboard's
+      # Scopes page, for the user's Kanidm id.
+      groups = [ "web_users" "balance_users" "finance_users" "switchboard_admins" "mcp_users" ];
+      # The Kanidm id (`kanidm person get altirix`, after deploying auth), so the MCP logs show the name.
+      # uuid = "<id>";
     };
   };
 }

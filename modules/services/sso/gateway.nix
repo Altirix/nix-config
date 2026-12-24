@@ -56,6 +56,9 @@ in
     homelab.web.sso = {
       issuer = "https://${domain}/oauth2/openid/";
       inherit (server.homelab.sso.server) secretsFile;
+      # The people whose Kanidm id is set, for the MCP logs.
+      names = lib.mapAttrs' (name: p: lib.nameValuePair p.uuid name)
+        (lib.filterAttrs (_: p: p.uuid != null) server.homelab.sso.server.people);
     };
 
     # oauth2-proxy reads the issuer through this host's own nginx, not out and back in.

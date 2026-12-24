@@ -115,7 +115,6 @@ in
 
       homelab.switchboard.gateway = {
         enable = true;
-        prefixes = [ "/rea" ];
         kinds = {
           # A project per line of work, with its repo, samples and branches.
           rea = kind // {

@@ -1,7 +1,9 @@
 # mcp-probe <base url> <targets.json> <out.prom>
-# Opens an MCP session on each target through agentgateway, lists its tools and ends the session. Writes the
-# results as Prometheus text (whole, then renamed) and one line per target to stdout (the journal).
-# targets.json: [{"site": ..., "target": ..., "prefix": ...}]. Exits 0 when targets are down: the metrics say so.
+# Opens an MCP session on each endpoint through agentgateway, lists its tools and ends the session, and asks each
+# hub's scope check about a request without a key. Writes the results as Prometheus text (whole, then renamed) and one
+# line per target to stdout (the journal).
+# targets.json: {"endpoints": [{"site", "target", "prefix"}], "hubs": [{"site", "hub", "check"}]}. Exits 0 when
+# targets are down: the metrics say so.
 import json
 import os
 import sys
@@ -10,7 +12,7 @@ import urllib.parse
 import http.client
 from concurrent.futures import ThreadPoolExecutor
 
-# The name agentgateway knows the probe by (homelab.web.probe), in its log and its rules.
+# The probe's name for the servers. agentgateway names it mcp-probe on the probe's own listener.
 USER = "mcp-probe"
 TIMEOUT = 60
 
@@ -31,7 +33,7 @@ def read(res, want):
 def probe(base, prefix):
     """Number of tools the endpoint lists. Raises on any HTTP or JSON-RPC error."""
     url = urllib.parse.urlsplit(base)
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "X-Web-User": USER}
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 
     def post(message):
         conn = http.client.HTTPConnection(url.hostname, url.port, timeout=TIMEOUT)
@@ -78,6 +80,29 @@ def probe(base, prefix):
     return len(tools)
 
 
+def check_hub(url):
+    """Raises unless the hub's check answers a request without a key with 401, as it does when it is up."""
+    url = urllib.parse.urlsplit(url)
+    conn = http.client.HTTPConnection(url.hostname, url.port, timeout=TIMEOUT)
+    conn.request("GET", url.path, headers={"X-Original-Uri": "/"})
+    res = conn.getresponse()
+    res.read()
+    conn.close()
+    if res.status != 401:
+        raise RuntimeError(f"HTTP {res.status}, not 401")
+
+
+def run_hub(hub):
+    start = time.monotonic()
+    try:
+        check_hub(hub["check"])
+        error = None
+    # Any failure is a down hub.
+    except Exception as e:
+        error = f"{type(e).__name__}: {e}"
+    return hub, time.monotonic() - start, error
+
+
 def run(base, target):
     start = time.monotonic()
     try:
@@ -93,7 +118,8 @@ def main():
     with open(targets_file) as f:
         targets = json.load(f)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda t: run(base, t), targets))
+        results = list(pool.map(lambda t: run(base, t), targets["endpoints"]))
+        hubs = list(pool.map(run_hub, targets["hubs"]))
 
     families = {
         "mcp_probe_up": ("Whether the endpoint answered initialize and tools/list.", lambda tools, seconds, error: 0 if error else 1),
@@ -105,6 +131,10 @@ def main():
         lines += [f"# HELP {name} {help_}", f"# TYPE {name} gauge"]
         for target, tools, seconds, error in results:
             lines.append(f'{name}{{site="{target["site"]}",target="{target["target"]}"}} {value(tools, seconds, error)}')
+    lines += ["# HELP mcp_probe_hub_up Whether the hub's scope check answered a request without a key with 401.",
+              "# TYPE mcp_probe_hub_up gauge"]
+    for hub, _seconds, error in hubs:
+        lines.append(f'mcp_probe_hub_up{{site="{hub["site"]}",hub="{hub["hub"]}"}} {0 if error else 1}')
     lines += [
         "# HELP mcp_probe_last_run_timestamp_seconds When the probe last finished.",
         "# TYPE mcp_probe_last_run_timestamp_seconds gauge",
@@ -113,6 +143,9 @@ def main():
     for target, tools, seconds, error in results:
         status = f"down: {error}" if error else f"up, {tools} tools"
         print(f"{target['site']} {target['target']}: {status} in {seconds:.1f}s", flush=True)
+    for hub, seconds, error in hubs:
+        status = f"down: {error}" if error else "up"
+        print(f"{hub['site']} hub {hub['hub']}: {status} in {seconds:.1f}s", flush=True)
     with open(f"{out}.tmp", "w") as f:
         f.write("\n".join(lines) + "\n")
     os.replace(f"{out}.tmp", out)

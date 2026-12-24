@@ -36,6 +36,11 @@ in
               Tools of the endpoint that agentgateway refuses and leaves out of the tool list (audited sites).
             '';
           };
+          profile = mkOption {
+            type = types.nullOr types.str;
+            default = null;
+            description = "The `mcpAuth` profile of the front door's site that holds the location (homelab.web).";
+          };
         } // limits;
       });
       default = { };

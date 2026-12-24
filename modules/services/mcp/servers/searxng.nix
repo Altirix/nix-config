@@ -3,7 +3,7 @@
 # Web search (nix-packages mcp/mcp-searxng.nix) through a SearXNG of its own on loopback, which asks Google, Bing, DuckDuckGo,
 # Brave and the rest from this VM and merges what they return. An agent picks engines per search, with `engines` or
 # a bang in the query (!go, !bi, !ddg, !br). web_url_read also reads any page, private addresses refused, so it
-# goes on mcp-web beside fetch.
+# goes on mcp-web. There the edge refuses web_url_read: fetch reads the pages (hosts/virtual/mcp-web).
 let
   cfg = config.homelab.mcp.servers.searxng;
   inherit (config.homelab.mcp.searxng) port;

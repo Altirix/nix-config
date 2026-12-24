@@ -1,9 +1,9 @@
 self:
 { lib, pkgs, ... }:
 
-# The playwrights as hosts/virtual/mcp-web runs them (servers/playwright.nix): a Switchboard remote runner on `web`
-# that dials the gateway on `gw` (rea on the real lab) over TLS. `client` stands in for the edge (it is in
-# homelab.publish.proxies). Each MCP session gets its own browser and display on `web`, the display reaches the
+# The browsers as hosts/virtual/mcp-web runs them (servers/playwright.nix): Switchboard's `playwright` kind on a remote
+# runner on `web` that dials the gateway on `gw` (mcp-sandbox on the real lab) over TLS. `client` stands in for the
+# edge (it is in homelab.publish.proxies), which names the scope of each request. Each MCP session gets its own browser and display on `web`, the display reaches the
 # gateway's portal as a WebSocket over the runner's connection, and its X socket is in the session's private /tmp
 # only. Who reaches which port is the router's call, not tested here.
 let
@@ -34,7 +34,7 @@ in
   };
 
   nodes = {
-    # The gateway and its portal. No kind of its own: the playwrights come from `web`.
+    # The gateway and its portal. No kind of its own: the browsers come from `web`.
     gw = { nodes, ... }: {
       imports = [ ../modules/services/switchboard ];
       homelab.switchboard.gateway = {
@@ -64,8 +64,8 @@ in
       imports = [ ../modules/services/mcp ];
 
       homelab.mcp.playwright = {
+        enable = true;
         gateway = "gw";
-        browsers = [ "chromium" "firefox" ];
       };
       sops.secrets = lib.mkForce { };
       services.switchboard.runner.remote = {
@@ -106,11 +106,14 @@ in
       mcp = "http://gw:${toString gw.port}"
       portal = "http://gw:${toString gw.portalPort}"
       owner = "-H 'X-Forwarded-User: owner'"
+      scope = None
 
-      def navigate(kind):
-          """A session on kind that stays open: the page's text."""
+      def navigate(path):
+          """A session at path that stays open, with the project's scope: the page's text."""
           requests = [["tools/call", {"name": "browser_navigate", "arguments": {"url": "http://client/"}}]]
-          out = json.loads(client.succeed(f"MCP_CALL_KEEP=1 mcp-call {mcp}/{kind}/mcp {shlex.quote(json.dumps(requests))}"))
+          headers = json.dumps({"X-Switchboard-Scope": scope})
+          out = json.loads(client.succeed(
+              f"MCP_CALL_KEEP=1 MCP_CALL_HEADERS={shlex.quote(headers)} mcp-call {mcp}{path} {shlex.quote(json.dumps(requests))}"))
           [r] = out["results"]
           text = "\n".join(c.get("text", "") for c in r["content"])
           assert not r.get("isError"), text
@@ -127,17 +130,26 @@ in
           gw.wait_until_succeeds("curl -sf http://127.0.0.1:${toString gw.port}/readyz", timeout=300)
           print(gw.succeed("curl -s 'http://127.0.0.1:${toString gw.port}/readyz?verbose'"))
           # A session of a remote kind starts once the gateway has probed it through the runner (HTTP 503 before).
-          for kind in ["playwright-chromium", "playwright-firefox"]:
-              gw.wait_until_succeeds(
-                  f"journalctl -u switchboard-gateway -o cat | grep '\"msg\":\"probe\"' | grep -q '\"kind\":\"{kind}\"'",
-                  timeout=600,
-              )
+          gw.wait_until_succeeds(
+              "journalctl -u switchboard-gateway -o cat | grep '\"msg\":\"probe\"' | grep -q '\"kind\":\"playwright\"'",
+              timeout=600,
+          )
           web.fail("ss -ltnH | grep -v '127.0.0.1\\|\\[::1\\]' | grep -q .")
 
-      for kind in ["playwright-chromium", "playwright-firefox"]:
-          with subtest(f"{kind}: a browser on a display of the session's own"):
+      with subtest("a project of the playwright kind, and its scope"):
+          out = json.loads(client.succeed(
+              f"curl -fsS {owner} -H 'X-Portal-Request: 1' -X POST -d '{{\"name\": \"research\", \"kind\": \"playwright\"}}' {portal}/api/v1/projects"))
+          print(out)
+          scope = out["scope"]["scope"]["name"]
+
+      with subtest("no scope, no session: the gateway requires one"):
+          code = client.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X POST -H 'Content-Type: application/json' -d '{{}}' {mcp}/research/mcp")
+          assert code.strip() == "403", code
+
+      for path in ["/research/mcp", "/research/firefox/mcp"]:
+          with subtest(f"{path}: a browser on a display of the session's own"):
               try:
-                  text = navigate(kind)
+                  text = navigate(path)
                   assert "mcp-test" in text, text
               finally:
                   print(gw.succeed("journalctl -u 'switchboard-*' -o cat | tail -n 40"))
@@ -149,9 +161,9 @@ in
           assert code.strip() == "200", f"{code}: {body}"
           live = json.loads(body)
           print(live)
-          ids = [s["session"] for s in live if s["kind"] == "playwright-chromium"]
+          ids = [s["session"] for s in live if s["kind"] == "playwright"]
           assert ids, live
-          display = f"{portal}/gw/views/playwright-chromium/{ids[0]}/display"
+          display = f"{portal}/gw/views/playwright/{ids[0]}/display"
           client.succeed(f"curl -sf {owner} -o /tmp/vnc.html {display}/vnc.html", "grep -q noVNC /tmp/vnc.html")
           upgrade = (f"curl -s --http1.1 -i -N --max-time 5 {owner} -H 'Origin: {portal}' -H 'Connection: Upgrade' "
                      f"-H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "
@@ -169,10 +181,10 @@ in
           web.fail("test -e /tmp/.X11-unix/X1")
 
       with subtest("the browsers run on web, not on gw"):
-          web.succeed("pgrep -u mcp-playwright-chromium -f playwright")
+          web.succeed("pgrep -u mcp-playwright -f playwright")
           gw.fail("pgrep -f playwright-mcp")
 
       with subtest("sessions don't reach the gateway's runners port"):
-          web.fail("runuser -u mcp-playwright-chromium -- ${pkgs.curl}/bin/curl -sS --max-time 5 -k https://gw.labs.internal:${toString gw.runnersPort}/")
+          web.fail("runuser -u mcp-playwright -- ${pkgs.curl}/bin/curl -sS --max-time 5 -k https://gw.labs.internal:${toString gw.runnersPort}/")
     '';
 }
