@@ -11,6 +11,7 @@
     "playwright-firefox": { "type": "http", "url": "https://mcp.peacocks.me/playwright-firefox/mcp" },
     "router": { "type": "http", "url": "https://mcp.peacocks.me/router/mcp" },
     "searxng": { "type": "http", "url": "https://mcp.peacocks.me/searxng/mcp" },
-    "time": { "type": "http", "url": "https://mcp.peacocks.me/time/mcp" }
+    "time": { "type": "http", "url": "https://mcp.peacocks.me/time/mcp" },
+    "victorialogs": { "type": "http", "url": "https://mcp.peacocks.me/victorialogs/mcp" }
   }
 }

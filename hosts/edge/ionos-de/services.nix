@@ -4,6 +4,8 @@
 { config, lib, nodes, ... }:
 
 let
+  monitoring = nodes.monitoring.config;
+  victorialogs = monitoring.homelab.mcp.servers.victorialogs;
   # A host's Switchboard portal (modules/services/switchboard), for an sso site.
   portal = host:
     let c = nodes.${host}.config; in
@@ -108,6 +110,11 @@ in
       domains = [ "mcp.peacocks.me" ];
       https = true;
       from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
+      # The logs' server on the monitoring VM. Named here rather than through `from`, which would bring Grafana, that
+      # VM's own site, along.
+      locations."/victorialogs/mcp" = "http://${monitoring.homelab.labs.address}:${toString victorialogs.port}${victorialogs.endpoint}";
+      mcp = [ "/victorialogs/mcp" ];
+      limits."/victorialogs/mcp" = { inherit (victorialogs) timeout requestsPerMinute; };
       audit = true;
       # What each client's token reaches (modules/services/web/README.md, Profiles). No profile mixes tools that read
       # the web with tools that push to git: a page an agent reads must not steer a push.
@@ -117,9 +124,11 @@ in
           ++ lib.optional nodes.mcp-data.config.homelab.mcp.servers.digikey.enable "/digikey/mcp";
         rea = [ "/rea/*" ];
         docs = [ "/nixos/mcp" "/context7/mcp" "/time/mcp" "/paperless/mcp" "/memory/*" ];
+        # Every log of the lab, other clients' tool calls with arguments and results among them.
+        logs = [ "/victorialogs/mcp" ];
       };
       tokens = {
-        cloud = [ "web" "hw" "rea" "docs" ];
+        cloud = [ "web" "hw" "rea" "docs" "logs" ];
         # A narrower client, boards and parts without the web. Its secret mcp-token-bench goes in first.
         # bench = [ "hw" "docs" ];
       };

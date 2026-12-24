@@ -27,6 +27,10 @@ in
     alerts.ntfy = "https://${edge.homelab.ntfy.domain}/alerts";
   };
 
+  # The logs for agents, read-only (modules/services/mcp/servers/victorialogs.nix), at mcp.peacocks.me/victorialogs/mcp.
+  # Not `public`: this host publishes a whole site, the edge names this one endpoint itself (its services.nix).
+  homelab.mcp.servers.victorialogs.enable = true;
+
   # The VM has no DNS and no way out: it reaches ntfy at the edge's tunnel address, the one router rule
   # `labs: monitoring to ntfy` allows. The name stays, so the certificate checks.
   networking.hosts.${tunnelAddress} = [ edge.homelab.ntfy.domain ];

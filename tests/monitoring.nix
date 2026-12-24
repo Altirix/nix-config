@@ -4,8 +4,8 @@ self:
 # modules/services/monitoring as hosts/virtual/monitoring runs it, with one host sending to it: its journal and its
 # metrics arrive, a sender can only write, vmalert has its rules and Ceph's, Grafana takes its user from a front
 # door alone and has every dashboard, the site checks tell up from down, PostgreSQL reports and its exporter
-# reads no table, and what fires reaches the phone's ntfy
-# topic.
+# reads no table, what fires reaches the phone's ntfy
+# topic, and the MCP server beside the logs reads them and nothing else.
 # `sender` stands in for the edge too: it is the one address grafana.proxies trusts, and it runs ntfy
 # (modules/services/ntfy) without the site in front.
 let
@@ -50,9 +50,24 @@ in
 {
   name = "monitoring";
 
+  # modules/services/mcp takes Switchboard's module from the nix-packages input.
+  node.specialArgs.inputs = self.inputs;
+
   nodes = {
     collector = { nodes, ... }: {
-      imports = [ labs slowScrapes testSops ../modules/services/monitoring/collector.nix ];
+      imports = [
+        labs
+        slowScrapes
+        testSops
+        ../modules/services/monitoring/collector.nix
+        # The MCP presets declare options and secrets of theirs, unused with only victorialogs on.
+        ../modules/system/secrets.nix
+        ../modules/services/mcp
+      ];
+      # As on the real host: modules/packages.nix, modules/virtual.nix and modules/default.nix.
+      _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
+      networking.nftables.enable = true;
+      homelab.mcp.servers.victorialogs.enable = true;
       homelab.monitoring = {
         shipTo = "collector";
         collector = {
@@ -102,7 +117,11 @@ in
       # On the edge the site in front answers, here ntfy itself.
       services.ntfy-sh.settings.listen-http = lib.mkForce ":2586";
       networking.firewall.allowedTCPPorts = [ 2586 ];
-      environment.systemPackages = [ pkgs.curl pkgs.jq ];
+      environment.systemPackages = [
+        pkgs.curl
+        pkgs.jq
+        (pkgs.writers.writePython3Bin "mcp-call" { flakeIgnore = [ "E501" ]; } (builtins.readFile ./mcp-call.py))
+      ];
     };
   };
 

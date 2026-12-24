@@ -21,12 +21,13 @@ A VM is the boundary: servers on one share its egress, its root and whatever its
 | `hosts/virtual/mcp-data` | `10.100.1.11` | nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router, Switchboard's relay | hold tokens or data (paperless' and DigiKey's keys, memory's graph, the deploy keys, the router's export), only talk to known APIs |
 | `hosts/virtual/mcp-web` | `10.100.1.13` | fetch, searxng; playwright-chromium, playwright-firefox (a Switchboard remote runner of mcp-sandbox) | read any page an agent names, the playwrights run its code: nothing there to steal |
 | `hosts/virtual/mcp-sandbox` | `10.100.1.12` | rea, KiCad; the Switchboard gateway and portal of all three (8400) | runs the binaries it analyses and the agents' shells, no egress, reset from a snapshot (rea) |
+| `hosts/virtual/monitoring` | `10.100.0.11` | victorialogs | next to the logs it reads: from another VM it would need a rule that opens every log to all of that VM |
 
 A new server goes on `mcp-web` if it reads arbitrary URLs or runs untrusted content, on `mcp-data` otherwise, on a VM of
 its own if it runs what it's given. Both pass through the router's `labs: nothing private`. On its own VM a server
 reaches nothing either (`config/egress.nft`): not another server, Switchboard's gateway or portal (an nftables table of
 its own), or anything else listening there, bar a backend of its own
-it names in `localPorts` (searxng's SearXNG). Servers only connect to other hosts, and to their own processes over
+it names in `localPorts` (searxng's SearXNG, victorialogs' query port). Servers only connect to other hosts, and to their own processes over
 loopback on the ports the kernel hands out (32768-60999, pinned; Playwright reaches the browser it launched that way),
 where nothing listens for good.
 
@@ -58,7 +59,8 @@ VXLAN goes VM to VM past the router.
 
 Who gets in, and what they open, is on the router. `homelab-router apply` makes the three edge rules from what
 each VM publishes ([modules/networking/router/README.md](../../networking/router/README.md)): `nix-config: labs: edge to mcp-data` (the public
-servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to mcp-sandbox`. It also makes the rules between the VMs, for
+servers' ports, `public = true`, From outside), `nix-config: labs: edge to mcp-web`, `nix-config: labs: edge to mcp-sandbox` (victorialogs' port goes into
+`nix-config: labs: edge to monitoring`). It also makes the rules between the VMs, for
 Switchboard: `nix-config: labs: mcp-data to mcp-sandbox` (the relay) and `nix-config: labs: mcp-web to mcp-sandbox` (the
 remote runner). The rest is in Altirix/Mikrotik: `labs: tunnel to agents, nothing else`
 (no other tunnel peer reaches either VM), `labs: mcp-sandbox opens nothing` (not the router, labs, home or out the
@@ -94,7 +96,7 @@ ever masquerades into labs, the edge arrives as `10.100.0.1` instead of `10.0.0.
 The servers marked `public` (nixos, context7, time, memory, fdfdb, paperless, jlcpcb, digikey, router; fetch,
 searxng and the playwrights on `mcp-web`; REA and KiCad on `mcp-sandbox`) are published (`homelab.publish`), and the edge's `mcp` site
 (`hosts/edge/ionos-de/services.nix`, `from = [ "mcp-data" "mcp-web" "mcp-sandbox" ]`)
-serves them at `https://mcp.peacocks.me/<server>/mcp`, proxied over the tunnel (streamable
+serves them, and victorialogs on the monitoring VM, which the site names itself, at `https://mcp.peacocks.me/<server>/mcp`, proxied over the tunnel (streamable
 HTTP only, SSE is deprecated). A server's `edgeDeny` tools are refused there and left out of its tool list
 (agentgateway): the playwrights' reach past the browser, Node in the server (`browser_run_code`), files off the VM
 (`browser_file_upload`) and downloads into it (`browser_install`). Their views are in the Switchboard portal
@@ -113,9 +115,9 @@ REA and KiCad are also routed, `https://mcp.peacocks.me/rea/` and `/kicad/` → 
 snapshot reset), so a leaked token lands in a dead-end sandbox. That rests on `labs: mcp-sandbox opens nothing`
 being live, and covering IPv6 too if labs carries it.
 
-Each client reaches only the endpoints of its profiles (`profiles` on the site: `web`, `hw`, `rea` and `docs`,
+Each client reaches only the endpoints of its profiles (`profiles` on the site: `web`, `hw`, `rea`, `docs` and `logs`,
 [web/README.md](../web/README.md), Profiles). Others answer 403, at nginx and at agentgateway. `cloud` has all
-four. To add a client, see [web/README.md](../web/README.md), Add a client.
+five. To add a client, see [web/README.md](../web/README.md), Add a client.
 
 Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add a
 token per client named in the site's `tokens` (`openssl rand -hex 32`), add the router rules (Altirix/Mikrotik), deploy `mcp-data`, then
@@ -228,6 +230,26 @@ Claude's connectors (claude.ai, the apps) only show up in the access log and age
 
 Up or down: every 5 minutes the edge lists the tools of each endpoint of `mcp.peacocks.me` through agentgateway
 (`mcp_probe_up`, `mcp_probe_tools`, `mcp_probe_seconds`; [web/README.md](../web/README.md), Probe).
+
+## Logs: victorialogs (8119)
+
+VictoriaMetrics' [mcp-victorialogs](https://github.com/VictoriaMetrics/mcp-victorialogs)
+(`servers/victorialogs.nix`), on the monitoring VM beside the logs, at `https://mcp.peacocks.me/victorialogs/mcp`.
+
+| Tools | For |
+|---|---|
+| `query` | log lines for a LogsQL query and a time range |
+| `hits`, `stats_query`, `stats_query_range`, `facets` | counts and statistics, over time or per field |
+| `streams`, `stream_ids`, `stream_field_names`, `stream_field_values`, `field_names`, `field_values` | what there is to filter by |
+| `documentation` | a search of VictoriaLogs' docs, built in |
+
+It only reads: it asks the VM's query port (`9427`), which passes `/select/` alone, and reaches nothing else there.
+An answer over 2 MiB is an error, narrow the query.
+
+It reads every log, other clients' tool calls with their arguments and results among them (Usage), such as text of
+Paperless documents. So it has a profile of its own, `logs`: give it only to a client that may see all of that. Log
+lines also hold text from outside (a request's path and user agent, a page a tool fetched), which its instructions
+tell the agent to treat as data.
 
 ## Parts: jlcpcb (8116), digikey (8117)
 
