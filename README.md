@@ -133,7 +133,7 @@ The admin devices are `desktop` and `laptop`. Each has an ssh key and a certific
 | Device | Key in `.sops.yaml` | Where sops finds it |
 |---|---|---|
 | `desktop` | An age key | `%APPDATA%\sops\age\keys.txt` in Windows, WSL's `SOPS_AGE_KEY_FILE` points at it (set by hand) |
-| `laptop` | Its ssh key, the line in `laptop.pub` | `~/.ssh/id_ed25519`, sops' default, so nothing to set. It reads the file, not the ssh agent, and asks for the passphrase if the key has one |
+| `laptop` | Its ssh key, the line in `laptop.pub` | `~/.ssh/id_ed25519`, sops' default, so nothing to set. It reads the file, not the ssh agent. A passphrase is asked for once, until WSL stops (`modules/wsl/scripts/sops-ssh-key.sh`) |
 
 To remove a lost device, from another admin device:
 

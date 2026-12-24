@@ -147,6 +147,18 @@ Start-Service ssh-agent
 ssh-add
 ```
 
+The agent keeps the keys, also after a reboot, so ssh and `homelab-deploy` don't ask for a passphrase again. For a key
+that sops uses (README.md, Secrets), WSL keeps an unlocked copy in memory after the first passphrase. WSL stops 15
+seconds after its last shell and loses it, unless `C:\Users\<user>\.wslconfig` says to run until Windows restarts:
+
+```ini
+[general]
+instanceIdleTimeout=-1
+
+[wsl2]
+vmIdleTimeout=-1
+```
+
 Import the stock NixOS-WSL image ([releases](https://github.com/nix-community/NixOS-WSL/releases)) and switch it
 to this flake from inside the distro. Keep `system.stateVersion` at the image's own, check it first:
 
