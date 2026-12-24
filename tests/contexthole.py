@@ -1,21 +1,21 @@
 start_all()
-trap.wait_for_unit("contexthole.service")
+trap.wait_for_unit("chhp.service")
 trap.wait_for_open_port(52022)
 for port in [22, 23, 80, 443, 5432, 8080]:
     trap.wait_for_open_port(port)
 other.wait_for_open_port(80)
-dashboard.wait_for_unit("contexthole-pull.service")
+dashboard.wait_for_unit("chhp-pull.service")
 dashboard.wait_for_open_port(9090)
 
 with subtest("a visit to the trap reaches the dashboard"):
     other.succeed(f"curl -s --max-time 20 http://{trap_ip}/.env")
-    token = dashboard.succeed("contexthole token").strip()
+    token = dashboard.succeed("chhp token").strip()
     state = f"curl -sf -H 'Authorization: Bearer {token}' http://127.0.0.1:9090/api/state"
-    dashboard.wait_until_succeeds("grep -q . /var/lib/contexthole-copy/events.jsonl", timeout=60)
+    dashboard.wait_until_succeeds("grep -q . /var/lib/chhp-copy/events.jsonl", timeout=60)
     dashboard.wait_until_succeeds(f"{state} | grep '\"link_down\": \"\"'", timeout=60)
 
 with subtest("the dashboard is not on the trap, nor open to others"):
-    trap.fail("systemctl cat contexthole-panel")
+    trap.fail("systemctl cat chhp-panel")
     other.fail(f"curl -s --max-time 5 http://{dashboard_ip}:9090/")
     other.fail(f"curl -s --max-time 5 http://{trap_ip}:9090/")
 
@@ -44,7 +44,7 @@ trap.succeed(f"ip route replace {cloud} dev eth1")
 targets = [f"http://{other_ip}/", f"http://{cloud}/"]
 
 with subtest("somebody who runs code as the trap's user gets no further"):
-    as_trap = "runuser -u contexthole --"
+    as_trap = "runuser -u chhp --"
     for target in targets:
         trap.fail(f"{as_trap} curl -s --max-time 5 {target}")
     trap.fail(f"{as_trap} dmesg")
@@ -66,14 +66,20 @@ with subtest("the kernel takes no new code, and nothing names this repo"):
     assert trap.succeed("cat /proc/sys/kernel/kexec_load_disabled").strip() == "1"
     trap.fail("nixos-version --configuration-revision")
 
+with subtest("nothing that runs on the trap says what it is"):
+    seen = trap.succeed("ps axww -o user,args; systemctl list-units --all; getent passwd; getent group; ls -a /var/lib /run; nft list ruleset; sshd -T").lower()
+    for word in ["contexthole", "honeypot", "altirix", "decoy"]:
+        lines = [line for line in seen.splitlines() if word in line]
+        assert not lines, lines
+
 with subtest("when memory runs out the trap is killed first, and SSH never"):
     trap.succeed("grep zram /proc/swaps")
     score = "cat /proc/$(systemctl show -P MainPID {}.service)/oom_score_adj"
-    assert int(trap.succeed(score.format("contexthole"))) == 500
+    assert int(trap.succeed(score.format("chhp"))) == 500
     assert int(trap.succeed(score.format("sshd"))) == -1000
 
 # Not a wish but a fact to keep in mind, and the proof that the tests above were stopped by the firewall.
 with subtest("root can take the server's own firewall down, so the provider's has to hold"):
-    trap.succeed("nft delete table inet decoy-machine")
+    trap.succeed("nft delete table inet chhp-machine")
     for target in targets:
         trap.succeed(f"curl -s --max-time 10 {target} -o /dev/null")

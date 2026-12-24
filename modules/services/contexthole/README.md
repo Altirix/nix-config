@@ -52,7 +52,7 @@ box or in a private repository. It takes everything else from this repository, a
 
               nixpkgs.hostPlatform = "x86_64-linux";
               system.stateVersion = "26.11";
-              networking.hostName = "trap";
+              networking.hostName = "chhp";
               # Oracle's serial console.
               boot.kernelParams = [ "console=tty1" "console=ttyS0,115200" ];
               homelab.storage = {
@@ -218,7 +218,7 @@ Do it in this order.
    that the connection timed out:
 
    ```sh
-   ssh trap 'sudo nft delete table inet decoy-machine; curl -m 10 https://1.1.1.1; sudo reboot'
+   ssh trap 'sudo nft delete table inet chhp-machine; curl -m 10 https://1.1.1.1; sudo reboot'
    ```
 
 5. Put a passphrase on the admin key. The key alone gives root on the trap:
@@ -330,4 +330,4 @@ The dashboard listens on loopback only. Open a tunnel, then `http://127.0.0.1:90
 ssh -L 9090:127.0.0.1:9090 admin@contexthole.labs.internal
 ```
 
-`sudo contexthole token` on the VM prints the token.
+`sudo chhp token` on the VM prints the token.

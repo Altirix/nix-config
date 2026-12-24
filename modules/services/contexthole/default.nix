@@ -72,14 +72,14 @@ in
     # The numbers the monitoring VM asks for. It connects in, so this machine still starts no connection for alerts.
     systemd.services.contexthole-status = lib.mkIf alerts {
       description = "Numbers about the trap for the monitoring VM";
-      environment = { COPY = "/var/lib/contexthole-copy"; OUT = statusDir; };
+      environment = { COPY = "/var/lib/chhp-copy"; OUT = statusDir; };
       serviceConfig = {
         Type = "oneshot";
         ExecStart = lib.getExe statusScript;
         User = "contexthole-status";
         Group = "contexthole-status";
         # Reads the copy.
-        SupplementaryGroups = [ "contexthole-pull" ];
+        SupplementaryGroups = [ "chhp-pull" ];
         # node_exporter reads it, so no DynamicUser, whose directories are closed to others.
         StateDirectory = "contexthole-status";
         StateDirectoryMode = "0755";
