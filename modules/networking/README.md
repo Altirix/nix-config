@@ -15,7 +15,7 @@ rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address r
 | `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp-data `.11`, mcp-sandbox `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md) |
 | `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
-| `10.100.4.0/24` | trap | the dashboard of the ContextHole trap: contexthole `.10`. Home reaches it on ssh, it reaches the trap's ssh and its time (modules/services/contexthole/README.md) |
+| `10.100.4.0/24` | trap | the dashboard of the ContextHole trap: contexthole `.10`. Home reaches it on ssh, it reaches the trap's ssh and its time, monitoring reads its port 9100 (modules/services/contexthole/README.md) |
 | `10.100.5.0/24`-`10.100.254.0/24` | | free, e.g. Kubernetes nodes |
 | `10.100.255.0/24` | | unused: the router's old DHCP pool, nothing on labs can take a lease (below) |
 
@@ -27,7 +27,7 @@ VM, root or not, only cuts it off. The router's DHCP server for VLAN 100 is off,
 Each zone's policy is on the router (Router, below): every VM takes its time from the router
 (`networking.timeServers` in `modules/virtual.nix`) and may license against dls; home reaches the work zone on every
 port and the rest on ssh, RDP and http; the shared zone opens nothing but its logs and its time (and monitoring's alerts to ntfy on the edge,
-`10.0.0.1:443`), so a taken auth or monitoring VM can't reach the internet, the router, home or another VM (their deploys push the whole closure, no
+`10.0.0.1:443`, and its poll of the honeypot's dashboard), so a taken auth or monitoring VM can't reach the internet, the router, home or another VM (their deploys push the whole closure, no
 `--use-substitutes`); no zone reaches anything private except through those holes; the agents zone is the MCP
 README's (modules/services/mcp/README.md).
 

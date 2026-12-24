@@ -11,6 +11,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Grafana | `grafana.nix` | Dashboards, Explore and the alert list. Users come from the front door's sign-in. |
 | Site checks | `probes.nix`, `config/blackbox.yml` | The edge fetches each of its https sites each minute, as a visitor does. |
 | Router | `router.nix`, `config/snmp-auth.yml` | The VM polls the MikroTik router over SNMPv3 each minute. |
+| Honeypot | `honeypot.nix` | The VM asks the honeypot's dashboard VM for a few numbers each minute ([contexthole README](../contexthole/README.md#alerts)). |
 | Logs for agents | `../mcp/servers/victorialogs.nix` | An MCP server that only reads, at `mcp.peacocks.me/victorialogs/mcp` ([MCP README](../mcp/README.md#logs-victorialogs-8119)). |
 | Alerts | `alerts.nix`, `config/alerts.yml` | vmalert checks the rules each minute. Grafana shows what fires. |
 
@@ -173,6 +174,7 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `RouterUnreachable` | the router gives no SNMP answer for 5 minutes |
 | `RouterCpuHigh` | the router's CPU is above 80% for 15 minutes |
 | `RouterInterfaceErrors` | a router interface has more than 1 error per second for 15 minutes |
+| `HoneypotStopped`, `HoneypotUnreachable`, `HoneypotHostKeyChanged`, `HoneypotLogTampered`, `HoneypotDashboardUnreachable` | [contexthole README](../contexthole/README.md#alerts) |
 | `AlertmanagerNotificationsFailing` | Alertmanager failed to send to ntfy in the last 15 minutes (it shows in Grafana, it can't reach the phone) |
 | `VmalertRuleErrors` | vmalert failed to evaluate a rule in the last 15 minutes |
 | `VmagentBacklog` | a host holds more than 512 MB of metrics it can't send, for 15 minutes (it drops them past 1 GB) |
@@ -206,7 +208,7 @@ On the router (Altirix/Mikrotik), by address: `labs: logs in` (the edge, mgmt, h
 through `nix-config: labs: edge to monitoring`, which `homelab-router apply` makes from the edge's `monitoring` and `mcp` sites (`9427` and `8119`),
 with the name `monitoring.labs.internal` ([router README](../../networking/router/README.md)). Metrics use the same
 ports, so the rules stay as they are. `labs: monitoring to ntfy` (`10.100.0.11` to
-`10.0.0.1`, TCP `443`) is the VM's one way out, for alerts. Anyone on home can read every log (MCP calls'
+`10.0.0.1`, TCP `443`) and `labs: monitoring polls contexthole` (to `10.100.4.10`, TCP `9100`) are the VM's ways out, both for alerts. Anyone on home can read every log (MCP calls'
 arguments included) at `/select/`: narrow `labs: home reads logs` to the machines that need it if that's too wide.
 
 ### SNMP

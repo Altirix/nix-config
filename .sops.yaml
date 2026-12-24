@@ -2,7 +2,8 @@ keys:
 
 # User Keys
 
-  - &admin age1hzd4wek48s4mpptw00l30uhgpmcm4atuhjnqtxttftnhp8xflgnqxzdhmz # Main PC
+  - &admin_desktop age1hzd4wek48s4mpptw00l30uhgpmcm4atuhjnqtxttftnhp8xflgnqxzdhmz # Main PC
+  - &admin_laptop ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAyppMrg6ziI0yflJpHfZvzKBo2/HW9LIaW9YuTKzlrO laptop # Its ssh key, sops finds it in ~/.ssh/id_ed25519
 
 # Host Keys
 
@@ -37,13 +38,15 @@ keys:
 groups:
 
   compute: &compute
-    - *admin
+    - *admin_desktop
+    - *admin_laptop
     - *host_andromeda
     - *host_bode
     - *host_centaurus
 
   sbc: &sbc
-    - *admin
+    - *admin_desktop
+    - *admin_laptop
     - *host_silt
     - *host_loam
     - *host_talus
@@ -54,37 +57,43 @@ creation_rules:
   - path_regex: ^hosts[\\/]edge[\\/]ionos-de[\\/]secrets\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_ionos_de
 
   - path_regex: ^hosts[\\/]virtual[\\/]mcp-data[\\/]secrets\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_mcp_data
 
   - path_regex: ^hosts[\\/]virtual[\\/]auth[\\/]secrets\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_auth
 
   - path_regex: ^hosts[\\/]virtual[\\/]llm[\\/]secrets\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_llm
 
   - path_regex: ^hosts[\\/]virtual[\\/]monitoring[\\/]secrets\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_monitoring
 
   - path_regex: ^hosts[\\/]virtual[\\/]balance[\\/]secrets\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_balance
 
   # Shared Secrets
@@ -100,7 +109,8 @@ creation_rules:
   - path_regex: ^secrets[\\/]paperless\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_paperless
         - *host_mcp_data
 
@@ -108,7 +118,8 @@ creation_rules:
   - path_regex: ^secrets[\\/]balance-sso\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_auth
         - *host_balance
 
@@ -116,7 +127,8 @@ creation_rules:
   - path_regex: ^secrets[\\/]switchboard-mcp-sandbox\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_mcp_sandbox
         - *host_mcp_data
 
@@ -125,14 +137,16 @@ creation_rules:
   - path_regex: ^secrets[\\/]switchboard-runner-mcp-web\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_mcp_sandbox
         - *host_mcp_web
 
   - path_regex: ^secrets[\\/]sso\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop
         - *host_auth
         - *host_ionos_de
 
@@ -140,4 +154,5 @@ creation_rules:
   - path_regex: ^secrets[\\/]router\.yaml$
     key_groups:
       - age:
-        - *admin
+        - *admin_desktop
+        - *admin_laptop

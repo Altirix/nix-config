@@ -39,6 +39,7 @@ in
       environment.etc.pull-key = { source = keys.snakeOilEd25519PrivateKey; mode = "0600"; };
       homelab.contexthole = {
         enable = true;
+        statusReader = nodes.other.networking.primaryIPAddress;
         trap = {
           address = nodes.trap.networking.primaryIPAddress;
           hostKey = keys.snakeOilPublicKey;
@@ -62,6 +63,6 @@ in
     trap_ip = "${nodes.trap.networking.primaryIPAddress}"
     other_ip = "${nodes.other.networking.primaryIPAddress}"
     dashboard_ip = "${nodes.dashboard.networking.primaryIPAddress}"
-    shared_key = "${lib.head (lib.splitString "\n" (builtins.readFile ../modules/system/keys/admin/id_ed25519.pub))}"
+    shared_key = "${lib.head (lib.splitString "\n" (builtins.readFile ../modules/system/keys/admin/desktop.pub))}"
   '' + builtins.readFile ./contexthole.py;
 }

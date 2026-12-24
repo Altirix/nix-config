@@ -7,6 +7,11 @@ let
   cfg = config.homelab.wsl;
   user = config.wsl.defaultUser;
   profile = "${config.wsl.wslConf.automount.root}/c/Users/${cfg.windowsUser}";
+  sopsSshKey = pkgs.writeShellApplication {
+    name = "sops-ssh-key";
+    runtimeInputs = with pkgs; [ coreutils gawk openssh ];
+    text = builtins.readFile ./wsl/scripts/sops-ssh-key.sh;
+  };
 in
 {
   imports = [
@@ -57,7 +62,11 @@ in
     # existing ~/.ssh alone.
     systemd.tmpfiles.rules = [
       "L /home/${user}/.ssh - - - - ${profile}/.ssh"
+      "d /run/sops-ssh-key 0700 ${user} users -"
     ] ++ lib.optional (cfg.checkout != null) "L /home/${user}/nix-config - - - - ${profile}/${cfg.checkout}";
+    # sops asks for the ssh key's passphrase once, not for each file (wsl/scripts/sops-ssh-key.sh). A device whose key for
+    # sops is another one never gets asked.
+    environment.variables.SOPS_AGE_SSH_PRIVATE_KEY_CMD = lib.getExe sopsSshKey;
     environment.shellAliases = lib.mkIf (cfg.checkout != null) { nix-config = "cd ~/nix-config"; };
 
     # Windows' git config (name, email, aliases), then what has to differ in Linux: no CRLF checkouts for repos without
