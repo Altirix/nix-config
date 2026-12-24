@@ -18,7 +18,8 @@ desktop/                 the desktop blocks: login and session, Hyprland config,
 system/                  ssh (admin keys in keys/admin/*.pub), secrets, boot (grub across mirrored ESPs),
                          deploy/ (homelab.deploy: where a host is deployed to, the homelab-deploy tool),
                          agents/ (homelab.agents: agent-config hook, skills and delegate-mcp for Claude Code on dev),
-                         secure-boot (lanzaboote), hibernate (and what must pass first), unfree (allowed names)
+                         secure-boot (lanzaboote), hibernate (and what must pass first), unfree (allowed names),
+                         tools (what every host gets for work on it)
 hardware/                rock5c.nix + rock5c/ (U-Boot + RK3582 unlock patches from Armbian, extlinux, panthor shader mask, AIC8800 wifi)
                          chromebook/ (stock-firmware Depthcharge boot: signed A/B + recovery kernel slots, installer images)
                          tomato.nix + tomato/ (Google Tomato MT8195 board on chromebook/, radio kill-line overlay)

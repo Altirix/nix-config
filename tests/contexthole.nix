@@ -2,13 +2,14 @@ self:
 { pkgs, lib, ... }:
 
 # modules/decoy.nix as the trap and modules/services/contexthole as its dashboard: the log arrives, and neither machine
-# reaches more than it should.
+# reaches more than it should, also with somebody on the trap.
 let
   keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
   common = [
     self.inputs.sops-nix.nixosModules.sops
     ../modules/services/monitoring
     ../modules/system/ci.nix
+    ../modules/system/tools.nix
   ];
 in
 {
@@ -18,12 +19,15 @@ in
 
   nodes = {
     trap = {
-      imports = common ++ [ ../modules/decoy.nix ];
+      imports = common ++ [ ../modules/decoy.nix ../modules/system/ssh.nix ];
+      users.users.admin = { isNormalUser = true; extraGroups = [ "wheel" ]; };
+      security.sudo.wheelNeedsPassword = false;
+      homelab.decoy.adminKeys = [ keys.snakeOilPublicKey ];
+      # The smallest server it has to run on, and curl for the test.
+      virtualisation.memorySize = 1024;
+      environment.systemPackages = [ pkgs.curl ];
       environment.etc.host-key = { source = keys.snakeOilPrivateKey; mode = "0600"; };
-      services.openssh = {
-        enable = true;
-        hostKeys = [{ path = "/etc/host-key"; type = "ecdsa"; }];
-      };
+      services.openssh.hostKeys = [{ path = "/etc/host-key"; type = "ecdsa"; }];
       services.contexthole = {
         maxDelay = "0s";
         send.keys = [ keys.snakeOilEd25519PublicKey ];
@@ -45,8 +49,10 @@ in
       networking.timeServers = [ "192.0.2.1" ];
     };
 
-    # Another machine next to them.
-    other = {
+    # Another machine next to them. It also has the address where a cloud keeps its metadata and its clock.
+    other = { pkgs, ... }: {
+      environment.etc.admin-key = { source = keys.snakeOilPrivateKey; mode = "0600"; };
+      environment.systemPackages = [ pkgs.socat ];
       networking.firewall.enable = false;
       services.nginx = { enable = true; virtualHosts.default = { }; };
     };
@@ -56,5 +62,6 @@ in
     trap_ip = "${nodes.trap.networking.primaryIPAddress}"
     other_ip = "${nodes.other.networking.primaryIPAddress}"
     dashboard_ip = "${nodes.dashboard.networking.primaryIPAddress}"
+    shared_key = "${lib.head (lib.splitString "\n" (builtins.readFile ../modules/system/keys/admin/id_ed25519.pub))}"
   '' + builtins.readFile ./contexthole.py;
 }

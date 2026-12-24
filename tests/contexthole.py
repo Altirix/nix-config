@@ -24,7 +24,50 @@ with subtest("the dashboard's machine reaches the trap's SSH and nothing else, r
     dashboard.fail(f"curl -s --max-time 5 http://{trap_ip}/")
     dashboard.fail(f"curl -s --max-time 5 http://{other_ip}/")
 
-with subtest("the trap starts no connection"):
-    trap.succeed(f"curl -s --max-time 10 http://{other_ip}/ -o /dev/null")
-    trap.fail(f"runuser -u contexthole -- curl -s --max-time 5 http://{other_ip}/")
+with subtest("only its own admin key opens the trap, and lends no way out"):
+    trap.fail(f"grep -rF '{shared_key.split()[1]}' /etc/ssh/authorized_keys.d/")
+    login = f"ssh -n -i /etc/admin-key -p 52022 -o BatchMode=yes -o StrictHostKeyChecking=no admin@{trap_ip}"
+    assert other.succeed(f"{login} sudo id -u").strip() == "0"
+    other.fail(f"timeout 10 {login} -W {dashboard_ip}:22")
+
+# The cloud's address for metadata and time, on the machine next to the trap.
+cloud = "169.254.169.254"
+other.succeed(f"ip address add {cloud}/32 dev eth1")
+other.succeed("systemd-run --unit clock socat -u UDP-RECV:123 OPEN:/tmp/clock,creat,append")
+trap.succeed(f"ip route replace {cloud} dev eth1")
+targets = [f"http://{other_ip}/", f"http://{cloud}/"]
+
+with subtest("somebody who runs code as the trap's user gets no further"):
+    as_trap = "runuser -u contexthole --"
+    for target in targets:
+        trap.fail(f"{as_trap} curl -s --max-time 5 {target}")
+    trap.fail(f"{as_trap} dmesg")
+    trap.fail(f"{as_trap} sudo -n true")
+    trap.fail(f"{as_trap} nix-store --store daemon --add /etc/hostname")
+
+with subtest("root starts no connection either, while the firewall stands"):
+    for target in targets:
+        trap.fail(f"curl -s --max-time 5 {target}")
+    trap.fail(f"ping -c 1 -W 5 {other_ip}")
+    trap.fail(f"echo root > /dev/udp/{cloud}/123")
+    # The user of systemd-timesyncd, which test VMs do not run.
+    trap.succeed(f"setpriv --reuid=154 --clear-groups bash -c 'echo clock > /dev/udp/{cloud}/123'")
+    other.wait_until_succeeds("grep -a clock /tmp/clock", timeout=20)
+    other.fail("grep -a root /tmp/clock")
+
+with subtest("the kernel takes no new code, and nothing names this repo"):
+    trap.wait_until_succeeds("grep -x 1 /proc/sys/kernel/modules_disabled", timeout=400)
+    assert trap.succeed("cat /proc/sys/kernel/kexec_load_disabled").strip() == "1"
     trap.fail("nixos-version --configuration-revision")
+
+with subtest("when memory runs out the trap is killed first, and SSH never"):
+    trap.succeed("grep zram /proc/swaps")
+    score = "cat /proc/$(systemctl show -P MainPID {}.service)/oom_score_adj"
+    assert int(trap.succeed(score.format("contexthole"))) == 500
+    assert int(trap.succeed(score.format("sshd"))) == -1000
+
+# Not a wish but a fact to keep in mind, and the proof that the tests above were stopped by the firewall.
+with subtest("root can take the server's own firewall down, so the provider's has to hold"):
+    trap.succeed("nft delete table inet decoy-machine")
+    for target in targets:
+        trap.succeed(f"curl -s --max-time 10 {target} -o /dev/null")
