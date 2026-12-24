@@ -61,10 +61,12 @@ in
     sops.secrets.finance-sso-secret = {
       sopsFile = cfg.sso.secretsFile;
       key = "finance";
+      # The API reads its secrets when it starts.
+      restartUnits = [ "finance-api.service" ];
     };
     # Encrypts the provider keys in the database. Never in a backup: README.md.
-    sops.secrets.finance-credentials-key = { };
-    sops.secrets.finance-eodhd-key = lib.mkIf cfg.prices.enable { };
+    sops.secrets.finance-credentials-key.restartUnits = [ "finance-api.service" ];
+    sops.secrets.finance-eodhd-key = lib.mkIf cfg.prices.enable { restartUnits = [ "finance-api.service" ]; };
 
     homelab.publish = {
       upstream.port = 80;
