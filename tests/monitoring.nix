@@ -50,6 +50,9 @@ in
 {
   name = "monitoring";
 
+  # modules/services/mcp takes Switchboard's module from the nix-packages input.
+  node.specialArgs.inputs = self.inputs;
+
   nodes = {
     collector = { nodes, ... }: {
       imports = [

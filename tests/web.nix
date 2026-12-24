@@ -41,6 +41,9 @@ in
 {
   name = "web";
 
+  # modules/services/mcp takes Switchboard's module (REA) from the nix-packages input.
+  node.specialArgs.inputs = self.inputs;
+
   nodes = {
     edge = { nodes, ... }: {
       imports = [

@@ -124,9 +124,9 @@ The MCP servers set their own (`homelab.mcp.servers.<name>`):
 
 | Servers | `timeout` | `requestsPerMinute` |
 |---|---|---|
-| KiCad projects, REA, memory, fdfdb, jlcpcb, digikey, paperless | `1h` | 120 |
+| KiCad, REA (Switchboard), memory, fdfdb, jlcpcb, digikey, paperless | `1h` | 120 |
 | fetch, searxng, time, context7, nixos, victorialogs | `2m` | 120 |
-| playwright-chromium, playwright-firefox | `10m` | 120 |
+| playwright-chromium, playwright-firefox (Switchboard) | `11m` | 120 |
 
 ```nix
 limits."/fetch/mcp" = { timeout = "1m"; requestsPerMinute = 30; };
@@ -214,8 +214,8 @@ that name.
 | `mcp_probe_seconds` | `site`, `target` | Time for the whole check of the endpoint |
 | `mcp_probe_last_run_timestamp_seconds` | none | Unix time when the last run finished |
 
-`target` is agentgateway's target name: the prefix without `/` and `/mcp`, e.g. `time`, `kicad-navi14`,
-`rea-sm2262-cli`. Keep these names stable. Dashboards and alerts use them.
+`target` is agentgateway's target name: the prefix without `/` and `/mcp`, e.g. `time`, `playwright-chromium`,
+`rea`. Keep these names stable. Dashboards and alerts use them.
 
 | Where | What |
 |---|---|

@@ -3,7 +3,7 @@
 # The lab's logs for agents, read-only (nix-packages mcp/mcp-victorialogs.nix): LogsQL queries, streams, fields, hits
 # and stats, and VictoriaLogs' docs. It runs beside VictoriaLogs, on the collector (modules/services/monitoring), and
 # asks the query port over loopback: that passes only /select/, so nothing here can write or delete a line. On the
-# mcp VM it would need a way from there to every log, for every server on that VM.
+# mcp-data VM it would need a way from there to every log, for every server on that VM.
 let
   inherit (config.homelab.monitoring) collector;
 in

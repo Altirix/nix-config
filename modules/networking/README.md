@@ -12,7 +12,7 @@ rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address r
 | Range | Zone | For |
 |---|---|---|
 | `10.100.0.0/24` | shared | the router (`10.100.0.1`) and what every VM may reach on its ports: auth `.10`, monitoring `.11`, dls `.12`. They open nothing themselves |
-| `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp `.11`, rea `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md) |
+| `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp-data `.11`, mcp-sandbox `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md) |
 | `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
 | `10.100.4.0/24` | trap | the dashboard of the ContextHole trap: contexthole `.10`. Home reaches it on ssh, it reaches the trap's ssh and its time, monitoring reads its port 9100 (modules/services/contexthole/README.md) |
@@ -50,6 +50,6 @@ the bridge hands out no addresses so each VM sets a static one in `10.254.0.0/24
 The router's config, its policy and its rules live in [Altirix/Mikrotik](https://github.com/Altirix/Mikrotik): the
 export, and a patch per change. Every zone's policy is there.
 
-Two parts follow the hosts and are not written by hand: each host's DNS name, and the `nix-config: labs: edge to <host>` rules.
+Two parts follow the hosts and are not written by hand: each host's DNS name, and the `nix-config: labs: ` rules, for the edge and between VMs (`homelab.dials`).
 `homelab-router apply` puts them on the router, removes the ones that no host asks for, and changes nothing else. It also copies the router's export to the
-`mcp` VM, where agents read it. See [router/README.md](router/README.md).
+`mcp-data` VM, where agents read it. See [router/README.md](router/README.md).

@@ -94,7 +94,7 @@ before the push, or on a branch against where it left `main`.
 | `policy` | invariants on every host's evaluated config (key-only ssh, firewall, no passwords, unfree off, logs and metrics reach a collector, every sops secret's key exists, services the repo defines don't run as root) and what hosts must not share (hostId, labs, labs-mesh and lan addresses, mesh nodeId) |
 | `lint` | nixpkgs-fmt (`nix fmt`), deadnix, statix (`statix.toml`), shellcheck (`.shellcheckrc`), shfmt (`.editorconfig`), ruff (`ruff.toml`), actionlint, zizmor, links between the docs, a README in each service module, every sops file covered by `.sops.yaml` and encrypted, no private keys, keys and tokens of a valid length (`tests/secret-formats.toml`), `.mcp.json` as `nix build .#mcp-json` makes it |
 | `chromebook`, `chromebook-slots`, `tomato` | Chromebook boot formats, A/B slots, the Tomato board |
-| `mcp`, `rea` | the MCP servers and REA in VMs |
+| `mcp`, `rea`, `playwright` | the MCP servers, REA and KiCad, and the playwrights on a remote runner, in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: bearer tokens, `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, only through its site; Kanidm's app list sends the browser home, its other pages pass through |

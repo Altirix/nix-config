@@ -9,13 +9,13 @@ removed.
 
 ## Router (MikroTik)
 
-`nix-config: labs: edge to paperless` (80) and `labs: mcp to paperless` (8000) on the router. `homelab-router apply` makes the
+`nix-config: labs: edge to paperless` (80) and `labs: mcp-data to paperless` (8000) on the router. `homelab-router apply` makes the
 first ([modules/networking/router/README.md](../../networking/router/README.md)), the second is in Altirix/Mikrotik.
 
 ## Set up
 
 1. Point an A record for `docs.peacocks.me` at the VPS. Deploy the hypervisors, install the VM
-   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), run `homelab-router apply` and add `labs: mcp to paperless` (Altirix/Mikrotik).
+   ([hosts/README.md](../../../hosts/README.md#add-a-vm)), run `homelab-router apply` and add `labs: mcp-data to paperless` (Altirix/Mikrotik).
 2. Give its sign-in client a secret, then deploy `auth` (it makes the client, `ionos-de-paperless`) and `ionos-de`:
 
    ```sh
@@ -35,10 +35,10 @@ first ([modules/networking/router/README.md](../../networking/router/README.md))
 
 ## MCP
 
-The MCP server (on the mcp VM) acts as a view-only `mcp` user: it sees every document, tag, correspondent, document
+The MCP server (on the mcp-data VM) acts as a view-only `mcp` user: it sees every document, tag, correspondent, document
 type, storage path, custom field and note, and can change none of them. Paperless makes that user and its group,
 shares everything with the group to view (on every start and every 15 minutes, so new documents are shared too) and
-sets its token from `secrets/paperless.yaml`, which the mcp VM reads as well. So the token is made once, before
+sets its token from `secrets/paperless.yaml`, which the mcp-data VM reads as well. So the token is made once, before
 either deploys:
 
 ```sh

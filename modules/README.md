@@ -33,8 +33,9 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, bearer tokens
                          or Kanidm sign-in), klipper/ (config/mainsail.cfg),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
-                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, config/: REA's supergateway
-                         and nginx; what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
+                         mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, REA, KiCad and the playwrights behind Switchboard;
+                         what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
+                         switchboard/ (Switchboard: one MCP address per project, a session each, projects in its portal),
                          monitoring/ (journal and metrics from every host, collector.nix: VictoriaLogs,
                          VictoriaMetrics, Grafana, vmalert; probes.nix: site checks; postgres.nix: PostgreSQL metrics;
                          router.nix: the router over SNMP), partdb/ (Part-DB),
@@ -59,4 +60,4 @@ Details: [networking/README.md](networking/README.md), [system/agents/README.md]
 [backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [cache](services/cache/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
 [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
-[ntfy](services/ntfy/README.md), [status](services/status/README.md), [home](services/home/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md).
+[ntfy](services/ntfy/README.md), [status](services/status/README.md), [home](services/home/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md).

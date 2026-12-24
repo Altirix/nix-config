@@ -1,6 +1,7 @@
 # What nix-config wants on the router, from every host's own config (settings.nix has the router's side):
 #   dns    the name each host is deployed at (homelab.deploy.host) to its address,
-#   rules  per front door and host behind it, the ports the front door proxies to there (homelab.web.sites).
+#   rules  per front door and host behind it, the ports the front door proxies to there (homelab.web.sites), and
+#          per VM and host that it dials, the ports it opens there (homelab.dials).
 # Nothing else on the router is named here, so nothing else changes (config/main.tf).
 { lib, nodes, settings }:
 let
@@ -56,7 +57,7 @@ let
 
   edges = lib.filterAttrs (_: c: c.homelab.web.enable or false) configs;
 
-  rules = lib.concatMapAttrs
+  edgeRules = lib.concatMapAttrs
     (edge: c: lib.mapAttrs'
       (address: targets:
         let name = onLabs.${address}; in
@@ -71,9 +72,34 @@ let
           dst_address = address;
           dst_port = ranges "${edge} to ${name}" (map (t: t.port) targets);
           in_interface = settings.edge.interface;
+          inherit (settings.edge) before;
         })
       (lib.groupBy (t: t.address) (targetsOf c)))
     edges;
+
+  labsAddress = from: to: name:
+    let address = configs.${name}.homelab.labs.address or null; in
+    lib.throwIf (address == null) "router: ${from} dials ${to}, and ${name} has no labs address" address;
+
+  vmRules = lib.concatMapAttrs
+    (from: c: lib.mapAttrs'
+      (to: ports: lib.nameValuePair "${from}-to-${to}" {
+        comment = "${settings.owner}: ${settings.vms.comment from to}";
+        adopt_comment = settings.vms.comment from to;
+        chain = "forward";
+        action = "accept";
+        connection_state = "new";
+        protocol = "tcp";
+        src_address = labsAddress from to from;
+        dst_address = labsAddress from to to;
+        dst_port = ranges "${from} to ${to}" ports;
+        inherit (settings.vms) before;
+      })
+      (c.homelab.dials or { }))
+    configs;
+
+  # A front door is no VM on labs, so the two never have the same key.
+  rules = edgeRules // vmRules;
 
   # Where the router's export goes: the host whose `router` MCP server reads it (modules/services/mcp/servers/router.nix).
   readers = lib.filter (c: c.homelab.mcp.servers.router.enable or false) (lib.attrValues configs);
@@ -86,7 +112,6 @@ assert lib.assertMsg (lib.length readers <= 1) "router: more than one host runs 
   tfvars = {
     hosturl = settings.url;
     inherit (settings) owner;
-    rules_before = settings.edge.before;
     inherit dns rules;
   };
 

@@ -23,7 +23,7 @@
   };
 
   # The mark of what nix-config owns on the router: the comment of its DNS records, and with ": " the start of the
-  # comment of its rules ("nix-config: labs: edge to mcp"). `homelab-router apply` removes a record or rule that has
+  # comment of its rules ("nix-config: labs: edge to mcp-data"). `homelab-router apply` removes a record or rule that has
   # the mark and that no host asks for. It never changes or removes anything without the mark, but for one case: a
   # name or rule that nix-config wants and that is on the router without the mark is adopted, and gets the mark.
   owner = "nix-config";
@@ -43,5 +43,14 @@
     comment = name: "labs: edge to ${name}";
     # New rules go above this one: the drop for everything else from the edge.
     before = "labs: edge only to its sites";
+  };
+
+  # What a VM opens on another (homelab.dials).
+  vms = {
+    # As `edge.comment`: the owner's mark is in front of it on the router.
+    comment = from: to: "labs: ${from} to ${to}";
+    # Above every drop between VMs, also the one for all that mcp-sandbox opens. It is the first rule of the lab itself,
+    # below the C2 quarantine's.
+    before = "labs: home ssh, rdp";
   };
 }

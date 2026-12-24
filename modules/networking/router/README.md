@@ -4,7 +4,7 @@ The router is a MikroTik RB4011. Its config and its policy are in
 [Altirix/Mikrotik](https://github.com/Altirix/Mikrotik). This module does three things:
 
 1. It puts the part of the router's config that the hosts decide on the router (`homelab-router apply`).
-2. It copies the router's export to the `mcp` VM, where agents read it (`homelab-router snapshot`).
+2. It copies the router's export to the `mcp-data` VM, where agents read it (`homelab-router snapshot`).
 3. It writes the export into Altirix/Mikrotik, with and without its secrets (`homelab-router backup`).
 
 ## Who decides what
@@ -13,9 +13,10 @@ The router is a MikroTik RB4011. Its config and its policy are in
 |---|---|---|
 | DNS name of each host: `<name>.labs.internal`, `<name>.mgmt.internal`, `ionos.wg` | `homelab.deploy.host` and the host's address | `homelab-router apply` |
 | `nix-config: labs: edge to <host>`: the ports that the edge proxies to on a host | the edge's `homelab.web.sites` and each host's `homelab.publish` | `homelab-router apply` |
+| `nix-config: labs: <host> to <host>`: the ports that a VM opens on another | `homelab.dials`, which the service that opens them sets | `homelab-router apply` |
 | All other config: zone policy, drops and their order, VLANs, WireGuard, users, keys, passwords, the C2 lists | Altirix/Mikrotik | a patch from that repo, by hand |
 
-`homelab-router apply` changes only the names and rules of the first two rows. It never writes the other config.
+`homelab-router apply` changes only the names and rules of the first three rows. It never writes the other config.
 
 `settings.nix` has the router's side: its address, the interface to the edge, the comment of each rule.
 Run `homelab-router show` to see the names and rules that the hosts ask for.
@@ -33,7 +34,7 @@ nix-config marks what it owns on the router. `owner` in `settings.nix` is the ma
 |---|---|
 | Has the mark, and a host asks for it | Makes it as the host asks: address, ports, place |
 | Has the mark, and no host asks for it | Removes it |
-| Has no mark, a host asks for its name (an A record) or its comment (`labs: edge to <host>`), and no marked item is there for that | Adopts it: the item gets the mark, and is then as the first row |
+| Has no mark, a host asks for its name (an A record) or its comment (`labs: edge to <host>`, `labs: <host> to <host>`), and no marked item is there for that | Adopts it: the item gets the mark, and is then as the first row |
 | Has no mark, all other cases | Nothing, always |
 
 A record of another type (AAAA, CNAME) with a host's name has no mark and stays. A second marked copy of a name or
@@ -59,11 +60,12 @@ A run does this:
 2. It adopts the record or rule that is already there for a name or rule (The mark). It does not add them again.
 3. It shows the plan: what OpenTofu adds and changes, then what the tool removes and moves itself.
    `apply` asks before it changes the router.
-4. OpenTofu adds new rules above `labs: edge only to its sites`, and changes the items that are not as wanted.
+4. OpenTofu adds new rules, and changes the items that are not as wanted. An edge's rule goes above `labs: edge only
+   to its sites`. A rule between VMs goes above `labs: home ssh, rdp`, so it is above every drop between VMs.
 5. The tool reads the router again. It removes the marked items that no host asks for. It moves a wanted rule that
-   is below that drop to the place above it: below the drop a rule matches nothing.
+   is below its place: below a drop a rule matches nothing.
 6. It reads the router once more, and fails if there is still an item to remove or move.
-7. `apply` then copies the export to the `mcp` VM.
+7. `apply` then copies the export to the `mcp-data` VM.
 
 A second run changes nothing: `plan` then exits with 0. Exit code 2 means that the router is not as nix-config wants.
 
@@ -82,7 +84,7 @@ Run it on the deploy box, in the checkout (elsewhere `nix run .#homelab-router -
 ```sh
 homelab-router plan        # what would change, changes nothing
 homelab-router apply       # plan, ask, apply, then snapshot
-homelab-router snapshot    # only copy the export to the mcp VM
+homelab-router snapshot    # only copy the export to the mcp-data VM
 homelab-router backup DIR  # write the export into DIR, a clone of Altirix/Mikrotik
 homelab-router show        # the names and rules that the hosts ask for
 ```
@@ -93,7 +95,8 @@ Run `apply` after each of these:
 |---|---|
 | A new host | Adds its DNS name |
 | A site on the edge that takes `from` a new host | Adds `nix-config: labs: edge to <host>` |
-| A new published port: an MCP server with `public = true`, a KiCad or REA project | Changes the ports of the host's rule |
+| A service that opens a port on another VM (`homelab.dials`): a Switchboard relay or remote runner | Adds `nix-config: labs: <host> to <host>` |
+| A new published port: an MCP server with `public = true`, a Switchboard gateway | Changes the ports of the host's rule |
 | A host or a port removed | Removes the name, the rule or the port |
 | A marked name or rule that was changed or moved by hand | Changes it back |
 
@@ -177,7 +180,7 @@ These commands were not run on the router yet. Run them one at a time, and look 
 
 ## The export for agents
 
-The `router` MCP server on the `mcp` VM (`modules/services/mcp/servers/router.nix`) reads
+The `router` MCP server on the `mcp-data` VM (`modules/services/mcp/servers/router.nix`) reads
 `/var/lib/router-export/router.rsc`. `homelab-router snapshot` writes that file:
 
 1. It runs `/export hide-sensitive` on the router over ssh, as you.
@@ -234,7 +237,7 @@ Altirix/Mikrotik's README says how to put the config back, and which items no ex
 
 | Limit | Why |
 |---|---|
-| Only TCP rules from the edge's sites | A forward (`homelab.wireguard.forwards`) and rules between VMs need a rule in Altirix/Mikrotik |
+| Only TCP rules, from the edge's sites and `homelab.dials` | A forward (`homelab.wireguard.forwards`), and what a service does not say in `homelab.dials`, need a rule in Altirix/Mikrotik |
 | One change at a time | With parallel changes the RouterOS provider (1.99.1) puts some new rules at the end of the list. The tool would move them, one change at a time keeps them in place |
 | The export is a copy | It is as new as the last `apply` or `snapshot` |
 

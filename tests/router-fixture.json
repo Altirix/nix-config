@@ -1,7 +1,7 @@
 {
   "ip/dns/static": [
     { ".id": "*1", "name": "router.lan", "address": "192.168.88.1", "type": "A", "comment": "defconf" },
-    { ".id": "*2", "name": "mcp.labs.internal", "address": "10.100.1.11", "type": "A", "comment": "nix-config" },
+    { ".id": "*2", "name": "mcp-data.labs.internal", "address": "10.100.1.11", "type": "A", "comment": "nix-config" },
     { ".id": "*3", "name": "gone.labs.internal", "address": "10.100.1.99", "type": "A", "comment": "nix-config" },
     { ".id": "*4", "regexp": ".*\\.blocked$", "address": "0.0.0.0", "type": "A" },
     { ".id": "*5", "name": "auth.labs.internal", "address": "fd00:100::10", "type": "AAAA" },
@@ -10,12 +10,15 @@
   "ip/firewall/filter": [
     { ".id": "*1", "chain": "forward", "action": "accept", "connection-state": "established,related", "comment": "labs: replies" },
     { ".id": "*2", "chain": "forward", "action": "drop", "src-address-list": "quarantine" },
-    { ".id": "*3", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.0.0.1", "dst-address": "10.100.1.11", "dst-port": "8102,9200-9299", "in-interface": "wg-vpn", "comment": "labs: edge to mcp" },
+    { ".id": "*A", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "dst-port": "22,3389,80", "comment": "labs: home ssh, rdp" },
+    { ".id": "*B", "chain": "forward", "action": "drop", "connection-state": "new", "src-address": "10.100.1.12", "comment": "labs: mcp-sandbox opens nothing" },
+    { ".id": "*3", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.0.0.1", "dst-address": "10.100.1.11", "dst-port": "8102,9200-9299", "in-interface": "wg-vpn", "comment": "labs: edge to mcp-data" },
     { ".id": "*4", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "udp", "src-address": "10.0.0.1", "dst-address": "10.100.3.10", "dst-port": "27015-27030", "in-interface": "wg-vpn", "comment": "by hand: edge to a game server" },
     { ".id": "*7", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.0.0.1", "dst-address": "10.100.2.99", "dst-port": "80", "in-interface": "wg-vpn", "comment": "nix-config: labs: edge to gone" },
     { ".id": "*9", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.0.0.1", "dst-address": "10.100.2.98", "dst-port": "80", "in-interface": "wg-vpn", "comment": "labs: edge to a host of long ago" },
     { ".id": "*5", "chain": "forward", "action": "drop", "connection-state": "new", "src-address": "10.0.0.1", "in-interface": "wg-vpn", "comment": "labs: edge only to its sites" },
     { ".id": "*6", "chain": "forward", "action": "drop", "connection-state": "new", "dst-address-list": "private", "comment": "labs: nothing private" },
-    { ".id": "*8", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.0.0.1", "dst-address": "10.100.0.10", "dst-port": "8443", "in-interface": "wg-vpn", "comment": "nix-config: labs: edge to auth" }
+    { ".id": "*8", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.0.0.1", "dst-address": "10.100.0.10", "dst-port": "8443", "in-interface": "wg-vpn", "comment": "nix-config: labs: edge to auth" },
+    { ".id": "*C", "chain": "forward", "action": "accept", "connection-state": "new", "protocol": "tcp", "src-address": "10.100.1.13", "dst-address": "10.100.1.12", "dst-port": "8403", "comment": "labs: mcp-web to mcp-sandbox" }
   ]
 }
