@@ -55,7 +55,7 @@ let
         example = "http://127.0.0.1:8080/";
         description = ''
           URL that Homepage asks for the tile's dot: green up to status 403, else red. null shows no dot. A site's
-          tile asks the service behind it, not the sign-in in front.
+          tile asks the site, or the service behind it when a sign-in is in front.
         '';
       };
       links = mkOption {
@@ -179,7 +179,7 @@ in
       default = { };
       description = ''
         The page's tiles. Each https site in `homelab.web.sites` but the page's own gets one, named as there, titled
-        by its `sso.title`, going to `https://<first domain>/`, with a dot for the service behind it. Set a tile's fields to change it, `enable = false`
+        by its `sso.title`, going to `https://<first domain>/`, with a dot for whether it works. Set a tile's fields to change it, `enable = false`
         to hide it, or a new name to add one.
       '';
     };
@@ -190,10 +190,12 @@ in
       (name: s: {
         title = lib.mkDefault (if s.sso != null && s.sso.title != null then s.sso.title else name);
         url = lib.mkDefault "https://${lib.head s.domains}/";
-        # The service itself: from outside, a sign-in site answers even when what's behind it is down.
+        # As a visitor. A sign-in site answers them even when what's behind it is down, so there the service itself.
         check = lib.mkDefault (
           let to = web.sites.${name}; in
-          if to.upstream != null then "${lib.removeSuffix "/" to.upstream}/" else to.locations."/" or null
+          if s.sso == null then "https://${lib.head s.domains}/"
+          else if to.upstream != null then "${lib.removeSuffix "/" to.upstream}/"
+          else to.locations."/" or null
         );
       })
       sites;

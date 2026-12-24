@@ -45,6 +45,9 @@ in
         };
       };
 
+      # The dots ask the sites by name.
+      networking.hosts."127.0.0.1" = [ "down.test" ];
+
       # sso needs https: ACME can't reach Let's Encrypt here, nginx serves the placeholder certificate it makes first.
       # As modules/edge.nix turns it on.
       homelab.web.enable = true;
@@ -60,7 +63,7 @@ in
           https = true;
           root = "/var/empty";
         };
-        # The dot asks the service behind the site.
+        # Its dot is red, nothing listens there.
         down = {
           domains = [ "down.test" ];
           https = true;
@@ -166,10 +169,11 @@ in
         }, groups
         assert list(groups) == ["Lab", "Apps", "Machines", "Storage", "app"], groups
 
-    with subtest("home: a tile's dot is the service behind the site, not the site"):
-        for name, status in (("sso-auth", 200), ("down", 400)):
+    with subtest("home: a tile's dot tells up from down"):
+        for name, answer in (("sso-auth", 200), ("down", 502)):
             query = urlencode({"groupName": "Apps", "serviceName": name})
-            assert get(f"https://home.test/api/siteMonitor?{query}")[0] == status, name
+            status, _, body = get(f"https://home.test/api/siteMonitor?{query}")
+            assert status == 200 and json.loads(body)["status"] == answer, (name, status, body)
 
     with subtest("home: the cards read the collector"):
         def card(group, service, endpoint, **params):
