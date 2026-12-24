@@ -96,8 +96,8 @@ Exposing another server takes both: `public = true` on it, and `homelab-router a
 VM's `nix-config: labs: edge to` rule.
 
 Switchboard's projects (REA, KiCad, the browsers) are also routed, `https://mcp.peacocks.me/sb/<project>/mcp` →
-mcp-sandbox's Switchboard `10.100.1.12:8400`. It runs code a caller hands it but reaches nothing (no secrets, the router drops what
-it opens, snapshot reset), so a leaked key lands in a dead-end sandbox. That rests on `labs: mcp-sandbox opens nothing`
+mcp-sandbox's Switchboard `10.100.1.12:8400`. It runs code a caller hands it but reaches nothing (the router drops what
+it opens, but its logs and the hub's questions to Kanidm; snapshot reset), so a leaked key lands in a dead-end sandbox. That rests on `labs: mcp-sandbox opens nothing`
 being live, and covering IPv6 too if labs carries it.
 
 ### Who gets in
@@ -131,14 +131,16 @@ In the portal, `https://switchboard.peacocks.me/mcp-sandbox/scopes`:
 - A new project gets a scope and a key of its own. The key shows once. Revoke or rotate it there. An old key stops at
   once.
 - Add a person to a scope by their Kanidm id (`kanidm person get <name>` shows it). A token can ask for one scope
-  with `sb:<name>`. Without it, the hub takes the person's scope that opens the path.
+  with `sb:<name>`. Without it, the hub takes the person's scope that opens the path, but refuses a person whose scopes
+  together mix the web with private data or git.
+- Name the scope of a profile as the profile: `web`, `hw`, `docs`, `lab`. A client that signs in for `/docs/mcp` asks for
+  `sb:docs`, so its token opens the scope `docs` only ([web/README.md](../web/README.md), One scope for each token).
 - `oauthOnly` on a scope refuses its key: only its people open it.
 
 No deploy for any of it.
 
 Set it up: point an A record for `mcp.peacocks.me` at the VPS (ACME needs it before the first deploy), add the router
-rules (Altirix/Mikrotik), add the identity secret (`secrets/switchboard-identity.yaml`), deploy `auth` (the `mcp`
-client and the `mcp_users` group), `mcp-data`, `mcp-web`, `mcp-sandbox`, then `ionos-de`.
+rules (Altirix/Mikrotik), deploy `auth` (the `mcp` client and the `mcp_users` group), `mcp-data`, `mcp-web`, `mcp-sandbox`, then `ionos-de`.
 
 Check from anywhere, without a credential (401 and the metadata URL), then with a scope key:
 
@@ -456,7 +458,7 @@ The VM serves nothing else (asserted), holds only Switchboard's secrets (the rel
   ```
 
 - **Egress**: the router's `labs: mcp-sandbox opens nothing` drops every connection the VM opens but its journal's to the
-  monitoring VM's insert port (`labs: mcp-sandbox ships logs`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
+  monitoring VM's insert port (`labs: mcp-sandbox ships logs`) and the hub's questions to Kanidm (`labs: mcp-sandbox to auth`), so samples can't phone home or scan labs, and browser scenarios only load `http://127.0.0.1` pages. Nothing on the VM
   enforces it, so root there changes nothing. It has no DNS or NTP either, and deploys push the closure (no
   `--use-substitutes`).
 

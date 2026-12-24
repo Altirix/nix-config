@@ -20,15 +20,7 @@ let
     }
     (builtins.readFile ./web-secrets.sh);
 
-  # A signing key, its JWK set and access tokens, made at build time (web-tokens.py).
-  tokens = pkgs.runCommand "web-test-tokens"
-    { nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.cryptography ])) ]; }
-    "python3 ${./web-tokens.py} $out ${issuer}";
-
   names = [ "pub.test" "app.test" "tools.test" ];
-
-  # The edge's identity secret, shared with the hub. In the store only in this test.
-  identity = "web-test-identity-secret-0123456789";
 
   initialize = pkgs.writeText "initialize.json" (builtins.toJSON {
     jsonrpc = "2.0";
@@ -90,15 +82,14 @@ in
             https = true;
             from = [ "backend" ];
             audit = true;
-            # Kanidm's client `mcp` at homelab.web.sso.issuer, by default. Its keys are a URL, fetched to a file
-            # (mcp-jwks). The backend's server puts itself in the profile `clock`.
+            # Kanidm's client `mcp` at homelab.web.sso.issuer, by default. The backend's server puts itself in the
+            # profile `clock`.
             mcpAuth = {
               profiles.clock = { };
               # /files/ stands in for Switchboard's projects.
               hub = {
                 check = "http://backend:8095/_scope/check";
                 prefix = "/files/";
-                identityFile = "${pkgs.writeText "identity" identity}";
               };
             };
             # Low, to reach them in the test.
@@ -148,8 +139,7 @@ in
 
       services.nginx = {
         enable = true;
-        appendHttpConfig = builtins.replaceStrings [ "@jwks@" "@identity@" ] [ "${tokens}/jwks.json" identity ]
-          (builtins.readFile ./web-backend.conf);
+        appendHttpConfig = builtins.readFile ./web-backend.conf;
       };
       networking.firewall.allowedTCPPorts = [ 8080 8081 8082 8090 8095 ];
     };
@@ -164,9 +154,6 @@ in
     import json
 
     client_ip = "${nodes.client.networking.primaryIPAddress}"
-
-    def token(name):
-        return client.succeed(f"cat ${tokens}/{name}").strip()
 
     def get(url, *args):
         """Status, Location and body of one request from the client."""
@@ -188,36 +175,20 @@ in
 
     with subtest("from: what the backend publishes, at its address"):
         status, _, body = get("http://pub.test/files/a.txt")
-        assert status == 200 and body.strip() == "published location /a.txt authorization=[] scope=[] user=[] identity=[] client=[]", (status, body)
+        assert status == 200 and body.strip() == "published location /a.txt authorization=[] scope=[] user=[] client=[]", (status, body)
         status, _, body = get("http://pub.test/anything")
         assert status == 200 and body.strip() == "published site /anything", (status, body)
 
     # An MCP initialize, the first request of every session.
     init = "-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data @${initialize}"
-    user, user2 = token("user"), token("user2")
+    user, user2 = "token-1", "token-2"
     uid = "00000000-0000-4000-8000-000000000001"
 
-    with subtest("mcpAuth: the issuer's keys are fetched, and agentgateway starts with them"):
-        edge.wait_until_succeeds("test -s /var/lib/mcp-jwks/tools.json", timeout=300)
-        edge.succeed("cmp <(${pkgs.jq}/bin/jq -S . ${tokens}/jwks.json) /var/lib/mcp-jwks/tools.json")
+    with subtest("mcpAuth: a user's token opens an endpoint"):
         edge.wait_for_unit("agentgateway.service")
         backend.wait_for_unit("mcp-time.service")
         backend.wait_for_open_port(${toString nodes.backend.homelab.mcp.servers.time.port})
         client.wait_until_succeeds(f"curl -ksf -o /dev/null {bearer(user)} {init} https://tools.test/time/mcp", timeout=300)
-
-    with subtest("mcpAuth: new signing keys apply without a restart"):
-        pid = edge.succeed("systemctl show -p MainPID --value agentgateway").strip()
-        keys = "/var/lib/mcp-jwks/tools.json"
-        edge.succeed(f"cp {keys} /tmp/keys.json && ${pkgs.jq}/bin/jq '.keys[].kid = \"rotated\"' /tmp/keys.json > {keys}.new && mv {keys}.new {keys}")
-        client.wait_until_succeeds(f"test $(curl -ks -o /dev/null -w '%{{http_code}}' {bearer(user)} {init} https://tools.test/time/mcp) = 401", timeout=60)
-        edge.succeed(f"cp /tmp/keys.json {keys}.new && mv {keys}.new {keys}")
-        client.wait_until_succeeds(f"curl -ksf -o /dev/null {bearer(user)} {init} https://tools.test/time/mcp", timeout=60)
-        assert edge.succeed("systemctl show -p MainPID --value agentgateway").strip() == pid
-
-    with subtest("mcpAuth: the identity secret is in agentgateway's config at run time, not in the store"):
-        edge.succeed("grep -q ${identity} /run/agentgateway/agentgateway.yaml")
-        edge.succeed("test $(stat -c %a /run/agentgateway) = 700")
-        edge.fail("grep -q ${identity} $(systemctl show -p ExecStart --value agentgateway | grep -o '/nix/store/[^ ]*agentgateway.yaml')")
 
     with subtest("mcpAuth: without a token, 401 and where to get one (RFC 9728)"):
         status, _, _ = get("https://tools.test/time/mcp", init)
@@ -227,20 +198,30 @@ in
         status, _, body = get("https://tools.test/.well-known/oauth-protected-resource/time/mcp")
         meta = json.loads(body)
         assert status == 200 and meta["resource"] == "https://tools.test/time/mcp", (status, meta)
-        assert meta["authorization_servers"] == ["${issuer}"] and meta["scopes_supported"] == ["sb"], meta
+        # The scope of the endpoint's profile too, which holds the token to it.
+        assert meta["authorization_servers"] == ["${issuer}"] and meta["scopes_supported"] == ["sb", "sb:clock"], meta
+        # A project, below the hub's prefix: the path as asked, without the query.
+        get("https://tools.test/files/p/mcp?x=1", init)
+        challenge = client.succeed("grep -i '^www-authenticate:' /tmp/headers")
+        assert challenge.count("Bearer") == 1 and 'oauth-protected-resource/files/p/mcp"' in challenge, challenge
+        meta = json.loads(get("https://tools.test/.well-known/oauth-protected-resource/files/p/mcp")[2])
+        assert meta["resource"] == "https://tools.test/files/p/mcp" and meta["scopes_supported"] == ["sb"], meta
+        # Nothing of a path that could end the header or the JSON.
+        get("https://tools.test/files/%0d%0aX-Bad:%201%22", init)
+        client.fail("grep -i '^x-bad' /tmp/headers")
+        # A path that is no endpoint has no metadata: it is the site's, like any other.
+        body = get("https://tools.test/.well-known/oauth-protected-resource/none/mcp")[2]
+        assert body.startswith("published site"), body
 
     with subtest("mcpAuth: the hub opens a user's paths, and nothing else"):
         assert get("https://tools.test/time/mcp", init, bearer(user2))[0] == 200
         assert get("https://tools.test/files/a.txt", bearer(user2))[0] == 403
-        assert get("https://tools.test/time/mcp", init, bearer(token("nosb")))[0] == 401
-        assert get("https://tools.test/time/mcp", init, bearer(token("other")))[0] == 401
-        assert get("https://tools.test/time/mcp", init, bearer(token("expired")))[0] == 401
         assert get("https://tools.test/time/mcp", init, bearer("not-a-token"))[0] == 401
         # A project: the check sees the path as asked, and the upstream gets the scope and the user from it, never
-        # the token or the secret.
+        # the token.
         status, _, body = get("https://tools.test/files/a.txt", bearer(user))
         assert status == 200, (status, body)
-        assert body.strip() == f"published location /a.txt authorization=[] scope=[own] user=[{uid}] identity=[] client=[alice]", body
+        assert body.strip() == f"published location /a.txt authorization=[] scope=[own] user=[{uid}] client=[alice]", body
         backend.succeed("grep -qx /files/a.txt /var/log/nginx/scope.log")
 
     with subtest("mcpAuth: a profile's combined endpoint, with each tool after its endpoint"):
@@ -255,16 +236,15 @@ in
         assert get("https://tools.test/time/mcp", init, bearer("sbk_unknown"))[0] == 401
         status, _, body = get("https://tools.test/files/a.txt", bearer("sbk_lab"))
         assert status == 200, (status, body)
-        assert body.strip() == "published location /a.txt authorization=[] scope=[lab] user=[] identity=[] client=[scope:lab]", body
+        assert body.strip() == "published location /a.txt authorization=[] scope=[lab] user=[] client=[scope:lab]", body
 
     with subtest("nobody names a scope or a user but the check"):
-        forged = ("-H 'X-Switchboard-Scope: lab' -H 'X-MCP-Client: scope:lab' -H 'X-Switchboard-User: someone' "
-                  "-H 'X-Switchboard-Identity: ${identity}' -H 'X-Switchboard-Grant: sb'")
+        forged = ("-H 'X-Switchboard-Scope: lab' -H 'X-MCP-Client: scope:lab' -H 'X-Switchboard-User: someone'")
         assert get("https://tools.test/time/mcp", init, forged)[0] == 401
         status, _, body = get("https://tools.test/files/a.txt", forged, bearer(user))
-        assert status == 200 and f"scope=[own] user=[{uid}] identity=[] client=[alice]" in body, (status, body)
+        assert status == 200 and f"scope=[own] user=[{uid}] client=[alice]" in body, (status, body)
         status, _, body = get("https://tools.test/files/a.txt", forged, bearer("sbk_lab"))
-        assert status == 200 and "scope=[lab] user=[] identity=[] client=[scope:lab]" in body, (status, body)
+        assert status == 200 and "scope=[lab] user=[] client=[scope:lab]" in body, (status, body)
 
     with subtest("access log: each request, without the query string"):
         get("https://tools.test/files/b.txt?x=1", bearer("sbk_lab"))

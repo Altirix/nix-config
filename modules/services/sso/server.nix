@@ -9,7 +9,7 @@ let
 
   # The gateways' sso sites, client -> { title; groups; domain; }.
   siteClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.ssoClients) { } cfg.gateways;
-  # The gateways' `mcpAuth` sites, client -> { scope; group; } (homelab.web.mcpScopes).
+  # The gateways' `mcpAuth` sites, client -> { scopes; group; } (homelab.web.mcpScopes).
   mcpClients = lib.foldl' (all: host: all // nodes.${host}.config.homelab.web.mcpScopes) { } cfg.gateways;
   # The groups sites, apps and MCP clients use, and web_users (sso sites' default) even before one does. Kanidm's
   # module refuses people in any other, a typo fails the build.
@@ -181,8 +181,8 @@ in
           cfg.apps // lib.mapAttrs
           (_: c: {
             # Each gateway's `mcpAuth` site: Claude's connectors and Claude Code, with PKCE and no secret, so one
-            # client serves both (modules/services/mcp/README.md). A member of the group gets the one scope
-            # (Switchboard's `sb`), and the hub's Scopes page says which projects and profiles each user opens.
+            # client serves both (modules/services/mcp/README.md). A member of the group gets Switchboard's
+            # scopes (`sb`, and `sb:<profile>` to hold a token to one profile), and the hub's Scopes page says which projects and profiles each user opens.
             displayName = "MCP";
             public = true;
             enableLocalhostRedirects = true;
@@ -192,7 +192,7 @@ in
               "http://localhost/callback"
             ];
             originLanding = "https://claude.ai/";
-            scopeMaps.${c.group} = [ "openid" c.scope ];
+            scopeMaps.${c.group} = [ "openid" ] ++ c.scopes;
           })
           mcpClients;
       };

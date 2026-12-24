@@ -109,6 +109,12 @@ rec {
       })
     (combinedProfiles s));
 
+  # The OAuth scopes that a client asks for to open a prefix, as its metadata says: `scope`, and for a prefix of a profile
+  # `<scope>:<profile>` too, which holds the token to the Switchboard scope of that name.
+  scopesOf = s: prefix:
+    let in' = lib.attrNames (lib.filterAttrs (n: p: prefix == combinedPrefix n || lib.any (pattern: matches pattern prefix) p.paths) s.mcpAuth.profiles); in
+    [ s.mcpAuth.scope ] ++ map (n: "${s.mcpAuth.scope}:${n}") (lib.take 1 in');
+
   # What's wrong with a site's `mcpAuth`: an item that matches no location (a typo would quietly reach nothing), a
   # location put in a profile that the site does not have, a profile without locations, a combined profile with a
   # location that is not MCP, a combined endpoint that is also a location, a hub prefix that is no location, or a
@@ -151,10 +157,6 @@ rec {
   # log's mcp.tool.target and the prefix of the tools of a combined endpoint.
   targetOf = prefix: lib.replaceStrings [ "/" ] [ "-" ] (lib.removePrefix "/" (lib.removeSuffix "/mcp" prefix));
   routeName = site: prefix: "${site}${lib.replaceStrings [ "/" ] [ "-" ] (lib.removeSuffix "/" prefix)}";
-  # How a route of an mcpAuth site is opened: the hub's check decides each request, for a token or a scope key.
-  authFor = s: lib.optionalAttrs (s.mcpAuth != null) {
-    auth = { inherit (s.mcpAuth) issuer audience jwks scope hub; };
-  };
   gatewayRoutes = lib.concatLists (lib.mapAttrsToList
     (site: s:
       let
@@ -171,8 +173,8 @@ rec {
           targets = [ (endpoint prefix) ];
           inherit (s.limits.${prefix}) timeout requestsPerMinute;
           probe = lib.elem prefix s.mcp;
-          auth = null;
-        } // authFor s;
+          hub = s.mcpAuth.hub or null;
+        };
         combined = profile: p: {
           name = routeName site (combinedPrefix profile);
           inherit site;
@@ -182,7 +184,8 @@ rec {
           targets = map endpoint (membersOf s p);
           inherit (lib.getAttr (combinedPrefix profile) (combinedLimits s)) timeout requestsPerMinute;
           probe = false;
-        } // authFor s;
+          inherit (s.mcpAuth) hub;
+        };
       in
       lib.optionals s.audit (
         map single (if s.mcpAuth != null then lib.attrNames s.locations else s.mcp)

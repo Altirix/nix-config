@@ -23,17 +23,19 @@ host's start page ([home README](../home/README.md)) when it has one, so the lis
 Its other pages (`/ui/profile`) are as before.
 
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
-`sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_users` the one
-scope `sb` (from the gateways' `homelab.web.mcpScopes`). Which projects and profiles each user opens is set on
+`sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_users` the
+scope `sb`, and `sb:<profile>` to hold a token to one profile (from the gateways' `homelab.web.mcpScopes`). Which projects and profiles each user opens is set on
 Switchboard's Scopes page, by the user's id (`sub`, a UUID: `kanidm person get <name>`), not here. Put the same id in
 the person's `uuid` (`homelab.sso.server.people`), and the MCP logs and metrics show their name, not the id.
 Access tokens are ES256 JWTs (`iss`
 `https://auth.peacocks.me/oauth2/openid/<client>`, `aud` the client) valid for 15 minutes; clients refresh them.
+Switchboard's hub on `mcp-sandbox` asks Kanidm about each one (`/oauth2/token/introspect`).
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).
 
 ## Router (MikroTik)
 
-Only the edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
+The edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
+`mcp-sandbox` gets in too, `labs: mcp-sandbox to auth`, a rule by hand ([switchboard/README.md](../switchboard/README.md), Router).
 
 ## Set up
 

@@ -44,6 +44,23 @@ let
     (lib.attrNames nodes);
   edge = if edges == [ ] then null else lib.head edges;
 
+  # The Kanidm behind that front door (modules/services/sso), whose tokens the hub's check takes.
+  kanidm =
+    if edge == null || !(edge.config.homelab.sso.gateway.enable or false) then null
+    else
+      let c = nodeConfig edge.config.homelab.sso.gateway.server; in {
+        inherit (c.homelab.sso.server) domain certificate;
+        inherit (c.homelab.publish.upstream) port;
+        inherit (c.homelab.labs) address;
+      };
+
+  # The names that browsers use for this host's portal: the domains of the front doors' sites in front of it.
+  portalNames = lib.unique (lib.concatMap
+    (n: lib.concatMap (s: s.domains)
+      (lib.filter (s: s.upstream == "http://${config.homelab.labs.address or ""}:${toString gw.portalPort}")
+        (lib.attrValues ((nodeConfig n).homelab.web.sites or { }))))
+    (lib.attrNames nodes));
+
   ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort ++ lib.optional remote gw.runnersPort;
 in
 {
@@ -80,6 +97,14 @@ in
         description = "The portal. Only the front door may reach it.";
       };
 
+      publicNames = mkOption {
+        type = types.listOf types.str;
+        default = portalNames;
+        defaultText = lib.literalMD "the domains of the sites whose `upstream` is this host's portal";
+        example = [ "portal.example.com" ];
+        description = "The host names that browsers use for the portal. It answers 421 to any other name, but not to an address.";
+      };
+
       mcpBase = mkOption {
         type = types.nullOr types.str;
         default = if edge == null then null else "https://${lib.head edge.s.domains}${gw.prefix}";
@@ -94,8 +119,7 @@ in
         description = ''
           sops file with the gateway's secrets, shared with the relay's VM: `switchboard-relay-<host>` when a kind
           has the `relay` capability, and `switchboard-runners-key` and `switchboard-runners-cert` when a remote
-          runner names this host. The edge's identity secret is in secrets/switchboard-identity.yaml, which the edge
-          shares.
+          runner names this host.
         '';
       };
 
@@ -191,7 +215,16 @@ in
                 # And the host itself, for root's scripts (rea-migrate). The sessions can't reach it (nftables below).
                 trustedProxies = config.homelab.publish.proxies ++ [ "127.0.0.1" ];
                 host = hostName;
-              } // lib.optionalAttrs (gw.mcpBase != null) { inherit (gw) mcpBase; };
+                inherit (gw) publicNames;
+              } // lib.optionalAttrs (gw.mcpBase != null) { inherit (gw) mcpBase; }
+              // lib.optionalAttrs (kanidm != null) {
+                # The check asks Kanidm about each OAuth token (Switchboard 0.9, docs/gateway.md 10.4), straight at its
+                # VM: the router lets this host reach that (README.md).
+                identity = {
+                  inherit (edge.s.mcpAuth) issuer audience scope;
+                  introspectionUrl = "https://${kanidm.domain}:${toString kanidm.port}/oauth2/token/introspect";
+                };
+              };
               kinds = gw.kinds // lib.mapAttrs (_: k: k.gateway) remoteKinds;
             };
           };
@@ -205,15 +238,8 @@ in
           };
         };
 
-        # The hub's check believes the user that the edge names only with this secret (Switchboard 0.8, docs/gateway.md
-        # 10.4). mkDefault: a VM test puts its own file in, without sops.
         # The profiles that a scope may open, as the front door defines them: the portal's scope forms tick them.
         services.switchboard.gateway.profiles = lib.mkIf (edge != null) edge.config.homelab.web.switchboardProfiles;
-
-        services.switchboard.gateway.identityTokenFile = lib.mkDefault config.sops.secrets.switchboard-identity.path;
-        sops.secrets.switchboard-identity = import ./identity.nix // {
-          restartUnits = [ "switchboard-gateway.service" ];
-        };
 
         homelab.publish.locations = {
           "${gw.prefix}/" = {
@@ -232,6 +258,26 @@ in
 
         networking.firewall.allowedTCPPorts = ports;
       }
+
+      (lib.mkIf (kanidm != null) {
+        networking.hosts.${kanidm.address} = [ kanidm.domain ];
+        # Its certificate is self-signed.
+        systemd.services.switchboard-gateway.environment.SSL_CERT_FILE = "${kanidm.certificate}";
+        # The router lets this host reach Kanidm, for the gateway alone: not for what a session runs.
+        networking.nftables.tables.switchboard-kanidm = {
+          family = "ip";
+          content = ''
+            chain output {
+              type filter hook output priority 0; policy accept;
+              ip daddr ${kanidm.address} meta skuid != switchboard reject
+            }
+          '';
+        };
+        # The build sandbox, which checks the rules, has no such user.
+        networking.nftables.preCheckRuleset = ''
+          sed -i 's|meta skuid != switchboard reject|meta skuid != nobody reject|' ruleset.conf
+        '';
+      })
 
       (lib.mkIf remote {
         services.switchboard.gateway = {

@@ -71,7 +71,7 @@ Everything listens on loopback. nginx on the VM puts two ports on labs:
 | `5514` UDP | syslog | the router only |
 
 A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can still flood or
-forge its own lines and samples. `mcp-sandbox` sends too, the one connection the router lets it open (`labs: mcp-sandbox
+forge its own lines and samples. `mcp-sandbox` sends too, which the router lets it do (`labs: mcp-sandbox
 ships logs`): a sample that runs there can reach the insert port and nothing more.
 
 There's no disk-usage limit on purpose, so a flood can't push old data out. A full volume stops new data instead.

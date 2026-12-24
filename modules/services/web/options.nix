@@ -6,7 +6,6 @@ let
   inherit (import ./sites.nix { inherit config lib nodes; }) ssoClient ssoSites sites;
   inherit (import ./limits.nix { inherit lib; }) limits;
   web = config.homelab.web;
-  outer = config;
   # Another host's config: a system of the flake (nixosConfigurations), or a node of a VM test.
   nodeConfig = n: if nodes.${n} ? extendModules then nodes.${n}.config else nodes.${n};
 
@@ -62,18 +61,12 @@ let
               default = "mcp";
               description = "The `aud` a token must have: the issuer's client id.";
             };
-            jwks = mkOption {
-              type = types.str;
-              default = "${config.issuer}/public_key.jwk";
-              defaultText = lib.literalExpression ''"''${issuer}/public_key.jwk"'';
-              description = "Where agentgateway gets the issuer's signing keys: a URL, or a path to a file. The default is Kanidm's.";
-            };
             scope = mkOption {
               type = types.strMatching "[a-z0-9_:]+";
               default = "sb";
               description = ''
                 The OAuth scope that a token must hold, Switchboard's `portal.identity.scope`. The issuer grants it to
-                `group`. Which profiles and projects a user opens is set on the hub's Scopes page, not here.
+                `group`, with `<scope>:<profile>` for each profile. Which profiles and projects a user opens is set on the hub's Scopes page, not here.
               '';
             };
             group = mkOption {
@@ -131,9 +124,8 @@ let
                       default = null;
                       example = "mcp-sandbox";
                       description = ''
-                        The host of the Switchboard gateway (modules/services/switchboard). It gives `check`, `prefix`
-                        and `identityFile` (secrets/switchboard-identity.yaml), and the hub takes its `mcpBase` and
-                        profiles from this site. null: set the three.
+                        The host of the Switchboard gateway (modules/services/switchboard). It gives `check` and `prefix`,
+                        and the hub takes its `mcpBase`, its profiles and the issuer from this site. null: set the two.
                       '';
                     };
                     check = mkOption {
@@ -152,19 +144,9 @@ let
                         check sees the same path as the client, and the gateway gets the scope and the user.
                       '';
                     };
-                    identityFile = mkOption {
-                      type = types.str;
-                      default = outer.sops.secrets.switchboard-identity.path;
-                      defaultText = lib.literalMD "secrets/switchboard-identity.yaml, with `host`";
-                      example = "/run/secrets/switchboard-identity";
-                      description = ''
-                        The secret of the hub's `portal.identity.tokenFile`, outside the Nix store. agentgateway sends it
-                        with a verified token's user, so the hub reads the user.
-                      '';
-                    };
                   };
                 });
-              description = "The Switchboard hub that decides each request (0.8).";
+              description = "The Switchboard hub that decides each request (0.9).";
             };
           };
         }));
@@ -172,8 +154,7 @@ let
         description = ''
           Who may use an `audit` site's `locations`. Every request goes to the Switchboard hub's check (`hub`), which
           opens a path when a scope of the caller holds it: a project, or a profile. A caller brings an access token from
-          `issuer` with `scope` (agentgateway verifies it and sends the user), or a Switchboard scope key
-          (`Bearer sbk_...`, which agentgateway sends on). Without either it answers 401, pointing to
+          `issuer` with `scope` (the hub asks the issuer about it), or a Switchboard scope key (`Bearer sbk_...`). Without either it answers 401, pointing to
           /.well-known/oauth-protected-resource/<path> (RFC 9728). A path that no scope of the caller opens gets 403.
           The upstream never sees the token or the key. null checks nothing.
         '';
@@ -344,12 +325,18 @@ in
     mcpScopes = mkOption {
       readOnly = true;
       default = lib.foldl'
-        (all: s: all // { ${s.mcpAuth.audience} = { inherit (s.mcpAuth) scope group; }; })
+        (all: s: all // {
+          ${s.mcpAuth.audience} = {
+            inherit (s.mcpAuth) group;
+            # And one for each profile, which a client asks for on the profile's paths (sites.nix, scopesOf).
+            scopes = [ s.mcpAuth.scope ] ++ map (n: "${s.mcpAuth.scope}:${n}") (lib.attrNames s.mcpAuth.profiles);
+          };
+        })
         { }
         (lib.filter (s: s.mcpAuth != null) (lib.attrValues config.homelab.web.sites));
       description = ''
-        The scope that `mcpAuth` sites need, client (`audience`) to { scope; group; }. The issuer reads them to grant
-        the scope to the group.
+        The scopes that `mcpAuth` sites need, client (`audience`) to { scopes; group; }. The issuer reads them to grant
+        the scopes to the group.
       '';
     };
   };

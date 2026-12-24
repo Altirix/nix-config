@@ -111,7 +111,7 @@ in
       from = [ "mcp-data" "mcp-web" "mcp-sandbox" ];
       audit = true;
       mcpAuth = {
-        # Kanidm's client `mcp` (homelab.sso.gateway), and the hub's check, prefix and identity secret.
+        # Kanidm's client `mcp` (homelab.sso.gateway), and the hub's check and prefix.
         hub.host = "mcp-sandbox";
         # The servers outside Switchboard, by what they reach (modules/services/web/README.md, Profiles). Each server
         # names its profile where it runs (hosts/virtual/mcp-data, mcp-web). The hub keeps a scope from mixing tools

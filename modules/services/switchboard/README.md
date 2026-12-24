@@ -18,13 +18,16 @@ session gets its own server process, its own workspace and its own git branch.
 | Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project |
 | Remote runner | Another VM (`homelab.switchboard.remoteRunner`, set by the kinds' modules) | Dials the gateway on 8403 over TLS and runs some of its kinds there, with their sidecars |
 
-There is one gateway and one portal, on `mcp-sandbox`. The gateway's VM reaches nothing. The relay's VM and each remote
+There is one gateway and one portal, on `mcp-sandbox`. The gateway's VM reaches only Kanidm, about sign-in tokens. The relay's VM and each remote
 runner open the connection to the gateway, so the gateway needs no egress and holds no GitHub key.
 
 | Host | Role | Kinds | Relay |
 |---|---|---|---|
 | `mcp-sandbox` | Gateway, portal, runner | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp-data` |
 | `mcp-web` | Remote runner `mcp-web` | `playwright` (projects in the portal, from the browser preset) | None: nothing to push |
+
+The portal answers only to its own names, and with 421 to any other. They are the domains of the edge's site in front of
+it (`gateway.publicNames`).
 
 A remote runner's host sets its kinds in `remoteRunner.kinds.<kind>`: `gateway` (what a session is: capabilities,
 view, times, tool lists) and `runner` (what runs: user, caps, server, sidecars). Switchboard's presets give both
@@ -59,15 +62,18 @@ upstream's table stops the kinds' users from reaching the gateway's 8403.
 
 A scope is a set of projects and profiles, with one key (`sbk_...`) and a list of users (Kanidm ids). The portal
 makes them at `https://switchboard.peacocks.me/mcp-sandbox/scopes`, and a new project gets one of its own. The hub
-keeps only each key's hash. The edge's agentgateway asks the hub's portal (`/_scope/check`) about each request, with a
-key or with a user that it verified ([web/README.md](../web/README.md), MCP auth).
+keeps only each key's hash. The edge's agentgateway asks the hub's portal (`/_scope/check`) about each request, with the
+key or the token of the client ([web/README.md](../web/README.md), MCP auth).
 Set a scope's users (Kanidm ids) and "Sign-in only" on its page, or with `PATCH /api/v1/scopes/<name>` (`users`,
 `oauthOnly`).
 
-The hub believes a user only with the edge's identity secret (`portal.identity.tokenFile`, from
-`secrets/switchboard-identity.yaml`). The profiles are the edge's (`mcpAuth.profiles`, in
+The hub asks Kanidm about each OAuth token (`portal.identity`, token introspection), at the `auth` VM itself,
+`10.100.0.10:8443`, and trusts only that VM's certificate. It needs no secret for it. When Kanidm does not answer, tokens get 503 and
+keys still work. A firewall rule on `mcp-sandbox` lets only the gateway's user reach Kanidm, not the sessions.
+
+The profiles are the edge's (`mcpAuth.profiles`, in
 `hosts/edge/ionos-de/services.nix`). The edge's site names this hub (`mcpAuth.hub.host`), and the gateway takes its
-profiles and `mcpBase` from that site, so a change there needs a deploy of `ionos-de` and `mcp-sandbox`. Switchboard
+profiles, `mcpBase` and issuer from that site, so a change there needs a deploy of `ionos-de` and `mcp-sandbox`. Switchboard
 refuses a scope that reads the web (a `web` profile, the `playwright` kind) with a `data` profile, a `data` kind or a
 project that pushes.
 
@@ -113,13 +119,6 @@ sops secrets/switchboard-mcp-sandbox.yaml
 sops secrets/switchboard-runner-mcp-web.yaml
 ```
 
-The identity secret, shared by the hub and the edge (admin, `ionos-de`, `mcp-sandbox`), key `switchboard-identity`,
-`openssl rand -hex 32`:
-
-```sh
-sops secrets/switchboard-identity.yaml
-```
-
 Paste the PEM files as YAML block strings (`switchboard-runners-key: |`; the lint checks the key's length), then
 delete `runners.key` and `runners.crt`. The deploy keys are only in `/var/lib/switchboard-relay/keys` on the relay's
 VM (backed up).
@@ -139,6 +138,12 @@ And for each remote runner:
 ```routeros
 /ip firewall filter
 add chain=forward action=accept connection-state=new src-address=10.100.1.13 dst-address=10.100.1.12 protocol=tcp dst-port=8403 comment="labs: mcp-web to mcp-sandbox runners" place-before=[find comment="labs: only home and tunnel in"]
+```
+
+The hub asks Kanidm on `auth` about OAuth tokens. Its rule goes above the drop of all that `mcp-sandbox` opens:
+
+```routeros
+/ip firewall filter add chain=forward action=accept connection-state=new src-address=10.100.1.12 dst-address=10.100.0.10 protocol=tcp dst-port=8443 comment="labs: mcp-sandbox to auth" place-before=[find comment="labs: mcp-sandbox opens nothing"]
 ```
 
 ## Data

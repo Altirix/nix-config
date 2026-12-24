@@ -39,6 +39,28 @@
         "url": "https://github.com/addyosmani/agent-skills"
       }
     },
+    "contexthole": {
+      "inputs": {
+        "nixpkgs": [
+          "nix-packages",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798106186,
+        "narHash": "sha256-1bkYBJA9B/hWG3jL+6mv5y8f8ITBRfcdNtmE/W4aJxQ=",
+        "owner": "Altirix",
+        "repo": "ContextHole",
+        "rev": "c4e8be7102e56c195cc80e121231b311e785016f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "ContextHole",
+        "rev": "c4e8be7102e56c195cc80e121231b311e785016f",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1789760033,
@@ -136,15 +158,16 @@
     },
     "nix-packages": {
       "inputs": {
+        "contexthole": "contexthole",
         "nixpkgs": "nixpkgs",
         "switchboard": "switchboard"
       },
       "locked": {
-        "lastModified": 1797847283,
-        "narHash": "sha256-6YO0UYsm41oj+MhNHCBqogA8HXVEzrt+gBipxTs4KZk=",
+        "lastModified": 1798117948,
+        "narHash": "sha256-LRnnoM3R1e/Tud0MHkrNlTwiq1WOOc8T0vzLcGv3XRI=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "331553637d2e208e42480e9cbfd979e4c36ad25a",
+        "rev": "ef2848bfe39902592f0a060ad0822b2e8c4f65c7",
         "type": "github"
       },
       "original": {
@@ -267,16 +290,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1797786285,
-        "narHash": "sha256-QFywhDZiauxe3AD4SYZhuNLq1ayxp8aexsqpjl8n+ho=",
+        "lastModified": 1798104841,
+        "narHash": "sha256-EN4KbR9aIXLpkZ3z3l0nJRDZGQM86ePE+CGpHNthx84=",
         "owner": "Altirix",
         "repo": "switchboard",
-        "rev": "683921ec158d5a8af362c77d65a56b1ed6ffcaef",
+        "rev": "b571e3106d38bf60a6cc053e46b92c92b73e4401",
         "type": "github"
       },
       "original": {
         "owner": "Altirix",
-        "ref": "v0.8.0",
+        "ref": "v0.9.0",
         "repo": "switchboard",
         "type": "github"
       }
