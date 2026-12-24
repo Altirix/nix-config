@@ -39,6 +39,9 @@ grep -q 'remove the DNS record gone.labs.internal' "$TMPDIR/plan.txt" || fail "t
 grep -q 'remove the rule "nix-config: labs: edge to gone"' "$TMPDIR/plan.txt" || fail "the plan does not remove the rule to gone"
 grep -q 'move the rule "nix-config: labs: edge to auth" above' "$TMPDIR/plan.txt" || fail "the plan does not move the rule to auth"
 
+grep -q 'move the rule "labs: mcp-web to mcp-sandbox" above "labs: home ssh, rdp"' "$TMPDIR/plan.txt" \
+  || fail "the plan does not move the rule between VMs"
+
 homelab-router apply --yes --no-snapshot
 
 # Every name and rule nix-config wants is there once, as wanted.
@@ -64,14 +67,19 @@ jq -e --argjson wanted "$wanted" '
 [[ $(jq -r '."ip/dns/static"[] | select(.name == "mcp-data.labs.internal") | .".id"' "$router") == "*2" ]] \
   || fail "mcp-data.labs.internal was added again, not adopted"
 
-# New rules are above the drop for the rest of the edge's traffic, nothing is below it that was not.
+# A rule between VMs, made by hand below the drops: adopted, and moved above them.
+[[ $(jq -r '."ip/firewall/filter"[] | select(.comment == "nix-config: labs: mcp-web to mcp-sandbox") | .".id"' "$router") == "*C" ]] \
+  || fail "labs: mcp-web to mcp-sandbox was added again, not adopted"
+
+# Every rule is above the one that it goes above: an edge's above the drop for the rest of its traffic, a VM's above
+# every drop.
 jq -e --argjson wanted "$wanted" '
   ."ip/firewall/filter" | map(.comment) as $order
-  | ($order | index("labs: edge only to its sites")) as $drop
-  | [$wanted.rules[].comment] | all(. as $c | ($order | index($c)) < $drop)
+  | [$wanted.rules[]] | any(.before == "labs: home ssh, rdp")
+    and all(. as $w | ($order | index($w.comment)) < ($order | index($w.before)))
 ' "$router" > /dev/null || {
   jq -r '."ip/firewall/filter"[] | "\(.".id") \(.comment)"' "$router"
-  fail "a rule is below labs: edge only to its sites"
+  fail "a rule is below the one that it goes above"
 }
 
 # What has the mark and is not wanted is gone, with no state to say that it was ever there.
@@ -80,7 +88,7 @@ jq -e '[."ip/dns/static"[] | select(.name == "gone.labs.internal")] + [."ip/fire
 
 # What does not have the mark is as it was: rules by hand, also one that looks like nix-config's, rules without a
 # comment, their order, other records, also records of another type that have a wanted name.
-untouched '[."ip/firewall/filter"[] | select(.".id" | IN("*1", "*2", "*4", "*5", "*6", "*9"))]' "a rule without the mark"
+untouched '[."ip/firewall/filter"[] | select(.".id" | IN("*1", "*2", "*4", "*5", "*6", "*9", "*A", "*B"))]' "a rule without the mark"
 untouched '[."ip/dns/static"[] | select(.".id" | IN("*1", "*4", "*5", "*6"))]' "a DNS record without the mark"
 
 homelab-router plan > /dev/null 2>&1 || fail "the second plan has changes"

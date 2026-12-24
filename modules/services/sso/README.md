@@ -35,7 +35,7 @@ How the MCP servers check them: [modules/services/mcp/README.md](../../../module
 ## Router (MikroTik)
 
 The edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).
-`mcp-sandbox` gets in too, `labs: mcp-sandbox to auth`, a rule by hand ([switchboard/README.md](../switchboard/README.md), Router).
+`mcp-sandbox` gets in too, for the hub: `nix-config: labs: mcp-sandbox to auth`, which the same command makes.
 
 ## Set up
 

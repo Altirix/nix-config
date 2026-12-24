@@ -48,7 +48,12 @@ let
   kanidm =
     if edge == null || !(edge.config.homelab.sso.gateway.enable or false) then null
     else
-      let c = nodeConfig edge.config.homelab.sso.gateway.server; in {
+      let
+        host = edge.config.homelab.sso.gateway.server;
+        c = nodeConfig host;
+      in
+      {
+        inherit host;
         inherit (c.homelab.sso.server) domain certificate;
         inherit (c.homelab.publish.upstream) port;
         inherit (c.homelab.labs) address;
@@ -64,7 +69,7 @@ let
   ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort ++ lib.optional remote gw.runnersPort;
 in
 {
-  imports = [ inputs.nix-packages.nixosModules.switchboard ../web/publish.nix ../backup ];
+  imports = [ inputs.nix-packages.nixosModules.switchboard ../web/publish.nix ../backup ../../networking/dials.nix ];
 
   options.homelab.switchboard = {
     gateway = {
@@ -260,6 +265,7 @@ in
       }
 
       (lib.mkIf (kanidm != null) {
+        homelab.dials.${kanidm.host} = [ kanidm.port ];
         networking.hosts.${kanidm.address} = [ kanidm.domain ];
         # Its certificate is self-signed.
         systemd.services.switchboard-gateway.environment.SSL_CERT_FILE = "${kanidm.certificate}";
@@ -336,6 +342,7 @@ in
           caFile = lib.mkDefault config.sops.secrets.switchboard-runners-cert.path;
           kinds = lib.mapAttrs (_: k: k.runner) rr.kinds;
         };
+        homelab.dials.${rr.gateway} = [ g.runnersPort ];
 
         sops.secrets = {
           switchboard-runner = {
@@ -363,6 +370,7 @@ in
             + " -o UserKnownHostsFile=/var/lib/switchboard-relay/known_hosts";
         };
       };
+      homelab.dials.${cfg.relay.gateway} = [ (nodeConfig cfg.relay.gateway).homelab.switchboard.gateway.relayPort ];
 
       sops.secrets.switchboard-relay = {
         sopsFile = cfg.relay.secretsFile;
