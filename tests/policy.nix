@@ -24,7 +24,7 @@ let
   };
 
   hostRules = ssh // {
-    "admin has authorized keys" = c: c.users.users.admin.openssh.authorizedKeys.keyFiles != [ ];
+    "admin has authorized keys" = c: with c.users.users.admin.openssh.authorizedKeys; keyFiles ++ keys != [ ];
     "the firewall is on" = c: c.networking.firewall.enable;
     "users are declarative" = c: !c.users.mutableUsers;
     # README: login is key-only, there is no root or console password. The one exception is a desktop's screen login

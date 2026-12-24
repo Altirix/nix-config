@@ -15,7 +15,8 @@ rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address r
 | `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp `.11`, rea `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md) |
 | `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
-| `10.100.4.0/24`-`10.100.254.0/24` | | free, e.g. Kubernetes nodes |
+| `10.100.4.0/24` | trap | the dashboard of the ContextHole trap: contexthole `.10`. Home reaches it on ssh, it reaches the trap's ssh and its time (modules/services/contexthole/README.md) |
+| `10.100.5.0/24`-`10.100.254.0/24` | | free, e.g. Kubernetes nodes |
 | `10.100.255.0/24` | | unused: the router's old DHCP pool, nothing on labs can take a lease (below) |
 
 A zone only means something if a VM can't pick its address. Every labs NIC filters what it sends to the address
