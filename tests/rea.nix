@@ -95,6 +95,12 @@ in
     rea.wait_for_unit("switchboard-gateway.service")
     rea.wait_for_unit("switchboard-runner.service")
     rea.wait_for_open_port(${toString nodes.rea.homelab.switchboard.gateway.port})
+    # A session of a kind starts once the gateway has probed it through the runner (HTTP 503 before).
+    for kind in ["rea", "rea-scratch", "kicad"]:
+        rea.wait_until_succeeds(
+            f"journalctl -u switchboard-gateway -o cat | grep -q '\"level\":\"INFO\",\"msg\":\"probe\",\"kind\":\"{kind}\"'",
+            timeout=600,
+        )
 
     with subtest("projects and samples in the portal"):
         for p in ["alpha", "beta"]:
