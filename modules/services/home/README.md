@@ -15,6 +15,7 @@ https site of the host. The site in front signs you in through Kanidm, and signi
 | Secrets | none. The collector's query port only reads and asks for no credentials |
 | Names | Homepage answers only on loopback, for `domain` (`HOMEPAGE_ALLOWED_HOSTS`) and its own loopback address |
 | Settings | `config/settings.json`, `config/custom.css`. `default.nix` adds the title, the cards and the tiles |
+| Look | with `look`, the lab's pixel look ([look README](../look/README.md)): `/look/homepage.css` over Homepage's own style, `/look/homepage.js` for the moving background and the switch to a plain dark or light one. The choice is the cookie `look`, which the sign-in page reads too |
 | State | none |
 
 ## Cards
@@ -43,6 +44,7 @@ The queries are in `cards.nix`.
 | `homelab.home.domain` | none | The name of the site in front. |
 | `homelab.home.title` | `"Home"` | The page's title. |
 | `homelab.home.port` | `8082` | The port on loopback. |
+| `homelab.home.look` | `false` | The lab's pixel look. Without it, Homepage's own. |
 | `homelab.home.metricsFrom` | none | The host that runs the collector. Without it the page has only tiles. |
 | `homelab.home.metricsUrl` | its query port | Where the cards read. |
 | `homelab.home.dashboardsUrl` | its Grafana site | Where the cards lead. |

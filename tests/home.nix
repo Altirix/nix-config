@@ -4,8 +4,8 @@ self:
 # modules/services/home and the sso gateway's landing as ionos-de runs them, reached from `client`: the start page has
 # a tile for each https site but those turned off, a site's links in a group of its own, cards that read the collector,
 # and is reached only through its site. Kanidm's list of apps sends the browser to the start page, its other pages pass
-# through, but for its stylesheet and switch, which are the pixel look's. `auth` stands in for Kanidm and for the
-# collector's query port.
+# through, but for its stylesheet and switch, which are the pixel look's. The start page has that look too. `auth`
+# stands in for Kanidm and for the collector's query port.
 let
   names = [ "home.test" "auth.test" "app.test" "hidden.test" ];
 in
@@ -34,6 +34,7 @@ in
       homelab.home = {
         enable = true;
         domain = "home.test";
+        look = true;
         metricsFrom = "auth";
         metricsUrl = "http://auth:9427";
         dashboardsUrl = "https://monitoring.test/";
@@ -230,6 +231,14 @@ in
             assert status in ("200 image/png", "200 text/css", "200 font/woff2"), (path, status)
         # Another site of the host does not have it.
         assert get("https://app.test/look/theme.json")[0] == 404
+
+    with subtest("look: the start page loads the theme, and every file it needs is there"):
+        assert "/look/homepage.css" in get("https://home.test/api/config/custom.css")[2]
+        assert "/look/homepage.js" in get("https://home.test/api/config/custom.js")[2]
+        for name in ("homepage.css", "homepage.js", "background.js", "theme.json"):
+            assert get(f"https://home.test/look/{name}")[0] == 200, name
+        for name in json.loads(get("https://home.test/look/theme.json")[2])["background"]:
+            assert get(f"https://home.test/look/still/background/{name}.png")[0] == 200, name
 
     with subtest("look: the switch keeps the choice and comes back to the same page"):
         page = "/ui/oauth2?client_id=app&state=a%2Fb"
