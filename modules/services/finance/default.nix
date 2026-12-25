@@ -1,7 +1,7 @@
 { config, inputs, lib, ... }:
 
 # Finance, one person's investments over time (Altirix/finance): its packages and its module, services.finance, come from
-# Altirix/nix-packages. Published for a front door as Balance is, and on the same VM: Caddy tells the two apart by name.
+# Altirix/nix-packages. Published for a front door as Balance is.
 # People sign in with the lab's Kanidm, in the app itself. Setting it up: README.md.
 let
   cfg = config.homelab.finance;

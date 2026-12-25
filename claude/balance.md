@@ -19,7 +19,7 @@ Last update: 2026-12-25.
 
 | Item | Value |
 |---|---|
-| VM `balance` | Installed, with Finance on it. `homelab-deploy status` shows if it is behind `main`. |
+| VM `balance` | Installed. `homelab-deploy status` shows if it is behind `main`. |
 | Version | nix-packages' `balance/default.nix`, at the commit in `flake.lock`. The weekly lock update moves it. |
 | Sign-in | Kanidm (`balance_users`) and Balance's own passkeys. The edge has no sign-in in front. |
 | Group creation | `operator`, the default of `homelab.balance.groupCreation` |

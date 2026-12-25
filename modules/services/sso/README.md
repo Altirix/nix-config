@@ -83,7 +83,8 @@ The edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-route
 
    ```sh
    openssl rand -base64 32 | tr -- '+/' '-_'
-   sops secrets/balance-sso.yaml   # balance: <it>, finance: <another>
+   sops secrets/balance-sso.yaml   # balance: <it>
+   sops secrets/finance-sso.yaml   # finance: <another>
    ```
 
    Deploy `auth` and `ionos-de` (either first), ACME gets the certificate.

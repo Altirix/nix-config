@@ -384,7 +384,8 @@ It is as old as the last copy.
 | VM | Lost | By hand after the install |
 |---|---|---|
 | `auth` | Passkeys and passwords. People, groups and clients come back from this repo, but people get new ids | A new sign-in link for each person ([sso README](../modules/services/sso/README.md#set-up), step 4). Put the new ids in Switchboard's scopes. Balance and Finance can take a person for a new one |
-| `balance` | Every group, expense and receipt photo, all of Finance | Nothing brings them back |
+| `balance` | Every group, expense and receipt photo | Nothing brings them back |
+| `finance` | All of Finance | Nothing brings it back |
 | `paperless` | Every document and tag | Import the originals again, if you still have them |
 | `partdb`, `inventree` | The parts, stock and attachments | Enter them again |
 | `llm` | Open WebUI's accounts, chats and uploads | |
@@ -423,7 +424,7 @@ Do these now, while all three run.
 2. Keep a copy of the vGPU zip outside andromeda.
 3. Keep a NixOS minimal ISO on a USB stick.
 4. Until off-site backups are on, keep a standby copy of the VMs that hold data you cannot make again: `auth`, `balance`,
-   `paperless`, `partdb`, `inventree`, `llm`, `mcp-data`, `dls`. The copy must be on another hypervisor than the VM, in its
+   `finance`, `paperless`, `partdb`, `inventree`, `llm`, `mcp-data`, `dls`. The copy must be on another hypervisor than the VM, in its
    `nvme` pool. The VM keeps running (**untested**). For a VM that is not on centaurus:
 
    ```sh
