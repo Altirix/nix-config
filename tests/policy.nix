@@ -33,6 +33,9 @@ let
       (u: lib.all (attr: u.${attr} == null || (attr == "hashedPasswordFile" && desktopLogin c u))
         [ "password" "hashedPassword" "hashedPasswordFile" "initialPassword" "initialHashedPassword" ])
       (lib.attrValues c.users.users);
+    "no console autologin" = c: c.services.getty.autologinUser == null;
+    "systemd-boot entries can't be edited" = c: !(c.boot.loader.systemd-boot.enable && c.boot.loader.systemd-boot.editor);
+    "no root shell through incus-agent" = c: !c.virtualisation.incus.agent.enable;
     # Unfree packages only through a host's narrow allowUnfreePredicate.
     "allowUnfree stays off" = c: !(c.nixpkgs.config.allowUnfree or false);
     "a labs address is a bare 10.100.x.y" = c:

@@ -32,6 +32,8 @@
 
   # --- Boot ---
   boot.loader.systemd-boot.enable = lib.mkDefault true;
+  # init=/bin/sh on the kernel command line is a root shell with no password.
+  boot.loader.systemd-boot.editor = lib.mkDefault false;
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
   # --- Monitoring ---

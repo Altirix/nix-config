@@ -84,7 +84,9 @@
     # Deploys reach a VM by its labs name (the router's DNS), only once it has an address there.
     homelab.deploy.host = lib.mkIf (config.homelab.labs.address != null) "${config.networking.hostName}.labs.internal";
 
-    virtualisation.incus.agent.enable = lib.mkDefault true;
+    # No incus-agent: `incus exec`, the UI's Terminal and File explorer are root in the VM with no password. Use
+    # `ssh <name>.incus`, which needs no network in the VM either (services/incus/README.md).
+    virtualisation.incus.agent.enable = false;
 
     networking.nftables.enable = true;
     networking.firewall.enable = true;

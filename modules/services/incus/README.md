@@ -20,6 +20,10 @@ Relay failures only show on the member running the VM: `journalctl -u 'incus-ssh
 router lets home into labs (`labs: home ssh, rdp`, Altirix/Mikrotik), use `ssh admin@<name>.labs.internal`:
 vsock is for installing and for a VM whose network is broken.
 
+NixOS VMs run no incus-agent, so `incus exec` and the UI's Terminal and File explorer do not work in them: use ssh.
+Incus then measures a VM from outside: its memory is what QEMU holds on the hypervisor, and there are no numbers for
+filesystems and processes. The VM's own collector sends those.
+
 ## Windows VMs
 
 Windows 11 Pro installs unattended from the ISO as Microsoft ships it, no repacking: the root disk is nvme and

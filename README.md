@@ -135,7 +135,8 @@ sops hosts/<group>/<name>/secrets.yaml
 ```
 
 Login is key-only as `admin`, every `modules/system/keys/admin/*.pub` is authorized on every
-host and no host builds without one. There is no root or console password.
+host and no host builds without one. There is no root or console password, no incus-agent in the VMs and no editor
+for systemd-boot's entries.
 
 The admin devices are `desktop` and `laptop`. Each has an ssh key and a certificate for the Incus UI
 (`modules/compute/incus-ui-*.crt`). For sops:
