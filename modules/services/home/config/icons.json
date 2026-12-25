@@ -1,0 +1,66 @@
+{
+  "open-webui.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/open-webui.svg",
+    "hash": "sha256-VHF/Kw1AOmpVnIdiLSPf08/zU46RDqPb2P+/AVqj/4k="
+  },
+  "paperless-ngx.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/paperless-ngx.svg",
+    "hash": "sha256-rD9pCxUb3xTha+vqUnIReLN/9hmGYKEljslEXq+yuNA="
+  },
+  "kanidm.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/kanidm.svg",
+    "hash": "sha256-JX3wmXbloir11oCTRY9WWqffuqRhiqzlTOkBW1ckZ3g="
+  },
+  "grafana.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/grafana.svg",
+    "hash": "sha256-jzKJcHPuk1lKsjOUgu8hyjdnBEBV2oniuvkGbSVZLfc="
+  },
+  "inventree.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/inventree.svg",
+    "hash": "sha256-mOb/cv7O2VgXTMIGgDxE2QTONDpq3RJmY5yJIkFYHfc="
+  },
+  "part-db.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/part-db.svg",
+    "hash": "sha256-AiKc078uemTmGBHyEXcl/sW88ypbL5MzEaMFzo9cmk4="
+  },
+  "ntfy.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/ntfy.svg",
+    "hash": "sha256-XhFVsC6NgZ65AksSRN1janc5MJGNiKyRdgInX7nEKZE="
+  },
+  "victoriametrics.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/victoriametrics.svg",
+    "hash": "sha256-p6+mbywScCheDvTXVjAh3m9ebeQoypfoAkjBijX0aRc="
+  },
+  "alertmanager.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/alertmanager.svg",
+    "hash": "sha256-/BSpgNltKdMwwCWzA3zCeSNaG/JtEPS/H3lvnDTxSIg="
+  },
+  "gatus.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/gatus.svg",
+    "hash": "sha256-kB4HLK/TDC1ZoXEHdKlz6YNwadUuN/6WlXT9uzQrRQE="
+  },
+  "code.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/code.svg",
+    "hash": "sha256-mNLcGtHYKzaEiA4XSgmlw1c3l339vpfb4EDvLVXhDnU="
+  },
+  "mdi-scale-balance.svg": {
+    "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/scale-balance.svg",
+    "hash": "sha256-lqu513uP95vL8Vl0rAebbwxDF2nuxkndvFu2rf82/z8="
+  },
+  "mdi-chart-line.svg": {
+    "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/chart-line.svg",
+    "hash": "sha256-xRrbUwP2Fwfg5IRO3d+ZA2Yp566RyYSEveRLQjr1sZg="
+  },
+  "mdi-transit-connection-variant.svg": {
+    "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/transit-connection-variant.svg",
+    "hash": "sha256-hAWOVf3iFINPoTs5tAfB1IJTteRGqTUegXhpsqh9+ZQ="
+  },
+  "mdi-text-search.svg": {
+    "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/text-search.svg",
+    "hash": "sha256-6AHj/yNwyQ27KhSh5aacYnYJDkKxgtay8ugS01N6Oq0="
+  },
+  "mdi-bell-cog.svg": {
+    "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/bell-cog.svg",
+    "hash": "sha256-w1jSG4iViR9hn0tQ/RldoR1Gx7ibRcHJukyfaaNBOKE="
+  }
+}
