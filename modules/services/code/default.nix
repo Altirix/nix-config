@@ -90,7 +90,11 @@ in
       };
     };
 
-    homelab.publish.upstream.port = 80;
+    homelab.publish.upstream = {
+      port = 80;
+      # As config/proxy.conf: a turn can be quiet for long.
+      timeout = "24h";
+    };
 
     # T3 Code's threads, projects and paired devices. The agents' sign-ins are done again by hand, the clones are
     # on their remotes.

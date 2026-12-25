@@ -215,7 +215,7 @@ let
         example = { "/fetch/mcp".timeout = "1m"; };
         description = ''
           Limits of single `locations`, prefix to { timeout; maxBodySize; requestsPerMinute; }. They take the place
-          of what the `from` hosts publish for the prefix.
+          of what the `from` hosts publish for the prefix. "/" is the whole site's upstream, `timeout` only.
         '';
       };
 

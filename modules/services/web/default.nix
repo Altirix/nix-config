@@ -13,6 +13,14 @@ let
     in { server = lib.elemAt m 0; path = lib.elemAt m 1; };
   upstreamName = name: prefix: "${name}${lib.replaceStrings [ "/" "." ] [ "_" "_" ] (lib.removeSuffix "/" prefix)}";
 
+  # The whole site's upstream block, for what a `from` host publishes: a connection across the tunnel is worth keeping.
+  # An `upstream` the site names itself gets none, its server may close an idle connection just as nginx uses it.
+  siteUpstream = name: "${name}_site";
+  schemeOf = url: lib.head (builtins.match "(https?)://.*" url);
+  hostOf = url:
+    let host = lib.head (builtins.match "https?://([^/]+)/?" url);
+    in if lib.hasInfix ":" host then host else "${host}:${if schemeOf url == "https" then "443" else "80"}";
+
   # The journal, as SYSLOG_IDENTIFIER=nginx_access, in the format of config/access-log.conf.
   accessLog = "syslog:server=unix:/dev/log,tag=nginx_access,nohostname";
 
@@ -79,10 +87,9 @@ in
           locations = {
             "/" =
               if s.upstream != null then proxied // {
-                proxyPass = s.upstream;
-                proxyWebsockets = true;
-                # Uploads stream through to the upstream as they arrive, instead of landing here whole first.
-                extraConfig = proxied.extraConfig + "proxy_request_buffering off;\n" + ssoCheck s
+                proxyPass = if s.published then "${schemeOf s.upstream}://${siteUpstream name}" else s.upstream;
+                extraConfig = proxied.extraConfig + ssoCheck s
+                  + snippet "proxy-site.conf" { inherit (s.siteLimits) timeout; }
                   + lib.optionalString (s.upstreamCertificate != null)
                   (snippet "upstream-tls.conf" { certificate = "${s.upstreamCertificate}"; domain = lib.head s.domains; });
               } else if s.root != null then {
@@ -147,7 +154,14 @@ in
               extraConfig = "keepalive 8;";
             })
           # Not the ones that go through agentgateway, it has its own.
-          (lib.filterAttrs (prefix: _: !(s.audit && (s.mcpAuth != null || lib.elem prefix s.mcp))) s.locations))
+          (lib.filterAttrs (prefix: _: !(s.audit && (s.mcpAuth != null || lib.elem prefix s.mcp))) s.locations)
+        // lib.optionalAttrs s.published {
+          ${siteUpstream name} = {
+            servers.${hostOf s.upstream} = { };
+            # Shorter than the hosts' nginx and Caddy keep an idle connection.
+            extraConfig = "keepalive 8;\nkeepalive_timeout 30s;";
+          };
+        })
         sites);
 
       # Access logs go to the journal (SYSLOG_IDENTIFIER=nginx_access) and on to the monitoring VM, not a file. On sso sites
