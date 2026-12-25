@@ -37,6 +37,10 @@ Access tokens are ES256 JWTs (`iss`
 Switchboard's hub on `mcp-sandbox` asks Kanidm about each one (`/oauth2/token/introspect`).
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).
 
+Each person has an email address in Kanidm for the apps that ask for one, `<name>@<domain>` unless `people.<name>.mail`
+says another. An app can also have more callbacks, such as its phone app's (`extraRedirects`), and claims by group, such
+as who its admins are (`claims`).
+
 Only the groups that the config names may sign in to a client. Provisioning adds groups and never takes one away, so
 `scripts/scope-maps.sh` does after each start of `kanidm.service`. Its unit is `kanidm-scope-maps.service`: when it
 fails, a group that was taken out of the config may still sign in.

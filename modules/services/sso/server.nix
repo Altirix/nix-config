@@ -14,7 +14,7 @@ let
   # The groups sites, apps and MCP clients use, and web_users (sso sites' default) even before one does. Kanidm's
   # module refuses people in any other, a typo fails the build.
   groups = lib.unique ([ "web_users" ] ++ lib.concatMap (c: c.groups) (lib.attrValues siteClients)
-    ++ lib.concatMap (a: a.groups) (lib.attrValues cfg.apps)
+    ++ lib.concatMap (a: a.groups ++ lib.concatMap lib.attrNames (lib.attrValues a.claims)) (lib.attrValues cfg.apps)
     ++ map (c: c.group) (lib.attrValues mcpClients));
 
   # What the scripts need to be idm_admin.
@@ -88,11 +88,20 @@ in
     };
 
     people = mkOption {
-      type = types.attrsOf (types.submodule {
+      type = types.attrsOf (types.submodule ({ name, ... }: {
         options = {
           displayName = mkOption {
             type = types.str;
             description = "The name of the person as Kanidm shows it.";
+          };
+          mail = mkOption {
+            type = types.str;
+            default = "${name}@${cfg.domain}";
+            defaultText = lib.literalMD "`<name>@<domain>`";
+            description = ''
+              The address that apps get as the person's email, which some use to tell people apart. Nothing sends mail to
+              it, so it does not have to exist. One that is set by hand in Kanidm is replaced by this one.
+            '';
           };
           groups = mkOption {
             type = types.listOf types.str;
@@ -113,7 +122,7 @@ in
             '';
           };
         };
-      });
+      }));
       default = { };
       description = "The people who may sign in, by name.";
     };
@@ -132,6 +141,26 @@ in
           redirectPath = mkOption {
             type = types.str;
             description = "The path of the app's OpenID Connect callback, e.g. /oauth/callback.";
+          };
+          extraRedirects = mkOption {
+            type = types.listOf types.str;
+            default = [ ];
+            example = [ "app.example:///callback" ];
+            description = "Other callbacks of the app as whole URLs, such as its phone app's own scheme.";
+          };
+          claims = mkOption {
+            type = types.attrsOf (types.attrsOf types.str);
+            default = { };
+            example = { role.app_admins = "admin"; };
+            description = ''
+              Claims of the app's own in the ID token, each a group to the value that its members get. A person in more
+              than one of a claim's groups gets the values with a space between them.
+            '';
+          };
+          shortUsername = mkOption {
+            type = types.bool;
+            default = false;
+            description = "The person's `preferred_username` is <name>, not <name>@<domain>.";
           };
           groups = mkOption {
             type = types.listOf types.str;
@@ -187,7 +216,12 @@ in
 
         groups = lib.genAttrs groups (_: { });
 
-        persons = lib.mapAttrs (_: p: { inherit (p) displayName groups; }) cfg.people;
+        persons = lib.mapAttrs
+          (_: p: {
+            inherit (p) displayName groups;
+            mailAddresses = [ p.mail ];
+          })
+          cfg.people;
 
         # Each sso site's oauth2-proxy on the gateway, the site's tile in Kanidm's app list, with its secret from
         # `secretsFile`.
@@ -205,9 +239,17 @@ in
           (client: a: {
             basicSecretFile = config.sops.secrets."kanidm-client-${client}".path;
             displayName = a.title;
-            originUrl = "${a.url}${a.redirectPath}";
+            originUrl = [ "${a.url}${a.redirectPath}" ] ++ a.extraRedirects;
             originLanding = "${a.url}/";
             scopeMaps = lib.genAttrs a.groups (_: a.scopes);
+            preferShortUsername = a.shortUsername;
+            claimMaps = lib.mapAttrs
+              (_: values: {
+                # One value is then plain text, not a list.
+                joinType = "ssv";
+                valuesByGroup = lib.mapAttrs (_: value: [ value ]) values;
+              })
+              a.claims;
           })
           cfg.apps // lib.mapAttrs
           (_: c: {

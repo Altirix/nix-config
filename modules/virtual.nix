@@ -12,6 +12,7 @@
     ./services/ci-runner
     ./services/contexthole
     ./services/finance
+    ./services/immich
     ./services/inventree
     ./services/bifrost
     ./services/code
