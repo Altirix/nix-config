@@ -287,8 +287,8 @@ in
 
     with subtest("limits: an address with many bad tokens is cut off, another one is served"):
         # On one connection, as fast as the edge answers.
-        client.succeed("yes 'url = \"https://tools.test/files/noisy\"\noutput = \"/dev/null\"' | head -n 1000 > /tmp/noisy")
-        codes = client.succeed(f"curl -ksS -Z --parallel-max 50 -K /tmp/noisy -w '%{{http_code}}\\n' {bearer('not-a-token')}").split()
+        noisy = "'https://tools.test/files/noisy?[1-500]'"
+        codes = client.succeed(f"curl -ksS -Z --parallel-max 50 -o /dev/null -w '%{{http_code}}\\n' {bearer('not-a-token')} {noisy}").split()
         print({c: codes.count(c) for c in set(codes)})
         assert len(codes) == 500 and set(codes) == {"401", "429"} and codes.count("401") >= 100, codes
         quiet = "--interface ${quietAddress}"
