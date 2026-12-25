@@ -1,4 +1,4 @@
-{ config, lib, pkgs, homelabPackages, ... }:
+{ config, lib, homelabPackages, ... }:
 
 # DigiKey's Product Information v4 API (nix-packages mcp/digikey-mcp.nix): search, details, quantity pricing, substitutes and
 # media, in `site`'s currency. Only reads: the app's client credentials (2-legged OAuth) reach no orders or account.

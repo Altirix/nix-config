@@ -3,6 +3,7 @@ export HOME="$TMPDIR"
 nixpkgs-fmt --check .
 deadnix --fail --no-lambda-pattern-names .
 statix check .
+find . -name '*.nix' -print0 | xargs -0 nixf-diagnose
 find . -name '*.sh' -print0 | xargs -0 shellcheck
 find . -name '*.sh' -print0 | xargs -0 shfmt --diff
 find . -name '*.py' -print0 | xargs -0 ruff check --no-cache
