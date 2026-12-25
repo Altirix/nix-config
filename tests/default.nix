@@ -1,5 +1,5 @@
 # Flake checks, `nix build .#checks.x86_64-linux.<name>`, run by .github/workflows/release.yml (the
-# quick ones in .github/ci.json also by checks.yml). VM tests need KVM.
+# quick ones in .github/ci.json, and those a pull request changes, also by checks.yml). VM tests need KVM.
 { self, pkgs, chromebooks }:
 let
   vmTest = test: pkgs.testers.runNixOSTest test;
@@ -13,6 +13,7 @@ in
   playwright = vmTest (import ./playwright.nix self);
   cache = vmTest ./cache.nix;
   web = vmTest (import ./web.nix self);
+  sso = vmTest (import ./sso.nix self);
   home = vmTest (import ./home.nix self);
   deploy = vmTest ./deploy.nix;
   backup = vmTest (import ./backup.nix self);

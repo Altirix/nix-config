@@ -70,11 +70,12 @@ CI has two workflows. Both end in a job named `checks-passed`, which fails when 
 
 | Workflow | Runs on | Does | Time |
 |---|---|---|---|
-| `checks.yml` | each pull request | evaluates every host and check, builds the checks in `.github/ci.json` `quick` | a few minutes |
+| `checks.yml` | each pull request | evaluates every host and check, builds the checks in `.github/ci.json` `quick`, and runs the tests that the pull request changes | a few minutes, and a few more for each test |
 | `release.yml` | each push to `main`; by hand on a branch | builds every check in `tests/default.nix` and each host's system, each in its own job. On `main` it pushes what built to the cache | under an hour from the cache |
 
-A pull request runs only the fast checks. A VM test or a host build that fails, fails on `main`. To run everything
-before a merge, start `release.yml` on the branch:
+A pull request runs a check of `tests/default.nix` when that check's derivation differs from the one on `main`: a module
+it imports, a package in it or the test itself changed. A change of nixpkgs in `flake.lock` changes all of them, about an
+hour. Host builds are not part of it: one that fails, fails on `main`. To run everything before a merge, start `release.yml` on the branch:
 
 ```bash
 gh workflow run release.yml --ref <branch>
@@ -96,7 +97,7 @@ before the push, or on a branch against where it left `main`.
 
 | Key | Holds |
 |---|---|
-| `quick` | the checks a pull request builds. Keep them to a few minutes. |
+| `quick` | the checks every pull request builds. Keep them to a few minutes. |
 | `freeDisk.checks`, `freeDisk.hosts` | the jobs that outgrow the runner's free disk: closures with KiCad or Ghidra (built from source), and systems over about 5 GiB unpacked (the desktops, wsl). Only these jobs delete the runner's preinstalled tools, which takes two to three minutes. Add a job here when it runs out of disk. |
 
 | Check | Covers |
