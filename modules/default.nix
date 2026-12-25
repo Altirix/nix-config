@@ -12,6 +12,7 @@
     ./system/ssh.nix
     ./system/secrets.nix
     ./services/monitoring
+    ./services/vulnerabilities
     ./disks/disko.nix
     ./system/boot.nix
     ./system/secure-boot.nix

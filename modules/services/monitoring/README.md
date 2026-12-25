@@ -13,6 +13,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Router | `router.nix`, `config/snmp-auth.yml` | The VM polls the MikroTik router over SNMPv3 each minute. |
 | Honeypot | `honeypot.nix` | The VM asks the honeypot's dashboard VM for a few numbers each minute ([contexthole README](../contexthole/README.md#alerts)). |
 | Logs for agents | `../mcp/servers/victorialogs.nix` | An MCP server that only reads, at `mcp.peacocks.me/victorialogs/mcp` ([MCP README](../mcp/README.md#logs-victorialogs-8119)). |
+| Vulnerability scan | `../vulnerabilities/` | Every Monday, each host's packages against the known vulnerabilities ([its README](../vulnerabilities/README.md)). |
 | Alerts | `alerts.nix`, `config/alerts.yml` | vmalert checks the rules each minute. Grafana shows what fires. |
 
 `homelab.monitoring.shipTo` names the collector's host. `modules/default.nix` sets it to `monitoring` on every host,

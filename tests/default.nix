@@ -18,7 +18,11 @@ in
   deploy = vmTest ./deploy.nix;
   backup = vmTest (import ./backup.nix self);
   klipper = vmTest (import ./klipper.nix self);
+  restore-paperless = vmTest (import ./restore.nix self "paperless");
+  restore-kanidm = vmTest (import ./restore.nix self "kanidm");
+  restore-balance = vmTest (import ./restore.nix self "balance");
   monitoring = vmTest (import ./monitoring.nix self);
+  vulnerabilities = vmTest (import ./vulnerabilities.nix self);
   balance = vmTest (import ./balance.nix self);
   contexthole = vmTest (import ./contexthole.nix self);
   code = vmTest (import ./code.nix self);
