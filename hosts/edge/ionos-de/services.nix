@@ -51,38 +51,53 @@ in
     domain = "status.peacocks.me";
   };
 
-  # modules/services/home, the site below: a tile for each https site. Signing in at auth.peacocks.me lands there.
+  # modules/services/home, the site below: how the lab is doing and a tile for each https site. Signing in at
+  # auth.peacocks.me lands there.
   homelab.home = {
     enable = true;
     domain = "home.peacocks.me";
+    # The same pixel look as the sign-in page.
+    look = true;
+    # Read through the router rule that Grafana's site has already.
+    metricsFrom = "monitoring";
+    machines = [ "andromeda" "bode" "centaurus" ];
     tiles = {
       # Kanidm's own pages: the account, its passkeys and password.
       sso-auth = {
         title = "Account";
-        description = "Kanidm: passkeys, password";
+        description = "Passkeys, password";
+        icon = "/icons/kanidm.svg";
+        group = "Tools";
         url = "https://auth.peacocks.me/ui/profile";
       };
       balance = {
         title = "Balance";
         description = "Bill splitting";
+        icon = "/icons/mdi-scale-balance.svg";
       };
-      chat.description = "Open WebUI";
-      code.description = "T3 Code, coding agents";
-      finance.description = "Investments";
-      inventree.description = "Parts and stock";
-      ntfy.description = "Phone alerts";
-      paperless.description = "Documents";
-      partdb.description = "Parts";
+      chat = { description = "Open WebUI"; icon = "/icons/open-webui.svg"; };
+      code = { description = "Coding agents"; icon = "/icons/code.svg"; };
+      finance = { title = "Finance"; description = "Investments"; icon = "/icons/mdi-chart-line.svg"; };
+      inventree = { description = "Parts and stock"; icon = "/icons/inventree.svg"; };
+      ntfy = { description = "Phone alerts"; icon = "/icons/ntfy.svg"; group = "Tools"; };
+      paperless = { description = "Documents"; icon = "/icons/paperless-ngx.svg"; };
+      partdb = { description = "Parts"; icon = "/icons/part-db.svg"; };
+      switchboard = { description = "Agent projects"; icon = "/icons/mdi-transit-connection-variant.svg"; group = "Tools"; };
       status = {
         title = "Status";
         description = "Up or down, public";
+        icon = "/icons/gatus.svg";
+        group = "Tools";
       };
-      monitoring.description = "Grafana";
-      monitoring.links = {
-        VictoriaLogs = "select/vmui/";
-        VictoriaMetrics = "metrics/vmui/";
-        vmalert = "metrics/vmalert/";
-        Alertmanager = "alertmanager/";
+      monitoring = {
+        description = "Grafana";
+        icon = "/icons/grafana.svg";
+        links = {
+          VictoriaLogs = { path = "select/vmui/"; icon = "/icons/mdi-text-search.svg"; };
+          VictoriaMetrics = { path = "metrics/vmui/"; icon = "/icons/victoriametrics.svg"; };
+          vmalert = { path = "metrics/vmalert/"; icon = "/icons/mdi-bell-cog.svg"; };
+          Alertmanager = { path = "alertmanager/"; icon = "/icons/alertmanager.svg"; };
+        };
       };
       # Bearer tokens only, nothing for a browser.
       mcp.enable = false;

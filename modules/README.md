@@ -7,7 +7,7 @@ compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, in
 compute/                 incus certificates
 storage.nix              HDD storage nodes (no host uses it yet)
 virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
-edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache, ntfy, status and home modules, site checks
+edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache, ntfy, status, home and look modules, site checks
 decoy.nix                a ContextHole trap on a rented server: no tunnel, no logs or metrics to the lab, real ssh on 52022
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
 printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
@@ -48,6 +48,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          cache/ (attic binary cache, CI's, on the edge), ntfy/ (push to the phone, on the edge),
                          status/ (the public status page, Gatus, on the edge),
                          home/ (the start page, Homepage, on the edge, where sign-in lands),
+                         look/ (the pixel look of the sign-in page: Altirix/nix-packages' theme, served by the edge),
                          blog/ (the personal site on the edge, its pages synced from Altirix/web without a deploy),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders

@@ -1,0 +1,45 @@
+/* Homepage's own look, with less space lost on a phone (default.nix gives each tile the id tile-<title>). */
+
+/* These icons are black or nearly so. */
+.service-icon img:is([src*="/icons/mdi-"], [src$="/part-db.svg"], [src$="/victoriametrics.svg"]) {
+  filter: invert(0.8);
+}
+.service-icon img[src$="/paperless-ngx.svg"] {
+  filter: brightness(2.2);
+}
+
+/* An empty list is good news here: Homepage says "No items found". */
+#alerts .service-container > div > div:only-child:not(.animate-pulse) > .font-thin:only-child {
+  font-size: 0;
+}
+#alerts .service-container > div > div:only-child:not(.animate-pulse) > .font-thin:only-child::after {
+  content: "Nothing is firing";
+  font-size: 0.75rem;
+  color: rgb(52 211 153);
+}
+
+/* The age of an alert stays on one line, its summary wraps. */
+.service-container .font-bold {
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .services-list:has(> [id^="tile-"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Room for the title next to the dot. */
+  [id^="tile-"] .service-icon {
+    width: 2.25rem;
+  }
+  [id^="tile-"] .service-icon img {
+    width: 1.75rem !important;
+    height: 1.75rem !important;
+  }
+  [id^="tile-"] .site-monitor-status {
+    padding: 0.5rem;
+  }
+  [id^="tile-"] .site-monitor-status > div {
+    width: 0.5rem;
+    height: 0.5rem;
+  }
+}

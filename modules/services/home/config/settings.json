@@ -5,7 +5,7 @@
   "hideVersion": true,
   "disableUpdateCheck": true,
   "statusStyle": "dot",
-  "layout": {
-    "Sites": { "style": "row", "columns": 4 }
-  }
+  "blockStyle": "refined",
+  "cardStyle": "hairline",
+  "useEqualHeights": true
 }

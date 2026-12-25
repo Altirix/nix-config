@@ -22,6 +22,11 @@ After sign-in Kanidm shows its list of apps (`/ui/apps`). The gateway sends the 
 host's start page ([home README](../home/README.md)) when it has one, so the list only shows on a host without one.
 Its other pages (`/ui/profile`) are as before.
 
+The sign-in page has the lab's pixel look ([look README](../look/README.md)), a random background and crab each visit.
+The gateway serves it in place of Kanidm's `/pkg/override.css`, so Kanidm itself is unchanged and the page runs no script
+of ours. It also writes a switch for a plain dark or light page into Kanidm's HTML. `homelab.sso.gateway.look = false`
+gives Kanidm's own look back.
+
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
 `sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_users` the
 scope `sb`, and `sb:<profile>` to hold a token to one profile (from the gateways' `homelab.web.mcpScopes`). Which projects and profiles each user opens is set on
@@ -31,6 +36,10 @@ Access tokens are ES256 JWTs (`iss`
 `https://auth.peacocks.me/oauth2/openid/<client>`, `aud` the client) valid for 15 minutes; clients refresh them.
 Switchboard's hub on `mcp-sandbox` asks Kanidm about each one (`/oauth2/token/introspect`).
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).
+
+Kanidm's "Consent to Proceed" page is off for the sites and `apps`: signed in to Kanidm, a browser goes straight through
+to them. Provisioning can't set that, so `scripts/no-consent.sh` does after each start of `kanidm.service`. `mcp` still
+asks, Kanidm does not let a public client skip it.
 
 ## Router (MikroTik)
 
