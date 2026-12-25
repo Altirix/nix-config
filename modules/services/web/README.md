@@ -36,7 +36,7 @@ Each site is `homelab.web.sites.<name>`.
 | `address` | `null` | Only answer on this address. `null` answers on all addresses. |
 | `default` | `false` | Answer requests that no other site claims. |
 | `maxBodySize` | `null` | nginx `client_max_body_size`, e.g. `"1g"`. |
-| `limits` | `{ }` | Limits of single `locations`, over what the `from` hosts publish (Limits). |
+| `limits` | `{ }` | Limits of single `locations`, and of the whole site as `"/"`, over what the `from` hosts publish (Limits). |
 | `sso` | `null` | Kanidm sign-in in front of the site. `true`, or `{ title; groups; }`. `groups` default: `[ "web_users" ]`. |
 | `mcpAuth` | `null` | Switchboard's hub decides each request, for an OAuth access token or a scope key (MCP auth). Needs `audit` and `https`. |
 | `audit` | `false` | Send the MCP endpoints through agentgateway, which logs each tool call. |
@@ -155,7 +155,7 @@ connector then gets a token for its own profile. Use a scope key for the project
 ## Limits
 
 Each location has three limits. A site's `limits.<prefix>` comes first, then the host's `homelab.publish`, then the
-default.
+default. A whole site (`upstream`) has `timeout` only, as `limits."/"` or the host's `homelab.publish.upstream.timeout`.
 
 | Limit | Default | Where | What |
 |---|---|---|---|
@@ -182,7 +182,8 @@ Notes:
 - Past the limit, agentgateway answers HTTP 200 with a JSON-RPC error, "rate limit exceeded", and
   `x-ratelimit-*` headers.
 - A client's idle event stream (`GET`) closes after `timeout`. MCP clients open it again.
-- An assertion stops the build if `limits` names a prefix that is not a location of the site.
+- An assertion stops the build if `limits` names a prefix that is not a location of the site, or gives `/` of a whole
+  site another limit than `timeout`.
 
 ## Host options
 
@@ -207,7 +208,7 @@ A lab host sets `homelab.publish`. The service modules fill it in. A site names 
 | Option | Default | Meaning |
 |---|---|---|
 | `locations` | `{ }` | Prefix to `{ port; path; mcp; deny; timeout; maxBodySize; requestsPerMinute; }` on this host. `path` default: `/`. |
-| `upstream` | `null` | The whole site on one port: `{ port; https; certificate; }`. |
+| `upstream` | `null` | The whole site on one port: `{ port; https; certificate; timeout; }`. The edge keeps idle connections to it for 30 seconds. |
 | `proxies` | `[ ]` | The front door addresses, as this host sees them. `modules/virtual.nix` sets them. |
 | `maxBodySize` | `null` | The largest request body the host takes. |
 
@@ -298,6 +299,6 @@ to the monitoring VM over OTLP. A shorter line goes to the journal.
 ## Notes
 
 - nginx replaces the client's `X-Forwarded-For` header. It does not append to it.
-- `locations` are not buffered. Streams, uploads and WebSockets pass through.
+- Nothing proxied is buffered. Streams, uploads and WebSockets pass through.
 - An oauth2-proxy session cookie is for one site only. Each site gets its own cookie key from the host key.
 - oauth2-proxy does not log requests. The callback URL holds an authorization code.
