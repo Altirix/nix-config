@@ -29,7 +29,8 @@ backups on.
 | `partdb` | Part-DB's database `part-db` | `pg_dump` first (`services.postgresqlBackup`). nixpkgs' package keeps Part-DB's attachment directories in the store, there are no files of its own |
 | `paperless` | database `paperless`, `/var/lib/paperless` (media/: originals and archived PDFs, data/: index and classifier, consume/), not scratch/ | `pg_dump` first, then the files. A document added between the two is a file without a row, never the reverse |
 | `inventree` | database `inventree`, `/var/lib/inventree` (config/ with the secret key, data/: media, plugins) | `pg_dump` first, then the files |
-| `balance` | databases `balance` and `finance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
+| `balance` | database `balance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
+| `finance` | database `finance` | `pg_dump` |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
 | `dev` | `/home/code/.t3/userdata` (T3 Code: threads, projects, paired devices) | its two SQLite databases copied with SQLite's backup API |
@@ -99,9 +100,9 @@ manager).
 ### 2. The secrets
 
 Each host's own: its `hosts/<group>/<name>/secrets.yaml` (the flake makes it the host's `sops.defaultSopsFile`), so no
-host can decrypt another's password. `auth`, `mcp-data` and `ionos-de` have one. For the others, add a rule to
-`.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `monitoring`, `dls` and `mcp-web` are in its
-keys already, `partdb` and `balance` aren't:
+host can decrypt another's password. `auth`, `balance`, `finance`, `llm`, `monitoring` and `ionos-de` have one. For the others, add a rule to
+`.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `mcp-data`, `dls` and `mcp-web` are in its
+keys already, `partdb` isn't:
 
 ```sh
 ssh admin@partdb.labs.internal cat /etc/ssh/ssh_host_ed25519_key.pub | ssh-to-age
@@ -155,7 +156,7 @@ homelab.backup = {
 
 The VMs only get out as their zone allows (`modules/networking/README.md`, Altirix/Mikrotik):
 
-- **apps** (partdb, paperless, inventree, balance) and **agents** (mcp): a destination on the internet goes out like
+- **apps** (partdb, paperless, inventree, balance, finance) and **agents** (mcp): a destination on the internet goes out like
   any other connection they make. One at home or in the lab is private, it needs a rule from the zone to that
   address and port only, ahead of `labs: nothing private`, e.g. `labs: apps back up`.
 - **shared** (auth, dls) opens nothing, not even the internet: it needs `labs: shared backs up`, from `10.100.0.10`
@@ -197,9 +198,9 @@ sudo restic-offsite restore latest --target /tmp/r --include /var/lib/paperless 
 
 Then, per kind of data, with the service stopped:
 
-- **PostgreSQL** (partdb, paperless, inventree, balance). The dump recreates the database, so drop the one there
+- **PostgreSQL** (partdb, paperless, inventree, balance, finance). The dump recreates the database, so drop the one there
   first. Part-DB's below; Paperless stops `paperless-web paperless-task-queue paperless-scheduler paperless-consumer`,
-  InvenTree `inventree-server inventree-qcluster`, Balance `balance-api balance-worker`:
+  InvenTree `inventree-server inventree-qcluster`, Balance `balance-api balance-worker`, Finance `finance-api`:
 
   ```sh
   sudo systemctl stop phpfpm-part-db

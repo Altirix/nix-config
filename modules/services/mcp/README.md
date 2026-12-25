@@ -626,8 +626,8 @@ flowchart LR
 
 ### Moving from mcp
 
-Before Switchboard, each project was a clone in `/var/lib/kicad/<project>` on `mcp-data`, with a deploy key in
-`hosts/virtual/mcp-data/secrets.yaml`. Before the deploy that removes them, push what is not yet on GitHub. On mcp-data:
+Before Switchboard, each project was a clone in `/var/lib/kicad/<project>` on `mcp-data`, with a deploy key
+of its own. Before the deploy that removes them, push what is not yet on GitHub. On mcp-data:
 
 ```sh
 for d in /var/lib/kicad/*/; do echo "$d"; sudo git -C "$d" status --short; sudo git -C "$d" log --oneline --branches --not --remotes; done
@@ -637,11 +637,6 @@ Then for each project:
 
 1. Make it in the portal, as above, with the same repo. Add the new deploy key to the repo.
 2. In GitHub, remove the old deploy key (`kicad-<project>`).
-3. Remove `kicad-deploy-key-<project>` from the mcp-data VM's secrets:
-
-```sh
-sops hosts/virtual/mcp-data/secrets.yaml
-```
 
 The `scratch` project had no repo: copy what is worth keeping from `/var/lib/kicad-sync-scratch/source.git` first.
 After the deploy, remove the old folders on mcp-data:

@@ -33,6 +33,7 @@ keys:
   - &host_mcp_web age1nqyu5mcy883sapn5ljhvaeqqcwp8hnaxwgsxkczts9l77emdt5uq03g6yz # MCP web (fetch, searxng, playwright)
   - &host_llm age1c6uvsumza4l4trvjea3t8uvuzw5jpqgf8y6xlaz76sdfu4ut8fjqzem5p6  # Bifrost, Open WebUI (modules/services/bifrost/README.md)
   - &host_balance age1u07u8lpram0h553p2rznvd0wwfk6x578ndc7sz9a5w03gead0f0sjlf92z # Balance
+  - &host_finance FINANCE_VM_AGE_KEY # Finance
 
 # Groups
 groups:
@@ -96,6 +97,13 @@ creation_rules:
         - *admin_laptop
         - *host_balance
 
+  - path_regex: ^hosts[\\/]virtual[\\/]finance[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin_desktop
+        - *admin_laptop
+        - *host_finance
+
   # Shared Secrets
 
   - path_regex: ^secrets[\\/]compute\.yaml$
@@ -114,7 +122,7 @@ creation_rules:
         - *host_paperless
         - *host_mcp_data
 
-  # Balance's and Finance's Kanidm clients: the server sets them, the apps, on one host, sign in with them.
+  # Balance's and Finance's Kanidm clients, a file each: the server sets the secret, the app signs in with it.
   - path_regex: ^secrets[\\/]balance-sso\.yaml$
     key_groups:
       - age:
@@ -122,6 +130,14 @@ creation_rules:
         - *admin_laptop
         - *host_auth
         - *host_balance
+
+  - path_regex: ^secrets[\\/]finance-sso\.yaml$
+    key_groups:
+      - age:
+        - *admin_desktop
+        - *admin_laptop
+        - *host_auth
+        - *host_finance
 
   # Switchboard's secrets for mcp-sandbox's gateway: the relay's, which mcp-data's relay calls, and the runners' listener.
   - path_regex: ^secrets[\\/]switchboard-mcp-sandbox\.yaml$

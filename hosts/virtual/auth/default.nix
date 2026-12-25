@@ -18,15 +18,15 @@
       groups = [ "balance_users" ];
       secretsFile = ../../../secrets/balance-sso.yaml;
     };
-    # Finance (modules/services/finance), on the balance host too, so its secret is in the same file. It reads the
-    # groups from the ID token.
+    # Finance (modules/services/finance). Its secret is shared with the finance host. It reads the groups from the ID
+    # token.
     apps.finance = {
       title = "Finance";
       url = "https://finance.peacocks.me";
       redirectPath = "/v1/session/callback";
       groups = [ "finance_users" ];
       scopes = [ "openid" "groups" ];
-      secretsFile = ../../../secrets/balance-sso.yaml;
+      secretsFile = ../../../secrets/finance-sso.yaml;
     };
     people.altirix = {
       displayName = "Altirix";

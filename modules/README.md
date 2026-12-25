@@ -42,7 +42,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          inventree/ (InvenTree), paperless/ (Paperless-ngx),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          contexthole/ (the dashboard of the trap: Altirix/nix-packages' module, locked down),
-                         finance/ (Finance, investments over time: the same, on Balance's VM),
+                         finance/ (Finance, investments over time: the same),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
                          code/ (T3 Code and the coding agents),
                          ci-runner/ (GitHub Actions runners),
