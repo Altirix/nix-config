@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ lib, ... }:
 
 # modules/services/agent-host with a stand-in for Claude Code: the server starts once the clone and the sign-in are
 # there and comes back when it dies, agent-run keeps its limits and lets short runs go first, agent-tidy removes merged
