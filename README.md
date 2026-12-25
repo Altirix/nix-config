@@ -32,7 +32,7 @@ claude/        their working notes, not for humans
 | Read | For |
 |---|---|
 | [modules/hardware/chromebook/README.md](modules/hardware/chromebook/README.md) | Chromebooks on stock firmware: USB installer, install, A/B updates, recovery |
-| [hosts/sbc/tomato.md](hosts/sbc/tomato.md) | the Google Tomato board and Colluvium |
+| [hosts/sbc/tomato.md](hosts/sbc/tomato.md) | the Google Tomato board and Talus |
 | [hosts/README.md](hosts/README.md) | the hosts, adding one, installing a VM |
 | [modules/README.md](modules/README.md) | what each module does |
 | [modules/networking/README.md](modules/networking/README.md) | labs (VLAN 100), address pinning, labs-mesh, where the router's config lives |
@@ -52,6 +52,7 @@ claude/        their working notes, not for humans
 | [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the lab's GitHub Actions runners: which repos, what keeps a fork's code out, set up, what a workflow says |
 | [modules/services/github-mirror/README.md](modules/services/github-mirror/README.md) | the copy of the GitHub repos: what it keeps, setting it up, getting a repo back |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
+| [modules/services/klipper/README.md](modules/services/klipper/README.md) | the printers: Klipper, Moonraker and Mainsail, webcam, alerts, deploying around a print |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
 | [modules/services/immich/README.md](modules/services/immich/README.md) | Immich, phone photos: what keeps them safe, its Kanidm client, restoring |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
@@ -122,6 +123,7 @@ before the push, or on a branch against where it left `main`.
 | `vulnerabilities` | the weekly scan: hosts list their packages, the edge serves the public data to the collector alone, the phone hears of what is urgent and of hosts without a list, not of other software with the same name, patched or ignored CVEs |
 | `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
+| `klipper` | a printer with Klipper's Linux build as its board: Mainsail works from a trusted network and refuses others, a switch is refused during a print, each query of the Printers dashboard and both printer alerts read the metrics, the webcam starts when someone looks |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `snapshots` | the VMs' nightly snapshots in Incus on ZFS, with the hypervisors' own profiles: made, named and pruned, one made by hand and `mcp-sandbox`'s reset left alone, restored as the incus README says, reported for monitoring |
 | `restore-paperless`, `restore-kanidm`, `restore-balance` | the service backed up, its machine lost, and restored onto a fresh install as the backup README says: documents, passwords and ids of people, groups and receipts are back, and still there after a reboot |
