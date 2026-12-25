@@ -42,6 +42,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/monitoring/README.md](modules/services/monitoring/README.md) | logs, metrics, Grafana and alerts: what each host sends, how to read it |
 | [modules/services/balance/README.md](modules/services/balance/README.md) | Balance: set up, values, backups |
 | [modules/services/contexthole/README.md](modules/services/contexthole/README.md) | ContextHole: the trap on its own server, the dashboard VM, setting both up |
+| [modules/services/files/README.md](modules/services/files/README.md) | the file share: SMB, the web behind sign-in, the public folder |
 | [modules/services/finance/README.md](modules/services/finance/README.md) | Finance: set up, backups, restore |
 | [modules/services/partdb/README.md](modules/services/partdb/README.md) | Part-DB |
 | [modules/services/inventree/README.md](modules/services/inventree/README.md) | InvenTree |
@@ -109,6 +110,7 @@ before the push, or on a branch against where it left `main`.
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
+| `files` | the file share: one file over SMB, the web and the public site, SMB only with a password and only from home, the public site reads its folder and nothing else, no way to the web servers but the front door |
 
 Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.

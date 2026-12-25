@@ -18,6 +18,7 @@ in
   backup = vmTest (import ./backup.nix self);
   monitoring = vmTest (import ./monitoring.nix self);
   balance = vmTest (import ./balance.nix self);
+  files = vmTest (import ./files.nix self);
   contexthole = vmTest (import ./contexthole.nix self);
   code = vmTest (import ./code.nix self);
   router = import ./router.nix { inherit self pkgs; };

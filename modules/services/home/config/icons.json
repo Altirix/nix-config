@@ -62,5 +62,13 @@
   "mdi-bell-cog.svg": {
     "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/bell-cog.svg",
     "hash": "sha256-w1jSG4iViR9hn0tQ/RldoR1Gx7ibRcHJukyfaaNBOKE="
+  },
+  "mdi-folder-network.svg": {
+    "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/folder-network.svg",
+    "hash": "sha256-JQ9MFPO4tlPrPQj5zTB9UGdGSqnWKpotZeUCet4chgo="
+  },
+  "mdi-folder-open.svg": {
+    "url": "https://raw.githubusercontent.com/Templarian/MaterialDesign/2424e748e0cc63ab7b9c095a099b9fe239b737c0/svg/folder-open.svg",
+    "hash": "sha256-ogu3LntlONCigkv20rwdglHs+Zu29x30fKYWhQOstR0="
   }
 }

@@ -5,6 +5,7 @@
 
 let
   monitoring = nodes.monitoring.config;
+  files = nodes.files.config.homelab;
   victorialogs = monitoring.homelab.mcp.servers.victorialogs;
   # A host's Switchboard portal (modules/services/switchboard), for an sso site.
   portal = host:
@@ -77,6 +78,8 @@ in
       };
       chat = { description = "Open WebUI"; icon = "/icons/open-webui.svg"; };
       code = { description = "Coding agents"; icon = "/icons/code.svg"; };
+      files = { description = "All files"; icon = "/icons/mdi-folder-network.svg"; };
+      share = { title = "Share"; description = "Public files"; icon = "/icons/mdi-folder-open.svg"; };
       finance = { title = "Finance"; description = "Investments"; icon = "/icons/mdi-chart-line.svg"; };
       inventree = { description = "Parts and stock"; icon = "/icons/inventree.svg"; };
       ntfy = { description = "Phone alerts"; icon = "/icons/ntfy.svg"; group = "Tools"; };
@@ -241,6 +244,23 @@ in
       https = true;
       from = [ "dev" ];
       sso.title = "Code";
+    };
+
+    # modules/services/files: every file, to read, upload and delete. The server behind it asks for no sign-in itself,
+    # so never take `sso` away here.
+    files = {
+      domains = [ "files.peacocks.me" ];
+      https = true;
+      from = [ "files" ];
+      sso = { title = "Files"; groups = [ "files_users" ]; };
+    };
+
+    # Its public folder, read only, for anyone. A server of its own that sees nothing else, on a domain of its own, so a
+    # page in there has no session to use.
+    share = {
+      domains = [ "share.peacocks.me" ];
+      https = true;
+      upstream = "http://${files.labs.address}:${toString files.files.publicPort}";
     };
 
     # modules/services/partdb
