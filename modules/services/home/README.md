@@ -1,18 +1,39 @@
 # home
 
 A start page on `hosts/edge/ionos-de` at `https://home.peacocks.me` (`homelab.home`, the `home` site in
-`hosts/edge/ionos-de/services.nix`). [Homepage](https://gethomepage.dev) shows a tile for each https site of the
-host. The site in front signs you in through Kanidm, and signing in at `auth.peacocks.me` lands here.
+`hosts/edge/ionos-de/services.nix`). [Homepage](https://gethomepage.dev) shows how the lab is doing and a tile for each
+https site of the host. The site in front signs you in through Kanidm, and signing in at `auth.peacocks.me` lands here.
 
 | Item | Value |
 |---|---|
 | Server | Homepage on `127.0.0.1:8082`, the site in front adds TLS and the sign-in |
+| Lab | with `metricsFrom`, cards read from the collector ([Cards](#cards)) |
 | Tiles | every https site in `homelab.web.sites` but its own, titled by its `sso.title` (else its name), at its first domain (`tiles`) |
 | Links | a tile's `links` add more pages of the same service. The tile and its links get a group of their own |
-| Widgets | none. The page asks no service for anything and holds no secrets |
+| Dots | each tile's `check`, asked from the host: the site as a visitor gets it, or the service itself when a sign-in is in front. Green up to status 403, red above it or without an answer |
+| Icons | `/icons/<name>`, the ones in `config/icons.json` (pinned, from dashboard-icons and Material Design Icons), served by the host |
+| Secrets | none. The collector's query port only reads and asks for no credentials |
 | Names | Homepage answers only on loopback, for `domain` (`HOMEPAGE_ALLOWED_HOSTS`) and its own loopback address |
-| Settings | `config/settings.json`. `default.nix` adds the title and the tiles |
+| Settings | `config/settings.json`, `config/custom.css`. `default.nix` adds the title, the cards and the tiles |
 | State | none |
+
+## Cards
+
+The host asks the collector's query port ([monitoring README](../monitoring/README.md#ports)), the browser only the
+host. On ionos-de that is the router rule that Grafana's site has already. Anyone who may open the page sees the cards:
+the same group as Grafana (`web_users`).
+
+| Card | Shows | Source |
+|---|---|---|
+| Right now | hosts that report, hosts silent for up to a day, sites that fail their check, failed units | VictoriaMetrics |
+| Alerts | what fires, without what is silenced | Alertmanager |
+| a card per host in `machines` | CPU, memory, Incus instances, uptime | VictoriaMetrics |
+| Ceph | raw space used and free, OSDs down, placement groups that aren't clean | VictoriaMetrics |
+| Fullest disks | the fullest filesystem of each host, the top 5 | VictoriaMetrics |
+| Oldest backups | hours since the last offsite backup, the 5 oldest | VictoriaMetrics |
+
+A `-` or "No items found" means that no data comes in, never that all is well. Each card leads to its Grafana dashboard.
+The queries are in `cards.nix`.
 
 ## Options
 
@@ -22,7 +43,11 @@ host. The site in front signs you in through Kanidm, and signing in at `auth.pea
 | `homelab.home.domain` | none | The name of the site in front. |
 | `homelab.home.title` | `"Home"` | The page's title. |
 | `homelab.home.port` | `8082` | The port on loopback. |
-| `homelab.home.tiles.<name>` | one per https site | `title`, `url`, `description`, `icon`, `links`, `enable`. |
+| `homelab.home.metricsFrom` | none | The host that runs the collector. Without it the page has only tiles. |
+| `homelab.home.metricsUrl` | its query port | Where the cards read. |
+| `homelab.home.dashboardsUrl` | its Grafana site | Where the cards lead. |
+| `homelab.home.machines` | none | Hosts with a card of their own. |
+| `homelab.home.tiles.<name>` | one per https site | `title`, `url`, `description`, `icon`, `group`, `check`, `links`, `enable`. |
 
 Change a site's tile by its site name, or add one with a new name:
 
@@ -34,8 +59,9 @@ homelab.home.tiles = {
 };
 ```
 
-`icon` takes a Homepage icon name (`grafana.png`, `mdi-<name>`, `si-<name>`) or a URL. The browser fetches named
-icons from a public CDN, so ionos-de's tiles have none.
+`icon` takes `/icons/<name>`, or a Homepage icon name (`grafana.png`, `mdi-<name>`, `si-<name>`) or a URL. The browser
+fetches named icons from a public CDN, so ionos-de uses only its own. To add one, put its URL and hash in
+`config/icons.json` (`nix store prefetch-file <url>`).
 
 ## Landing after sign-in
 

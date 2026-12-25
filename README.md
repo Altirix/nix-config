@@ -52,7 +52,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/status/README.md](modules/services/status/README.md) | the public status page: what it shows, how to leave a site out |
-| [modules/services/home/README.md](modules/services/home/README.md) | the start page: its tiles and links, where sign-in lands |
+| [modules/services/home/README.md](modules/services/home/README.md) | the start page: the lab's health, its tiles and links, where sign-in lands |
 | [modules/services/blog/README.md](modules/services/blog/README.md) | the personal site: how a push to Altirix/web reaches it, making it public |
 | [modules/services/ntfy/README.md](modules/services/ntfy/README.md) | ntfy: the lab's alerts on the phone, and the watchdog for when they stop |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
@@ -98,7 +98,7 @@ before the push, or on a branch against where it left `main`.
 | `mcp`, `rea`, `playwright` | the MCP servers, REA and KiCad, and the playwrights on a remote runner, in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: MCP auth (Kanidm tokens, scope keys), `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
-| `home` | the start page: a tile for each https site, those turned off left out, links grouped, only through its site; Kanidm's app list sends the browser home, its other pages pass through |
+| `home` | the start page: a tile for each https site, those turned off left out, links grouped, the dots tell up from down, the cards read the collector, only through its site; Kanidm's app list sends the browser home, its other pages pass through |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |

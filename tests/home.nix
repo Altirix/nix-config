@@ -2,9 +2,9 @@ self:
 { lib, pkgs, ... }:
 
 # modules/services/home and the sso gateway's landing as ionos-de runs them, reached from `client`: the start page has
-# a tile for each https site but those turned off, a site's links in a group of its own, and is reached only through
+# a tile for each https site but those turned off, a site's links in a group of its own, cards that read the collector, and is reached only through
 # its site. Kanidm's list of apps sends the browser to the start page, its other pages pass through. `auth` stands in
-# for Kanidm.
+# for Kanidm and for the collector's query port.
 let
   names = [ "home.test" "auth.test" "app.test" "hidden.test" ];
 in
@@ -32,6 +32,10 @@ in
       homelab.home = {
         enable = true;
         domain = "home.test";
+        metricsFrom = "auth";
+        metricsUrl = "http://auth:9427";
+        dashboardsUrl = "https://monitoring.test/";
+        machines = [ "auth" ];
         tiles = {
           app.links = {
             Logs = "logs/";
@@ -40,6 +44,9 @@ in
           hidden.enable = false;
         };
       };
+
+      # The dots ask the sites by name.
+      networking.hosts."127.0.0.1" = [ "down.test" ];
 
       # sso needs https: ACME can't reach Let's Encrypt here, nginx serves the placeholder certificate it makes first.
       # As modules/edge.nix turns it on.
@@ -55,6 +62,12 @@ in
           domains = [ "app.test" ];
           https = true;
           root = "/var/empty";
+        };
+        # Its dot is red, nothing listens there.
+        down = {
+          domains = [ "down.test" ];
+          https = true;
+          upstream = "http://127.0.0.1:9";
         };
         hidden = {
           domains = [ "hidden.test" ];
@@ -94,8 +107,23 @@ in
           listen = [{ addr = "0.0.0.0"; port = 8080; }];
           locations."/".return = "200 kanidm";
         };
+        # One series for any query, one alert.
+        virtualHosts.query = {
+          listen = [{ addr = "0.0.0.0"; port = 9427; }];
+          extraConfig = "default_type application/json;";
+          locations."= /metrics/api/v1/query".return = "200 '${builtins.toJSON {
+            status = "success";
+            data = {
+              resultType = "vector";
+              result = [{ metric.name = "auth /"; value = [ 0 "42" ]; }];
+            };
+          }}'";
+          locations."= /alertmanager/api/v2/alerts".return = "200 '${builtins.toJSON [
+            { annotations.summary = "a unit failed"; startsAt = "2026-01-01T00:00:00Z"; }
+          ]}'";
+        };
       };
-      networking.firewall.allowedTCPPorts = [ 8080 ];
+      networking.firewall.allowedTCPPorts = [ 8080 9427 ];
     };
 
     client = { nodes, ... }: {
@@ -106,6 +134,7 @@ in
 
   testScript = { nodes, ... }: ''
     import json
+    from urllib.parse import urlencode
 
     port = ${toString nodes.edge.homelab.home.port}
 
@@ -132,13 +161,37 @@ in
         assert status == 200, (status, body)
         groups = {g["name"]: {s["name"]: s["href"] for s in g["services"]} for g in json.loads(body)}
         print(groups)
-        assert groups["Sites"] == {"sso-auth": "https://auth.test/"}, groups
+        assert groups["Apps"] == {"sso-auth": "https://auth.test/", "down": "https://down.test/"}, groups
         assert groups["app"] == {
             "app": "https://app.test/",
             "Logs": "https://app.test/logs/",
             "Elsewhere": "https://elsewhere.test/",
         }, groups
-        assert set(groups) == {"Sites", "app"}, groups
+        assert list(groups) == ["Lab", "Apps", "Machines", "Storage", "app"], groups
+
+    with subtest("home: a tile's dot tells up from down"):
+        for name, answer in (("sso-auth", 200), ("down", 502)):
+            query = urlencode({"groupName": "Apps", "serviceName": name})
+            status, _, body = get(f"https://home.test/api/siteMonitor?{query}")
+            assert status == 200 and json.loads(body)["status"] == answer, (name, status, body)
+
+    with subtest("home: the cards read the collector"):
+        def card(group, service, endpoint, **params):
+            query = urlencode({"group": group, "service": service, "index": 0, "endpoint": endpoint, "query": json.dumps(params)})
+            status, _, body = get(f"https://home.test/api/services/proxy?{query}")
+            assert status == 200, (group, service, status, body)
+            return json.loads(body)
+
+        for group, service in (("Lab", "Right now"), ("Machines", "auth")):
+            assert card(group, service, "query", query="up")["data"]["result"][0]["value"][1] == "42"
+        for service in ("Fullest disks", "Oldest backups"):
+            assert card("Storage", service, "")["data"]["result"][0]["metric"]["name"] == "auth /"
+        assert card("Lab", "Alerts", "")[0]["annotations"]["summary"] == "a unit failed"
+
+    with subtest("home: this host serves the icons"):
+        for icon in ("grafana.svg", "mdi-chart-line.svg"):
+            status, headers, body = get(f"https://home.test/icons/{icon}")
+            assert status == 200 and "image/svg" in headers and "<svg" in body, (icon, status, headers)
 
     with subtest("home: Homepage answers only on loopback, and only for its site's name"):
         client.fail(f"curl -sS --max-time 5 http://${nodes.edge.networking.primaryIPAddress}:{port}/")
