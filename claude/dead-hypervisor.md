@@ -15,7 +15,8 @@ Nothing in it ran on the lab or in a VM. The steps were read out of these source
 
 Open:
 
-- `incus-bootstrap.sh` lets the seed (andromeda) run the preseed of a new cluster when its peers give no token. Incus makes
+- `incus-bootstrap.sh` lets the seed (andromeda) run the preseed of a new cluster when no peer
+  listens on 8443, for example before the mesh is up. With a peer that listens but gives no token it stops. Incus makes
   the pools `nvme` and `bulk`, then refuses `ceph` (`driver_ceph.go`, `Create`: its placeholder volume is there), before
   it turns clustering on (`client/incus_server.go`, `ApplyServerPreseed`). So no second cluster, but a half-made Incus.
 - Try a dead member in a VM test: three Incus members without Ceph, one wiped and joined again, `incus admin recover`.
