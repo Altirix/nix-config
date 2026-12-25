@@ -76,6 +76,27 @@
         "type": "github"
       }
     },
+    "deploy-page": {
+      "inputs": {
+        "nix-config": [],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798161155,
+        "narHash": "sha256-jF2qHjNiOAZfLR38g7vkmr3s3TFGEdYkXTjROKdM1Sk=",
+        "owner": "Altirix",
+        "repo": "deploy-page",
+        "rev": "cb27b9534a3a0e639ea9e7d0e6473cf9778603fd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "deploy-page",
+        "type": "github"
+      }
+    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -232,6 +253,7 @@
     "root": {
       "inputs": {
         "agent-config": "agent-config",
+        "deploy-page": "deploy-page",
         "disko": "disko",
         "fastapi-dls-nixos": "fastapi-dls-nixos",
         "lanzaboote": "lanzaboote",

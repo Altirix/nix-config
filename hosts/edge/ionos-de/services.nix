@@ -1,7 +1,7 @@
 # This host's sites: static ones from the old box (copy /var/www/<site>/public over after install), and the lab's
 # services it fronts (`from`). Each service's README has its secrets and router rules, every domain's A record points
 # here before the first deploy (ACME).
-{ config, nodes, ... }:
+{ config, lib, nodes, ... }:
 
 let
   monitoring = nodes.monitoring.config;
@@ -83,6 +83,12 @@ in
       paperless = { description = "Documents"; icon = "/icons/paperless-ngx.svg"; };
       partdb = { description = "Parts"; icon = "/icons/part-db.svg"; };
       switchboard = { description = "Agent projects"; icon = "/icons/mdi-transit-connection-variant.svg"; group = "Tools"; };
+      deploy = lib.mkIf nodes.deploy.config.homelab.deployPage.ready {
+        title = "Deployment";
+        description = "Hosts, branches, VMs";
+        icon = "/icons/mdi-rocket-launch.svg";
+        group = "Tools";
+      };
       status = {
         title = "Status";
         description = "Up or down, public";
@@ -241,6 +247,15 @@ in
       https = true;
       from = [ "dev" ];
       sso.title = "Code";
+    };
+
+    # modules/services/deploy-page: it deploys every host, so its own group. Off until the page is set up (its README.md):
+    # without its secret in secrets/sso.yaml this host would not build.
+    deploy = lib.mkIf nodes.deploy.config.homelab.deployPage.ready {
+      domains = [ "deploy.peacocks.me" ];
+      https = true;
+      from = [ "deploy" ];
+      sso = { title = "Deployment"; groups = [ "deploy_admins" ]; };
     };
 
     # modules/services/partdb

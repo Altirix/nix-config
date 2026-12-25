@@ -68,6 +68,8 @@ in
     homelab.monitoring.shipTo = null;
     # CI pushes what it builds to a public cache, and the system holds the trap's address.
     homelab.ci.build = false;
+    # The trap's values are in a private flake (README.md, Private values). A deploy from here would stop the dashboard.
+    homelab.deploy.page = false;
 
     # The numbers the monitoring VM asks for. It connects in, so this machine still starts no connection for alerts.
     systemd.services.contexthole-status = lib.mkIf alerts {
