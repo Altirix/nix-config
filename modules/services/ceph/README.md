@@ -1,7 +1,9 @@
 # ceph
 
 A Ceph cluster on the three hypervisors. Each one runs a mon, a mgr, and an OSD on each of its ceph disks. Incus
-keeps the VM disks in it (the `ceph` storage pool, [incus/README.md](../incus/README.md)).
+has it as the storage pool `ceph` ([incus/README.md](../incus/README.md)): the data volumes that are made there (logs,
+metrics, REA) and the Windows images. The VMs' own disks are not in it. They are in the pool `nvme`, local to one
+hypervisor (`modules/compute.nix`).
 
 | Item | Value |
 |---|---|

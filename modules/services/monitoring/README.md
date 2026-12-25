@@ -167,7 +167,8 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `McpTargetDown` | the MCP probe finds an endpoint down 3 runs in a row (15 minutes) |
 | `McpHubDown` | the hub's scope check of an `mcpAuth` site does not answer 401 for 10 minutes: every request to the site fails |
 | `McpProbeStale` | the MCP probe last ran more than 15 minutes ago: timer off, unit failing or hung |
-| `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago (or never) |
+| `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago |
+| `BackupNever` | backups are on and none has succeeded for 36 hours |
 | `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |
 | `OOMKill` | the kernel killed a process for lack of memory in the last 10 minutes |
 | `GpuHot` | the GPU is above 85 °C for 10 minutes |

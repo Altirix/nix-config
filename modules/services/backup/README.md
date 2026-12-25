@@ -1,8 +1,10 @@
 # backup
 
 Off-host backups with [restic](https://restic.readthedocs.io/) (`homelab.backup`, on top of nixpkgs'
-`services.restic.backups`). Ceph keeps the VMs' disks on three hypervisors, which survives a disk or a host but not
-a deleted database, a bad migration or ransomware: these are copies somewhere else, with history.
+`services.restic.backups`). A VM's disk is in the pool `nvme` of the one hypervisor it runs on (`modules/compute.nix`).
+Only the data volumes made in the pool `ceph` are on all three. So a lost hypervisor or NVMe card takes the VM's data
+with it, and neither pool helps against a deleted database, a bad migration or ransomware: these are copies
+somewhere else, with history.
 
 It's imported on every VM (`modules/virtual.nix`) and the edge (`modules/edge.nix`) and **off on every host**: where
 the backups go and who holds the keys is the owner's decision (Turning it on, below).
@@ -31,7 +33,9 @@ backups on.
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
 | `dev` | `/home/code/.t3/userdata` (T3 Code: threads, projects, paired devices) | its two SQLite databases copied with SQLite's backup API |
-| `mcp-data` | `/var/lib/mcp-memory` (the memory server's graph) | a single file, rewritten whole on each change |
+| `llm` | `/var/lib/private/open-webui` (Open WebUI: accounts, chats, uploads) | `webui.db` copied with SQLite's backup API, then the files |
+| `mcp-data` | `/var/lib/mcp-memory` (the memory server's graph), `/var/lib/switchboard-relay` (the relay's deploy keys) | small files, rewritten whole on each change |
+| `mcp-sandbox` | `/var/lib/rea/switchboard` (Switchboard's projects, scopes and keys) | listed, but it can't be turned on yet: the router drops all that this VM opens (The router) |
 | `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
 
 Dumps land in `/var/backup/postgresql/<db>.sql` and `/var/backup/sqlite/<path of the database>`, root's, and stay
@@ -45,6 +49,8 @@ Not backed up, on purpose:
   whoever takes the VM, the one host every other host writes to. Lose it and the lab starts logging afresh.
 - **rea**: it runs untrusted samples and the router drops every connection it opens. Its projects are on their own
   Ceph volume (`rea-data`), snapshot that with Incus if they matter.
+- **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus can export or snapshot the
+  Windows VM.
 - **mcp-web**: nothing to keep (browser output kept 7 days, SearXNG's secret is made again).
 - **mcp**'s KiCad projects are clones agents push from (the `scratch` project is for trying things), the JLC
   catalog and caches are fetched again.
@@ -156,6 +162,8 @@ The VMs only get out as their zone allows (`modules/networking/README.md`, Altir
   and `10.100.0.12` to the destination's address and port, TCP, nothing else, ahead of the zone's drop. That's the
   one way out a taken auth VM would have, so give it an append-only repository (above), and an address that only
   serves backups. With a destination by name, the rule names its address: keep it in step.
+- **mcp-sandbox** opens nothing, on purpose. Its backup needs a rule of its own above `labs: mcp-sandbox opens nothing`,
+  to one address that only serves backups.
 - **monitoring** stays closed, it backs up nothing.
 - **ionos-de** is on the internet already.
 
@@ -173,8 +181,8 @@ A failed night is a failed unit in the journal, which reaches the monitoring VM:
 After each success, the host writes the time to `/var/lib/node-exporter-textfile/restic-<job>.prom`
 (`restic_last_success_timestamp_seconds`), and node_exporter sends it with the other metrics. A night that never
 runs (timer off, host off, a hung job) is `BackupStale` after 36 hours, a missed prune and check
-`BackupMaintenanceStale` after 8 days ([monitoring README](../monitoring/README.md#alerts)). The check starts
-at the first success: before it, a host has no record and nothing fires.
+`BackupMaintenanceStale` after 8 days ([monitoring README](../monitoring/README.md#alerts)). A host with backups on
+and no success yet is `BackupNever` after 36 hours (`homelab_backup_enabled`). A host with backups off has neither.
 
 ## Restoring
 
