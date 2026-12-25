@@ -33,7 +33,8 @@ in
       };
       # KiCad shares REA's gateway, as on the real host.
       homelab.mcp.kicad.enable = true;
-      homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
+      # curl picks IPv6 for the hosts file's names.
+      homelab.publish.proxies = with nodes.client.networking; [ primaryIPAddress primaryIPv6Address ];
       # A test secret in place of the sops one (secrets/switchboard-mcp-sandbox.yaml).
       homelab.switchboard.gateway.secretsFile = pkgs.writeText "unused" "";
       # The name that `client` uses for the portal.
