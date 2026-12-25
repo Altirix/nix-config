@@ -24,7 +24,8 @@ secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by t
                and the router's REST user for the deploy box (router.yaml)
 docs/          design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
-claude/        working notes for AI assistant sessions, not for humans
+CLAUDE.md      the rules for AI assistant sessions
+claude/        their working notes, not for humans
 .github/       CI: every check on pull requests and pushes to main, a weekly flake.lock update pull request
 ```
 
@@ -110,6 +111,7 @@ before the push, or on a branch against where it left `main`.
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write and is named by its address, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
+| `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
@@ -164,7 +166,7 @@ Deploy from the checkout with `homelab-deploy` (on the WSL box, elsewhere `nix r
 builds, switches, checks the host and rolls it back when the switch breaks it:
 
 ```sh
-homelab-deploy switch auth logs           # one at a time, in this order, the first failure stops the rest
+homelab-deploy switch auth monitoring     # one at a time, in this order, the first failure stops the rest
 homelab-deploy switch andromeda           # a hypervisor goes on its own, see below
 homelab-deploy status                     # what every host runs against origin/main (fetched first)
 homelab-deploy status --rev HEAD --no-fetch

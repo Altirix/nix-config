@@ -22,11 +22,12 @@ compute/<name>/            the three incus + ceph hypervisors
 edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
-                           (auth.peacocks.me), mcp.peacocks.me (Kanidm or scope keys), monitoring, parts, inventree, docs, ha, chat
-                           and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
+                           (auth.peacocks.me), mcp.peacocks.me (Kanidm or scope keys), home, monitoring, parts, inventree, docs,
+                           chat, code and switchboard (Kanidm sign-in), finance.peacocks.me (its own Kanidm sign-in),
+                           balance.peacocks.me (its groups' own links), status.peacocks.me (public),
                            cache.peacocks.me (attic, modules/services/cache/README.md), ntfy.peacocks.me (alerts,
                            modules/services/ntfy/README.md)
-  secrets.yaml             its own secrets (auth, mcp and monitoring have one too, the hypervisors and SBCs share secrets/)
+  secrets.yaml             its own secrets (auth, balance, llm, mcp-data and monitoring have one too, the hypervisors and SBCs share secrets/)
 sbc/{silt,loam}/           Klipper on ROCK 5C Lites, see sbc/rock5c.md
 sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
@@ -60,7 +61,7 @@ desktop/ruby/              the laptop (Ryzen 5 4600H)
 |---|---|---|
 | `compute` | galaxies | andromeda, bode, centaurus |
 | `sbc` | soil | silt, loam, talus |
-| `virtual` | the service they run | auth, logs, mcp ... |
+| `virtual` | the service they run | auth, monitoring, mcp-web ... |
 | `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC), quartz (RTX 4060 PC), ruby (Ryzen 5 4600H laptop) |
 
 Free stone names for new clients: agate, beryl, cobalt, diamond, emerald, flint, garnet, halite, iolite, jade, kyanite,

@@ -2,7 +2,7 @@
 
 Read `modules/networking/router/README.md` first. This file has what a new session needs and a human does not.
 
-Last update: 2026-12-13.
+Last update: 2026-12-25.
 
 ## Decisions from the owner (2026-12-13)
 
@@ -18,12 +18,11 @@ Last update: 2026-12-13.
 
 | Item | Value |
 |---|---|
-| Router side | Not done. No REST user, no certificate, `www-ssl` is off. Nothing was applied to the router. |
-| `config/router-ca.crt` | Not there. The tool refuses an https address without it. |
-| `secrets/router.yaml` | Not there. `.sops.yaml` has its rule (admin only). |
-| `mcp-data` VM | Not deployed with the `router` server. No export on it. |
-| nix-packages pin | A branch commit with `routeros-export-mcp`. Pin main again after that branch merges. |
-| Altirix/Mikrotik | Its branch has `.sops.yaml`, the backup and redeploy steps, and the rule for marked items. Its `rb4011.rsc` (2026-11-15) is behind the router and still holds the ThreatFox key: the owner must change that key. No `rb4011.secret.rsc` yet. |
+| Router side | Done. The export of 2026-12-24 has the REST user's group, `www-ssl` with its certificate, and the marked names and rules that `apply` made. |
+| `config/router-ca.crt` | There. The tool refuses an https address without it. |
+| `secrets/router.yaml` | There, for the admin devices only. |
+| `mcp-data` VM | Runs the `router` server. Its `export_info` says how old the export is. |
+| Altirix/Mikrotik | `rb4011.rsc` and `rb4011.secret.rsc` come from `homelab-router backup`. |
 
 ## What was tested
 
@@ -38,18 +37,13 @@ Last update: 2026-12-13.
 | `homelab-router export` in `checks.x86_64-linux.router`, and its filters on the real export | Passed: wrapped lines joined, the ThreatFox key redacted, no long hex string left |
 | `checks.x86_64-linux.mcp` with the `router` entry | Evaluated only. CI runs it. |
 | `checks.x86_64-linux.lint`, `policy` | Passed |
-| A real RouterOS | Not tested. No router in a cloud session. |
+| A real RouterOS | Not in a check: no router in a cloud session. The owner has run `apply` and `backup` on it. |
 
-## Not tested, verify on the router
+## Not known from the router
 
-1. The commands of the README's Set up. They are from the manual, not from a router.
-2. REST with a group that has only `read`, `write`, `api`, `rest-api`: read, add, change, remove (`DELETE`) and move.
-3. The provider's requests against RouterOS 7.24. The stand-in was written from the provider's own requests.
-4. `place-before` on a real `PUT`, and the move. The tool reads the router after each apply and fails when an item
-   is still in the wrong place.
-5. `ssh admin@10.10.0.1 '/export hide-sensitive'` without a terminal.
-6. `/export show-sensitive` over ssh, and an import of that file on an empty router (Altirix/Mikrotik's README,
-   Redeploy).
+1. The move of a rule and `place-before` on a real `PUT`. The tool reads the router after each apply and fails when an
+   item is still in the wrong place.
+2. An import of `/export show-sensitive` on an empty router (Altirix/Mikrotik's README, Redeploy).
 
 ## Things to know
 
@@ -70,8 +64,6 @@ Last update: 2026-12-13.
   without a state.
 - The move is `POST /rest/ip/firewall/filter/move` with `numbers` and `destination`. That is the request that the
   provider's own `routeros_move_items` sends (seen with a server that records requests). Not run on a real router.
-- The real export (2026-11-15) has one marked record that no host asks for: `pcb.labs.internal`. The first apply
-  removes it.
 - `nodes` in `wsl.nix` has the chromebook installers too. `desired.nix` reads options with `or`, so they do no harm.
 - The REST user, the certificate and `www-ssl` are set up by hand with the README's commands, not with a patch: a
   patch must not hold a password (that repo's CLAUDE.md).
@@ -81,6 +73,6 @@ Last update: 2026-12-13.
 | Item | Detail |
 |---|---|
 | The router keeps the export fresh on its own | A scheduled `/tool fetch upload=yes` over SFTP. Not built: RouterOS' SFTP client and a hardened sshd were not tested together. |
-| Rules between VMs | `homelab.dials` makes them. `labs: mcp-sandbox ships logs` is still by hand in Altirix/Mikrotik. |
+| Rules between VMs | `homelab.dials` makes them (since nix-config #129 also mcp-data to paperless, dev to llm, monitoring to contexthole). `labs: mcp-sandbox ships logs` is still by hand in Altirix/Mikrotik. |
 | Forwards | There are none now, the owner dropped Parsec. If one comes back, `homelab.wireguard.forwards` could make its rule. |
 | OpenTofu for hosts | The owner asked. My answer: incus instances and data volumes (`lxc/incus`), and public A records. Not the switch. |
