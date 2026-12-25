@@ -2,7 +2,7 @@
 # shellcheck and shfmt on every script (.shellcheckrc, .editorconfig), ruff on every Python file (ruff.toml),
 # actionlint and zizmor on the workflows, links between the docs, a README.md in each modules/services/*, no
 # plaintext secrets or private keys (lint-secrets.sh), secrets of the right length (secret-formats.toml), and an
-# up-to-date .mcp.json.
+# up-to-date .mcp.json and .mcp.web.json.
 # Unused names in a module's `{ config, pkgs, ... }` are idiomatic and not reported.
 { self, pkgs, mcpJson }:
 pkgs.runCommand "lint"
