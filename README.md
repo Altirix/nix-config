@@ -53,6 +53,7 @@ claude/        their working notes, not for humans
 | [modules/services/github-mirror/README.md](modules/services/github-mirror/README.md) | the copy of the GitHub repos: what it keeps, setting it up, getting a repo back |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
+| [modules/services/immich/README.md](modules/services/immich/README.md) | Immich, phone photos: what keeps them safe, its Kanidm client, restoring |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/status/README.md](modules/services/status/README.md) | the public status page: what it shows, how to leave a site out |
 | [modules/services/home/README.md](modules/services/home/README.md) | the start page: the lab's health, its tiles and links, where sign-in lands |
@@ -113,6 +114,7 @@ before the push, or on a branch against where it left `main`.
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: MCP auth (Kanidm tokens, scope keys), `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
 | `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, someone outside the group is refused, and so is a group that the config no longer names |
+| `immich` | Immich behind Kanidm and the edge: it waits for its media mount and never runs without it, only a group signs in and only a group is admin, a stranger can't set it up, a photo reaches the mount, the database comes back from its dump |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, the dots tell up from down, the cards read the collector, only through its site; Kanidm's app list sends the browser home, its other pages pass through; both it and the sign-in page get the pixel look, a random background and crab, and a switch for a plain one |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
