@@ -260,6 +260,18 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     # VictoriaMetrics, vmagent, vmalert, VictoriaLogs and ntfy, from their sources.
     for uid in ("wNf0q_kZk", "G7Z9GzMGz", "LzldHAVnz", "OqPIZTX4z", "TO6HgexVz"):
         assert f'"uid":"{uid}"' in body, (uid, body)
+    # Each of the stack's own finds its job: without one, every panel on it is empty.
+    for uid, job in (("wNf0q_kZk", "victoriametrics"), ("G7Z9GzMGz", "vmagent"), ("LzldHAVnz", "vmalert"),
+                     ("OqPIZTX4z", "victorialogs")):
+        status, body = grafana(f"/api/dashboards/uid/{uid}", user="alice")
+        assert status == 200, (uid, status, body)
+        choice = next(v for v in json.loads(body)["dashboard"]["templating"]["list"] if v["name"] == "job")
+        series = choice["query"]["query"].removeprefix("label_values(").removesuffix(", job)")
+        collector.wait_until_succeeds(
+            f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode {shlex.quote('query=' + series)}"
+            f" | jq -e '.data.result[0].metric.job == \"{job}\"'",
+            timeout=180,
+        )
     # Both sources answer through Grafana, the VictoriaLogs plugin is loaded.
     status, body = grafana(
         "/api/datasources/proxy/uid/victoriametrics/api/v1/query?query=up%7Binstance%3D%22sender%22%7D", user="alice"

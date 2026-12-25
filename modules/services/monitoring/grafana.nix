@@ -35,6 +35,12 @@ let
     sed 's/''${DS_PROMETHEUS}/victoriametrics/g' ${src} | jq 'del(.__inputs, .__requires)${filter}' > ${dest}
   '';
   victoriametricsDashboards = "${pkgs.victoriametrics.src}/dashboards";
+  # Their `job` choice looks for upstream's version strings (victoria-metrics-..., vmagent-...). nixpkgs builds them
+  # with the bare version (1.157.0), so no job is found and every panel stays empty. This names our job in its place.
+  jobIs = job: ''
+    (.templating.list[] | select(.name == "job")) |= (
+      (.query.query, .definition) |= sub("version=~\"[^\"]*\""; "job=\"${job}\""))'';
+  stackDashboard = src: name: job: imported src "$out/Monitoring/${name}.json" " | ${jobIs job}";
 
   # A directory per Grafana folder.
   dashboards = pkgs.runCommand "grafana-dashboards" { nativeBuildInputs = [ pkgs.jq ]; } (''
@@ -50,9 +56,10 @@ let
     ${imported "${pkgs.incus.src}/grafana/incus.json" "$out/Homelab/incus.json"
       '' | .panels |= map(select(.type != "logs" and .title != "Loki logs"))''}
     # The monitoring stack's own, from the source of what runs: the collector, vmalert, every host's vmagent, ntfy.
-    cp ${victoriametricsDashboards}/victoriametrics.json ${victoriametricsDashboards}/vmagent.json \
-      ${victoriametricsDashboards}/vmalert.json $out/Monitoring/
-    ${imported "${pkgs.victorialogs.src}/dashboards/victorialogs.json" "$out/Monitoring/victorialogs.json" ""}
+    ${stackDashboard "${victoriametricsDashboards}/victoriametrics.json" "victoriametrics" "victoriametrics"}
+    ${stackDashboard "${victoriametricsDashboards}/vmagent.json" "vmagent" "vmagent"}
+    ${stackDashboard "${victoriametricsDashboards}/vmalert.json" "vmalert" "vmalert"}
+    ${stackDashboard "${pkgs.victorialogs.src}/dashboards/victorialogs.json" "victorialogs" "victorialogs"}
     ${imported "${pkgs.ntfy-sh.src}/examples/grafana-dashboard/ntfy-grafana.json" "$out/Monitoring/ntfy.json" ""}
   '' + lib.optionalString collector.ceph ''
     mkdir -p $out/Ceph
