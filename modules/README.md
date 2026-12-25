@@ -45,7 +45,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          finance/ (Finance, investments over time: the same, on Balance's VM),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
                          code/ (T3 Code and the coding agents),
-                         ci-runner/ (GitHub Actions runners for private repos),
+                         ci-runner/ (GitHub Actions runners),
                          cache/ (attic binary cache, CI's, on the edge), ntfy/ (push to the phone, on the edge),
                          status/ (the public status page, Gatus, on the edge),
                          home/ (the start page, Homepage, on the edge, where sign-in lands),

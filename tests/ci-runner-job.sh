@@ -1,10 +1,29 @@
 # The runner's program in the ci-runner test (tests/ci-runner.nix). `configure` registers, `run` is one job.
 if [ "$1" = configure ]; then
-  touch "$RUNNER_ROOT"/.credentials "$RUNNER_ROOT"/.credentials_rsaparams "$RUNNER_ROOT"/.runner
+  touch "$RUNNER_ROOT"/.credentials "$RUNNER_ROOT"/.credentials_rsaparams
+  # The repo, from --url https://github.com/<owner>/<repo>.
+  grep -oE 'octocat/[a-z-]+' <<< "$*" > "$RUNNER_ROOT"/.runner
   mkdir -p "$RUNNER_ROOT/_diag"
   echo "registered: $*"
   exit 0
 fi
+
+# What GitHub sends with a job: one of the repo's own branch, or for octocat/open-fork and open-target of a fork.
+GITHUB_REPOSITORY=$(cat "$RUNNER_ROOT/.runner")
+GITHUB_EVENT_NAME=pull_request
+GITHUB_EVENT_PATH=$(mktemp)
+head=$GITHUB_REPOSITORY
+case $GITHUB_REPOSITORY in
+  */open-fork) head=mallory/open-fork ;;
+  */open-target) GITHUB_EVENT_NAME=pull_request_target ;;
+esac
+echo "{\"pull_request\": {\"head\": {\"repo\": {\"full_name\": \"$head\"}}}}" > "$GITHUB_EVENT_PATH"
+export GITHUB_REPOSITORY GITHUB_EVENT_NAME GITHUB_EVENT_PATH
+
+# As the real runner: a failed hook fails the job, and steps with `if: always()` run all the same.
+echo "job: hook starts"
+bash -e "$ACTIONS_RUNNER_HOOK_JOB_STARTED" || echo "job: hook failed"
+echo "job: a step runs"
 
 check() {
   local what=$1

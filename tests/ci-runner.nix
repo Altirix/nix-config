@@ -1,33 +1,26 @@
 { lib, pkgs, ... }:
 
 # modules/services/ci-runner with a stand-in for GitHub's API and for the runner's program, whose job looks at what it
-# can reach: no runner without the token or for a public repo, a job can't read the token, another repo's files or a
-# private address, and the next job finds nothing of the last one. Registering with the real GitHub is not covered.
+# can reach. No runner without the token, for a repo of the wrong kind, or for a public one that runs outsiders'
+# code without approval. A job can't read the token, another repo's files or a private address, and the next job finds
+# nothing of the last one. A fork's job is stopped before its first step. Registering with the real GitHub is not
+# covered.
 let
   # What services.github-runners calls. `run` is one job.
   listener = pkgs.writeShellApplication {
     name = "Runner.Listener";
-    runtimeInputs = [ pkgs.curl pkgs.procps ];
+    runtimeInputs = [ pkgs.curl pkgs.procps pkgs.gnugrep ];
     text = builtins.readFile ./ci-runner-job.sh;
   };
-in
-{
-  name = "ci-runner";
 
-  nodes.machine = {
+  common = {
     imports = [ ../modules/services/ci-runner ];
 
-    networking.hostName = "ci";
     homelab.ciRunner = {
       enable = true;
       apiUrl = "http://127.0.0.1:8000";
       # The module picks the runner's Node versions with an override.
       package = lib.makeOverridable ({ nodeRuntimes ? [ ] }: listener // { inherit nodeRuntimes; }) { };
-      repos = {
-        one = "octocat/one";
-        two = "octocat/two";
-        open = "octocat/open";
-      };
     };
 
     # A private address that answers, so a refused connection is the sandbox's doing.
@@ -41,6 +34,34 @@ in
       experimental-features = [ "nix-command" "flakes" ];
       # The test's disk is smaller than what the module keeps free.
       min-free = lib.mkForce 0;
+    };
+  };
+in
+{
+  name = "ci-runner";
+
+  nodes = {
+    private = {
+      imports = [ common ];
+      homelab.ciRunner.repos = {
+        one.repo = "octocat/one";
+        two.repo = "octocat/two";
+        wrong.repo = "octocat/open-mine";
+      };
+    };
+
+    public = {
+      imports = [ common ];
+      homelab.ciRunner = {
+        public = true;
+        repos = {
+          mine = { repo = "octocat/open-mine"; runners = 2; };
+          fork.repo = "octocat/open-fork";
+          target.repo = "octocat/open-target";
+          lax.repo = "octocat/open-lax";
+          wrong.repo = "octocat/one";
+        };
+      };
     };
   };
 

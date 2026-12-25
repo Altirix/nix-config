@@ -1,33 +1,68 @@
 { config, lib, pkgs, ... }:
 
-# GitHub Actions runners for private repos (nixpkgs' services.github-runners), one per repo and VM. A runner takes one
-# job, then its files and its processes are gone and it registers again. Only the Nix store stays, which a job can add
-# to but not change. Setting it up, and what a workflow has to say: README.md.
+# GitHub Actions runners (nixpkgs' services.github-runners), for private repos or for public ones, never both on a VM. A
+# runner takes one job, then its files and its processes are gone and it registers again. Only the Nix store stays,
+# which a job can add to but not change. A job runs only when its code is from the repo's own branches
+# (scripts/own-code-only.sh). Setting it up, and what a workflow has to say: README.md.
 let
   cfg = config.homelab.ciRunner;
   inherit (lib) mkOption types;
 
+  kind = if cfg.public then "public" else "private";
   userOf = name: "ci-${name}";
   workDirOf = name: "/var/lib/ci-runner/work/${name}";
 
-  privateOnly = pkgs.writeShellApplication {
-    name = "ci-runner-private-only";
+  # A repo with several runners has them numbered: site-1, site-2.
+  runners = lib.concatMapAttrs
+    (name: r:
+      if r.runners == 1 then { ${name} = r; }
+      else lib.genAttrs (map (n: "${name}-${toString n}") (lib.range 1 r.runners)) (_: r))
+    cfg.repos;
+
+  checkRepo = pkgs.writeShellApplication {
+    name = "ci-runner-check-repo";
     runtimeInputs = [ pkgs.curl pkgs.jq ];
-    text = builtins.readFile ./scripts/private-only.sh;
+    text = builtins.readFile ./scripts/check-repo.sh;
   };
+  ownCodeOnly = pkgs.writeShellApplication {
+    name = "ci-runner-own-code-only";
+    runtimeInputs = [ pkgs.jq pkgs.util-linux ];
+    text = builtins.readFile ./scripts/own-code-only.sh;
+  };
+  # The runner takes a hook by its ending, .sh.
+  jobStarted = pkgs.writeShellScript "job-started.sh" "exec ${lib.getExe ownCodeOnly}";
 in
 {
   options.homelab.ciRunner = {
-    enable = lib.mkEnableOption "GitHub Actions runners for private repos";
+    enable = lib.mkEnableOption "GitHub Actions runners";
+
+    public = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        What this host is for: public repos (true) or private ones (false). A runner checks that before each job and does
+        not start for a repo of the other kind, so the two never share a VM. A public repo must also have every
+        outsider's pull request wait for an approval (README.md, Public repos).
+      '';
+    };
 
     repos = mkOption {
-      type = types.attrsOf (types.strMatching "[A-Za-z0-9-]+/[A-Za-z0-9._-]+");
+      type = types.attrsOf (types.submodule {
+        options = {
+          repo = mkOption {
+            type = types.strMatching "[A-Za-z0-9-]+/[A-Za-z0-9._-]+";
+            description = "The repo on GitHub, as `owner/repo`.";
+          };
+          runners = mkOption {
+            type = types.ints.between 1 9;
+            default = 1;
+            description = "Number of runners on this host, so of its jobs at the same time.";
+          };
+        };
+      });
       default = { };
-      example = { site = "octocat/private-site"; };
-      description = ''
-        Repos that get a runner on this host, as a short name (lower case, at most 20 characters) to `owner/repo`.
-        Private ones only: a runner checks before each job and does not start for a public repo.
-      '';
+      example = { site = { repo = "octocat/private-site"; runners = 2; }; };
+      description = "Repos that get runners on this host, by a short name: lower case, at most 20 characters.";
     };
 
     labels = mkOption {
@@ -48,7 +83,7 @@ in
     apiUrl = mkOption {
       type = types.str;
       default = "https://api.github.com";
-      description = "GitHub's REST API, which says if a repo is private.";
+      description = "GitHub's REST API, which says if a repo is private and who needs an approval.";
     };
 
     package = lib.mkPackageOption pkgs "github-runner" { };
@@ -69,32 +104,33 @@ in
     }];
 
     services.github-runners = lib.mapAttrs
-      (name: repo: {
+      (name: { repo, ... }: {
         enable = true;
         url = "https://github.com/${repo}";
         name = "${config.networking.hostName}-${name}";
         inherit (cfg) package tokenFile extraPackages;
+        extraEnvironment.ACTIONS_RUNNER_HOOK_JOB_STARTED = "${jobStarted}";
         tokenType = "access";
         extraLabels = cfg.labels;
         ephemeral = true;
         # Its own name, still registered when the VM stopped without taking a job.
         replace = true;
-        # A user per repo, so one repo's job can't read another's.
+        # A user per runner, so one job can't read or stop another.
         user = userOf name;
         group = userOf name;
         # On the disk: the default is /run, in memory.
         workDir = workDirOf name;
       })
-      cfg.repos;
+      runners;
 
     users.users = lib.mapAttrs'
-      (name: repo: lib.nameValuePair (userOf name) {
+      (name: { repo, ... }: lib.nameValuePair (userOf name) {
         isSystemUser = true;
         group = userOf name;
         description = "CI jobs of ${repo}";
       })
-      cfg.repos;
-    users.groups = lib.mapAttrs' (name: _: lib.nameValuePair (userOf name) { }) cfg.repos;
+      runners;
+    users.groups = lib.mapAttrs' (name: _: lib.nameValuePair (userOf name) { }) runners;
 
     systemd.tmpfiles.rules = [
       "d /var/lib/ci-runner 0755 root root -"
@@ -105,16 +141,16 @@ in
         # The runner's own logs, a few files per job.
         "e /var/log/github-runner/${name} - - - 14d"
       ])
-      cfg.repos);
+      runners);
 
     systemd.services = lib.mapAttrs'
-      (name: repo: lib.nameValuePair "github-runner-${name}" {
+      (name: { repo, ... }: lib.nameValuePair "github-runner-${name}" {
         unitConfig.ConditionPathExists = cfg.tokenFile;
         # GitHub can be away for hours: try again for as long as it takes.
         startLimitIntervalSec = 0;
         serviceConfig = {
           # As root (+), before anything registers.
-          ExecStartPre = lib.mkBefore [ "+${lib.getExe privateOnly} ${lib.escapeShellArgs [ cfg.apiUrl repo cfg.tokenFile ]}" ];
+          ExecStartPre = lib.mkBefore [ "+${lib.getExe checkRepo} ${lib.escapeShellArgs [ kind cfg.apiUrl repo cfg.tokenFile ]}" ];
           Restart = lib.mkForce "always";
           RestartSec = 15;
           # What a job left running is killed at once when the runner ends.
@@ -125,7 +161,7 @@ in
           IPAddressDeny = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "169.254.0.0/16" "fc00::/7" "fe80::/10" ];
         };
       })
-      cfg.repos;
+      runners;
 
     # NixOS VM tests in jobs: KVM in this VM, on the hypervisors' AMD CPUs.
     boot.kernelModules = [ "kvm-amd" ];

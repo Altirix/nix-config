@@ -48,7 +48,7 @@ claude/        working notes for AI assistant sessions, not for humans
 | [modules/services/bifrost/README.md](modules/services/bifrost/README.md) | Bifrost, one API for every model provider |
 | [modules/system/agents/README.md](modules/system/agents/README.md) | Claude Code on dev: agent-config hook, skills, delegate-mcp |
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
-| [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | GitHub Actions runners for private repos: which repos, set up, what a workflow says |
+| [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the lab's GitHub Actions runners: which repos, what keeps a fork's code out, set up, what a workflow says |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
@@ -81,6 +81,9 @@ gh workflow run release.yml --ref <branch>
 
 The flake.lock pull request starts `release.yml` itself.
 
+With the Actions variable `LAB_RUNNERS` on `on`, pull requests from this repo's branches and runs on a branch use the lab's
+runners ([ci-runner](modules/services/ci-runner/README.md)). A fork's pull request and `main` always use GitHub's.
+
 A run on a branch pulls from the cache and pushes nothing to it. A failed push is a warning, the job keeps the result
 of its build.
 
@@ -109,7 +112,7 @@ before the push, or on a branch against where it left `main`.
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
-| `ci-runner` | the CI runners against a stand-in for GitHub: none without a token or for a public repo, a job reads no token and reaches nothing private, the next job starts clean |
+| `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 
 Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
