@@ -12,12 +12,14 @@
     ./services/ci-runner
     ./services/contexthole
     ./services/finance
+    ./services/github-mirror
     ./services/immich
     ./services/inventree
     ./services/bifrost
     ./services/code
     ./system/agents
     ./services/monitoring/collector.nix
+    ./services/vulnerabilities/scan.nix
     ./services/open-webui
     ./services/paperless
     ./services/partdb
@@ -56,6 +58,14 @@
         Size of the root disk. Null keeps the 32 GiB of the default Incus profile (modules/compute.nix). A change
         applies at the next restart.
         A disk only grows. The root partition and filesystem follow it at boot (growPartition, autoResize).
+      '';
+    };
+    snapshots = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Snapshot the root disk each night (modules/services/incus/README.md, Snapshots). Off for a VM that is reset
+        from a snapshot of its own, or whose disk holds nothing to go back to. A change applies live.
       '';
     };
   };

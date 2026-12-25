@@ -143,5 +143,5 @@ A rollback does not undo the migration. To go back, restore the last backup (Bac
 
 ## Backups
 
-Nightly to `/var/lib/kanidm/backups`, 7 kept. Restore on a fresh VM with
-`kanidmd database restore -c /etc/kanidm/server.toml <file>` before the first start.
+Nightly to `/var/lib/kanidm/backups`, 7 kept. [backup/README.md](../backup/README.md#restoring) has the steps to restore
+one, on this VM or a fresh one.
