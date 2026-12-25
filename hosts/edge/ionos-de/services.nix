@@ -215,7 +215,8 @@ in
       domains = [ "monitoring.peacocks.me" ];
       https = true;
       from = [ "monitoring" ];
-      sso.title = "Monitoring";
+      # Every host's logs, and Grafana as an editor.
+      sso = { title = "Monitoring"; groups = [ "monitoring_users" ]; };
     };
 
     # modules/services/inventree, next to Part-DB to compare.
@@ -248,7 +249,8 @@ in
       domains = [ "code.peacocks.me" ];
       https = true;
       from = [ "dev" ];
-      sso.title = "Code";
+      # A shell on dev, with the agents' accounts.
+      sso = { title = "Code"; groups = [ "code_users" ]; };
     };
 
     # modules/services/partdb

@@ -22,7 +22,7 @@ hosts/         one directory per machine, grouped by type
 installers/    live installer and recovery systems (installers/chromebook: per board)
 secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by two hosts (paperless.yaml, sso.yaml),
                and the router's REST user for the deploy box (router.yaml)
-docs/          design notes
+docs/          the dead hypervisor guide, design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 CLAUDE.md      the rules for AI assistant sessions
 claude/        their working notes, not for humans
@@ -60,6 +60,8 @@ claude/        their working notes, not for humans
 | [modules/services/ntfy/README.md](modules/services/ntfy/README.md) | ntfy: the lab's alerts on the phone, and the watchdog for when they stop |
 | [modules/services/vulnerabilities/README.md](modules/services/vulnerabilities/README.md) | the weekly scan for known vulnerabilities: what reaches the phone, false alarms, what it can't see |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
+| [docs/dead-hypervisor.md](docs/dead-hypervisor.md) | a hypervisor that died: what is lost, rebuilding it, bringing its VMs back, what to do before |
+| [modules/services/shares/README.md](modules/services/shares/README.md) | the storage server: setting it up, its shares, snapshots, disks |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [modules/desktop/README.md](modules/desktop/README.md) | the main PC: install, Secure Boot, switching between NixOS and Windows, the Windows VM |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
@@ -109,7 +111,7 @@ before the push, or on a branch against where it left `main`.
 | `mcp`, `rea`, `playwright` | the MCP servers, REA and KiCad, and the playwrights on a remote runner, in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: MCP auth (Kanidm tokens, scope keys), `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
-| `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, and someone outside the group is refused |
+| `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, someone outside the group is refused, and so is a group that the config no longer names |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, the dots tell up from down, the cards read the collector, only through its site; Kanidm's app list sends the browser home, its other pages pass through; both it and the sign-in page get the pixel look, a random background and crab, and a switch for a plain one |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
@@ -118,6 +120,7 @@ before the push, or on a branch against where it left `main`.
 | `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
+| `storage` | a storage server: the shares' datasets and snapshots, an Incus of its own that gives a VM its shares and no other directory, a power cut, a missing pool |
 | `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 

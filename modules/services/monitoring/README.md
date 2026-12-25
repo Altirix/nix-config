@@ -110,7 +110,7 @@ The `DiskFull` and `DiskFillingUp` alerts watch both volumes.
 
 ## Grafana
 
-Open `https://monitoring.peacocks.me` (members of `web_users`, the `monitoring` site in
+Open `https://monitoring.peacocks.me` (members of `monitoring_users`, the `monitoring` site in
 `hosts/edge/ionos-de/services.nix`). The edge signs you in and names you in `X-Forwarded-User`. nginx on the VM
 passes that name to Grafana only from the edge's address (`grafana.proxies`), and Grafana makes the user at the
 first visit with the role `grafana.role` (Editor). Grafana has no login form and no admin user of its own.
