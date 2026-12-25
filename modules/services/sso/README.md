@@ -22,6 +22,10 @@ After sign-in Kanidm shows its list of apps (`/ui/apps`). The gateway sends the 
 host's start page ([home README](../home/README.md)) when it has one, so the list only shows on a host without one.
 Its other pages (`/ui/profile`) are as before.
 
+Kanidm's "Consent to Proceed" page is off for the sites and `apps`: signed in to Kanidm, a browser goes straight through
+to them. Provisioning can't set that, so `scripts/no-consent.sh` does after each start of `kanidm.service`. `mcp` still
+asks, Kanidm does not let a public client skip it.
+
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
 `sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_users` the
 scope `sb`, and `sb:<profile>` to hold a token to one profile (from the gateways' `homelab.web.mcpScopes`). Which projects and profiles each user opens is set on
