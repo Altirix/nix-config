@@ -199,7 +199,7 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `BackupNever` | backups are on and none has succeeded for 36 hours |
 | `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |
 | `SnapshotStale` | a running VM got no daily snapshot for 50 hours ([incus README](../incus/README.md#snapshots)) |
-| `IncusPoolFilling`, `IncusPoolFull` | a hypervisor's Incus pool on ZFS is more than 80%, 90% full |
+| `IncusPoolFilling`, `IncusPoolFull` | an Incus pool on ZFS is more than 80%, 90% full |
 | `OOMKill` | the kernel killed a process for lack of memory in the last 10 minutes |
 | `GpuHot` | the GPU is above 85 °C for 10 minutes |
 | `RouterUnreachable` | the router gives no SNMP answer for 5 minutes |

@@ -7,7 +7,7 @@ Every `hosts/<group>/<name>/default.nix` is a host. A host with an empty `defaul
 | Module | From |
 |---|---|
 | `modules/default.nix` | every host |
-| `modules/<group>.nix` | the group directory: `compute`, `decoy`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
+| `modules/<group>.nix` | the group directory: `compute`, `storage`, `decoy`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
 | `hardware-configuration.nix`, `storage.nix`, `networking.nix` | the host directory, if the file exists |
 | `secrets.yaml` | the host directory, if the file exists (`sops.defaultSopsFile`) |
 
@@ -47,6 +47,7 @@ virtual/mcp-web/           MCP servers that read the open web: searxng, and the 
 virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.peacocks.me, behind Kanidm sign-in)
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
+storage/baikal/            the storage server, not installed yet: it has no default.nix (see modules/services/shares/README.md)
 desktop/onyx/              the main PC (RTX 3080)
 desktop/quartz/            the second PC (RTX 4060)
 desktop/ruby/              the laptop (Ryzen 5 4600H)
@@ -61,6 +62,7 @@ desktop/ruby/              the laptop (Ryzen 5 4600H)
 |---|---|---|
 | `compute` | galaxies | andromeda, bode, centaurus |
 | `sbc` | soil | silt, loam, talus |
+| `storage` | lakes | baikal |
 | `virtual` | the service they run | auth, monitoring, mcp-web ... |
 | `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC), quartz (RTX 4060 PC), ruby (Ryzen 5 4600H laptop) |
 

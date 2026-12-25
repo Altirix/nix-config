@@ -9,10 +9,12 @@ let
   entities = types.listOf (types.attrsOf types.anything);
   memberKeys = types.attrsOf (types.attrsOf types.str);
 
+  clustered = cfg.cluster.enable;
+  onCeph = lib.any (pool: pool.driver or null == "ceph") cfg.storagePools;
   address = "${cfg.cluster.address}:8443";
 
   # Trusted cluster-wide, re-adding one through preseed fails, so the bootstrap adds missing ones.
-  certificates = cfg.trustedCertificates // {
+  certificates = cfg.trustedCertificates // lib.optionalAttrs clustered {
     incus-join = cfg.joinCertificate; # lets a new member fetch its own join token
   };
 
@@ -30,6 +32,10 @@ let
     config."core.https_address" = ":8443";
     inherit (cfg) networks profiles projects;
     storage_pools = cfg.storagePools;
+  } // lib.optionalAttrs (!clustered) {
+    # No other member to keep them from.
+    networks = withMember "networks" cfg.networks;
+    storage_pools = withMember "storagePools" cfg.storagePools;
   };
 
   # Single member, so the per host keys go straight onto the networks and pools.
@@ -101,14 +107,15 @@ let
 
   # Other members reach this member's VMs through the relay, see incus-ssh-proxy.sh.
   relayPort = 2222;
-  peers = lib.filterAttrs (name: _: name != host) cfg.cluster.members;
+  peers = lib.optionalAttrs clustered (lib.filterAttrs (name: _: name != host) cfg.cluster.members);
 
   sshProxyScript = pkgs.writeShellApplication {
     name = "incus-ssh-proxy";
     runtimeInputs = [ config.virtualisation.incus.package pkgs.jq pkgs.coreutils pkgs.socat ];
     runtimeEnv = {
-      SELF = host;
-      MEMBERS = toString (lib.mapAttrsToList (name: address: "${name}=${address}") cfg.cluster.members);
+      # Where a server on its own says its instances run.
+      SELF = if clustered then host else "none";
+      MEMBERS = toString (lib.mapAttrsToList (name: address: "${name}=${address}") (lib.optionalAttrs clustered cfg.cluster.members));
       RELAY_PORT = toString relayPort;
     };
     text = builtins.readFile ./scripts/incus-ssh-proxy.sh;
@@ -116,9 +123,18 @@ let
 in
 {
   options.homelab.incus = {
-    enable = lib.mkEnableOption "an incus cluster member";
+    enable = lib.mkEnableOption "an incus cluster member, or a server on its own";
 
     cluster = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Create or join the cluster. Off: a server on its own, with its own instances. It needs no join key, and
+          the other `cluster` options are not read.
+        '';
+      };
+
       address = mkOption {
         type = types.str;
         description = "Address of this member, without a port. Peers reach it here on port 8443.";
@@ -253,7 +269,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = cfg.cluster.members ? ${cfg.cluster.seed};
+        assertion = !clustered || cfg.cluster.members ? ${cfg.cluster.seed};
         message = "incus: cluster.seed must be one of cluster.members";
       }
       {
@@ -285,7 +301,7 @@ in
       package = pkgs.incus;
     };
 
-    sops.secrets."incus-join-key" = {
+    sops.secrets."incus-join-key" = lib.mkIf clustered {
       sopsFile = cfg.joinKeyFile;
       key = "incus-join-key";
     };
@@ -301,16 +317,16 @@ in
       partOf = [ "incus.service" ];
       environment = {
         SERVER_NAME = host;
-        SEED = cfg.cluster.seed;
+        SEED = lib.optionalString clustered cfg.cluster.seed;
         PEERS = toString (lib.attrValues peers);
-        SEED_PRESEED = json.generate "incus-seed-preseed.json" seedPreseed;
-        JOIN_PRESEED = json.generate "incus-join-preseed.json" joinPreseed;
+        SEED_PRESEED = lib.optionalString clustered (json.generate "incus-seed-preseed.json" seedPreseed);
+        JOIN_PRESEED = lib.optionalString clustered (json.generate "incus-join-preseed.json" joinPreseed);
         PRESEED = json.generate "incus-preseed.json" preseed;
         CERTIFICATES = toString (lib.mapAttrsToList (name: cert: "${name}=${cert}") certificates);
         INSTANCE_PROFILES = toString (lib.mapAttrsToList (name: profiles: "${name}=${lib.concatStringsSep "," profiles}") cfg.instanceProfiles);
         WINDOWS_UNATTEND = lib.optionalString (cfg.windows.pool != null) "${cfg.windows.pool} windows-unattend ${windowsUnattend}";
-        JOIN_CERT = "${cfg.joinCertificate}";
-        JOIN_KEY = config.sops.secrets."incus-join-key".path;
+        JOIN_CERT = lib.optionalString clustered "${cfg.joinCertificate}";
+        JOIN_KEY = lib.optionalString clustered config.sops.secrets."incus-join-key".path;
         METRICS_CERT = lib.optionalString cfg.metrics "${metricsDir}/cert.pem";
         METRICS_NAME = metricsName;
       };
@@ -390,7 +406,7 @@ in
     '';
 
     # Relay for the other members, only reaches sshd of VMs on this member. Mesh only, peers only.
-    systemd.sockets.incus-ssh-relay = {
+    systemd.sockets.incus-ssh-relay = lib.mkIf clustered {
       description = "Relay ssh to local incus VMs for other members";
       wantedBy = [ "sockets.target" ];
       listenStreams = [ "${cfg.cluster.address}:${toString relayPort}" ];
@@ -403,7 +419,7 @@ in
       };
     };
 
-    systemd.services."incus-ssh-relay@" = {
+    systemd.services."incus-ssh-relay@" = lib.mkIf clustered {
       description = "Relay ssh to a local incus VM";
       serviceConfig = {
         ExecStart = "${lib.getExe sshProxyScript} --serve";
@@ -419,10 +435,10 @@ in
     };
 
     # Incus maps rbd volumes through the kernel client.
-    boot.kernelModules = lib.mkIf (lib.any (pool: pool.driver or null == "ceph") cfg.storagePools) [ "rbd" ];
+    boot.kernelModules = lib.mkIf onCeph [ "rbd" ];
 
     # The default qemu has no ceph support, so VMs with an ISO or disk on ceph won't boot. qemu_full has it.
-    nixpkgs.overlays = [ (final: _: { qemu_kvm = final.qemu_full; }) ];
+    nixpkgs.overlays = lib.mkIf onCeph [ (final: _: { qemu_kvm = final.qemu_full; }) ];
 
     # Hosts never talk to or route for instance networks, so instances can't reach mgmt or ceph.
     networking.nftables.tables.instance-isolation = {

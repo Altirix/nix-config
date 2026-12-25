@@ -4,6 +4,9 @@ A cluster across the three hypervisors (`modules/compute.nix`), bootstrapped and
 `scripts/incus-bootstrap.sh` on every member at every start. Networks, pools, projects and profiles are
 cluster-wide, per host keys go in `homelab.incus.members`.
 
+With `homelab.incus.cluster.enable = false` it is a server on its own, for the storage server
+([shares README](../shares/README.md)): no join key, no relay to other members. `ssh <name>.incus` works through that server.
+
 ## ssh into VMs
 
 `ssh <name>.incus` reaches a VM's sshd over vsock, so it works before the VM has a network and is how VMs get
@@ -119,7 +122,7 @@ incus config trust remove <fingerprint>
 ## Snapshots
 
 Incus takes a snapshot of each running VM's root disk every night at 05:00, to undo a bad update. The settings are in
-the `default` profile (`modules/compute.nix`).
+the `default` profile (`labs.nix`), on the hypervisors and on the storage server.
 
 | Item | Value |
 |---|---|
@@ -129,11 +132,11 @@ the `default` profile (`modules/compute.nix`).
 | Alerts | `SnapshotStale`, `IncusPoolFilling`, `IncusPoolFull` ([monitoring README](../monitoring/README.md#alerts)) |
 
 - A snapshot is on the same disks as the VM. It is not a backup ([backup README](../backup/README.md)).
-- Data volumes on Ceph are not in it: a restore leaves them as they are.
+- Data volumes on Ceph and the storage server's shares are not in it: a restore leaves them as they are.
 - A database starts from it as after a power cut. The dumps of the nightly backup, where backups are on, are in it too.
 - A stopped VM gets none, and its old ones still go after 7 days. Before you leave a VM off, make one by hand.
 
-Before a risky update, on any hypervisor:
+Before a risky update, on any hypervisor (the storage server for its own VMs):
 
 ```sh
 incus snapshot create <vm> before-update
@@ -150,7 +153,7 @@ This stops the VM, puts the root disk back and starts it again. **All that the V
 of its databases too. `--diskonly` keeps the instance's settings as they are now.
 
 ZFS goes back to the newest snapshot only. For an older one, allow Incus to delete the newer ones, `before-update`
-included, for this one restore:
+included, for this one restore (`nvme` is the VM's pool, on the storage server it is `fast`):
 
 ```sh
 incus storage volume set nvme virtual-machine/<vm> zfs.remove_snapshots=true
