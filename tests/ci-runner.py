@@ -59,6 +59,11 @@ with subtest("what a job can and can't reach"):
             answers = {line.rsplit(": ", 1)[1] for line in lines if line.startswith(f"job: {what}: ")}
             assert answers == {answer}, f"{name}: {what}: {answers}"
 
+with subtest("a job has the memory limit of its repo, and only that one"):
+    assert private.get_unit_property("github-runner-one", "MemoryMax") == str(1024**3)
+    assert private.get_unit_property("github-runner-one", "OOMPolicy") == "continue"
+    assert private.get_unit_property("github-runner-two", "MemoryMax") == "infinity"
+
 with subtest("the private address does answer outside a job"):
     private.succeed("curl -s --max-time 5 http://10.99.0.1:8000/")
 

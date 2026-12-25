@@ -17,6 +17,10 @@
     repos = {
       control-deck.repo = "Altirix/BADAPPLE-Magic-Control-Deck";
       deploy-page.repo = "Altirix/deploy-page";
+      # The controllers' firmware. Its simulators can take several GB, so with a limit.
+      rea-ig5236 = { repo = "Altirix/REA-IG5236"; memory = "6G"; };
+      rea-ys9205 = { repo = "Altirix/REA-YS9205"; memory = "6G"; };
+      rea-sm2262en = { repo = "Altirix/REA-SM2262EN"; memory = "6G"; };
     };
   };
 }

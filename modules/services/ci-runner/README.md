@@ -13,6 +13,7 @@ public repo's jobs wait in one queue there.
 | Runner | nixpkgs' `services.github-runners`, one unit each: `github-runner-<name>`, numbered when a repo has several |
 | A job | Takes a runner for itself. After it the runner's files and processes are gone, and it registers again |
 | What stays between jobs | The Nix store. A job can add to it, not change what is there. This is what makes the next job fast |
+| Memory | A repo with `homelab.ciRunner.repos.<name>.memory` has a limit per job. A job over it gets its largest process killed, exit code 137 |
 | User | `ci-<name>`, one per runner, no sudo |
 | Tools | Nix with KVM for NixOS VM tests, git, gh, jq and the usual shell tools (`homelab.ciRunner.extraPackages`). The rest comes from the repo's flake |
 | Caches | cache.nixos.org and the lab's ([cache](../cache/README.md)), pull only |
@@ -102,7 +103,7 @@ that already waits for a job does not ask again.
 
    ```sh
    sudo install -m 600 /dev/stdin /var/lib/ci-runner/token
-   sudo systemctl start github-runner-control-deck github-runner-deploy-page
+   sudo systemctl start github-runner-{control-deck,deploy-page,rea-ig5236,rea-ys9205,rea-sm2262en}
    ```
 
    On `ci-public`:
@@ -130,6 +131,9 @@ that already waits for a job does not ask again.
    gh api -X PATCH repos/Altirix/nix-config/actions/variables/LAB_RUNNERS -f value=off
    ```
 
+A private repo without paid minutes has no GitHub runner to fall back on. It needs no variable: its workflow says
+`runs-on: lab`.
+
 A new token goes in the same way, the next job's registration uses it. GitHub mails before one expires. A repo added
 later has to be added to the token too.
 
@@ -148,6 +152,7 @@ A public repo also sends a fork's pull request and `main` to GitHub's: see `.git
 |---|---|
 | `cachix/install-nix-action` | Sees Nix and does nothing. Its `extra_nix_config` is not used |
 | `accept-flake-config`, a flake's own `substituters` | Ignored: only the caches above |
+| `actions/setup-python`, `pip install` | Not usable: the Python it downloads and the programs in pip's packages are not built for NixOS. Put them in the flake's shell and run `nix develop -c python ...` |
 | `sudo`, `apt-get`, "Free disk space" | Fail. Skip them with `if: runner.environment == 'github-hosted'` |
 | `npx playwright install` | Its browsers don't start on NixOS. Use `playwright-driver.browsers` from nixpkgs in the flake's shell |
 | `container:`, `services:` | Not there, no Docker |

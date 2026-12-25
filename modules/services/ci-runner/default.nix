@@ -58,6 +58,15 @@ in
             default = 1;
             description = "Number of runners on this host, so of its jobs at the same time.";
           };
+          memory = mkOption {
+            type = types.nullOr types.str;
+            default = null;
+            example = "6G";
+            description = ''
+              Memory one job can use. A job that wants more loses its largest process, so its step fails and the other
+              repos' jobs go on. A Nix build runs in the daemon and does not count.
+            '';
+          };
         };
       });
       default = { };
@@ -144,7 +153,7 @@ in
       runners);
 
     systemd.services = lib.mapAttrs'
-      (name: { repo, ... }: lib.nameValuePair "github-runner-${name}" {
+      (name: { repo, memory, ... }: lib.nameValuePair "github-runner-${name}" {
         unitConfig.ConditionPathExists = cfg.tokenFile;
         # GitHub can be away for hours: try again for as long as it takes.
         startLimitIntervalSec = 0;
@@ -159,6 +168,11 @@ in
           TimeoutStopSec = 60;
           # The lab, on top of the router's rules. The test VMs of a Nix build have networks of their own.
           IPAddressDeny = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "169.254.0.0/16" "fc00::/7" "fe80::/10" ];
+        } // lib.optionalAttrs (memory != null) {
+          MemoryMax = memory;
+          MemorySwapMax = 0;
+          # Without it the runner goes too, and GitHub only shows that it was lost.
+          OOMPolicy = "continue";
         };
       })
       runners;

@@ -44,7 +44,7 @@ in
     private = {
       imports = [ common ];
       homelab.ciRunner.repos = {
-        one.repo = "octocat/one";
+        one = { repo = "octocat/one"; memory = "1G"; };
         two.repo = "octocat/two";
         wrong.repo = "octocat/open-mine";
       };
