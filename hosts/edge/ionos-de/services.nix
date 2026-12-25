@@ -56,6 +56,8 @@ in
   homelab.home = {
     enable = true;
     domain = "home.peacocks.me";
+    # The same pixel look as the sign-in page.
+    look = true;
     # Read through the router rule that Grafana's site has already.
     metricsFrom = "monitoring";
     machines = [ "andromeda" "bode" "centaurus" ];

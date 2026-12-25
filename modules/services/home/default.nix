@@ -148,6 +148,7 @@ in
       default = 8082;
       description = "Port Homepage listens on, on loopback (127.0.0.1) only.";
     };
+    look = lib.mkEnableOption "the lab's pixel look (modules/services/look) in place of Homepage's own";
     metricsFrom = mkOption {
       type = types.nullOr types.str;
       default = null;
@@ -186,6 +187,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # On the site in front.
+    homelab.look.sites = lib.mkIf cfg.look
+      (lib.attrNames (lib.filterAttrs (_: s: lib.elem cfg.domain s.domains) config.homelab.web.sites));
+
     homelab.home.tiles = lib.mapAttrs
       (name: s: {
         title = lib.mkDefault (if s.sso != null && s.sso.title != null then s.sso.title else name);
@@ -209,7 +214,9 @@ in
         inherit (cfg) title;
         layout = map (g: { ${g.name} = g.layout; }) groups;
       };
-      customCSS = builtins.readFile ./config/custom.css;
+      # An @import only counts at the top.
+      customCSS = lib.optionalString cfg.look "@import url(/look/homepage.css);\n" + builtins.readFile ./config/custom.css;
+      customJS = lib.mkIf cfg.look (builtins.readFile ./config/look.js);
       services = map (g: { ${g.name} = g.entries; }) groups;
     };
 

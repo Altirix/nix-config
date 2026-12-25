@@ -8,6 +8,7 @@ to add one. This module only serves them, at `/look/` on each site of `homelab.l
 | Page | What it uses |
 |---|---|
 | `auth.peacocks.me` | `kanidm.css` in place of Kanidm's empty `/pkg/override.css`. The sso gateway does it (`homelab.sso.gateway.look`, [sso README](../sso/README.md)). No script: the page takes passwords. nginx adds the switch to it (`kanidm.conf`). |
+| `home.peacocks.me` | `homepage.css`, and `homepage.js`: a background that reacts to the pointer and to touch, and a switch to a plain one (`homelab.home.look`, [home README](../home/README.md)). `?bg=<name>` in the address picks one. |
 
 | Option | Default | Meaning |
 |---|---|---|
