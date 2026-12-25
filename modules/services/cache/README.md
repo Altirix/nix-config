@@ -2,8 +2,8 @@
 
 An [attic](https://github.com/zhaofengli/attic) binary cache on `hosts/edge/ionos-de` at `https://cache.peacocks.me`
 (`homelab.cache`, the `cache` site in `hosts/edge/ionos-de/services.nix`). CI pushes what it builds to the `ci` cache
-and pulls from it (`.github/workflows/release.yml`), and so does Altirix/nix-packages' CI, so KiCad, Ghidra and REA are
-built once there and this repo's checks pull them.
+and pulls from it (`.github/workflows/release.yml`, which pushes from `main` only), and so does Altirix/nix-packages'
+CI, so KiCad, Ghidra and REA are built once there and this repo's checks pull them.
 
 - Unfree packages are not pushed: the cache is public, and their licenses do not allow sharing them. The push leaves
   out every package named in the flake's `lib.unfree` (`homelab.unfree.allow`), and its download.
@@ -41,19 +41,24 @@ sudo atticd-atticadm make-token --sub github-nix-config --validity 1y --pull ci 
 sudo atticd-atticadm make-token --sub github-nix-packages --validity 1y --pull ci --push ci
 ```
 
-Each token is its repo's `ATTIC_TOKEN` secret (`gh secret set` prompts for it), the key both repos'
-`ATTIC_PUBLIC_KEY` variable:
+Each token is the `ATTIC_TOKEN` secret of its repo's `cache` environment, which only opens for `main`: a workflow
+changed on a branch can't read it. `gh secret set` prompts for the token. The key is both repos' `ATTIC_PUBLIC_KEY`
+variable:
 
 ```sh
-gh secret set ATTIC_TOKEN --repo Altirix/nix-config
-gh secret set ATTIC_TOKEN --repo Altirix/nix-packages
+gh api -X PUT repos/Altirix/nix-config/environments/cache -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/Altirix/nix-config/environments/cache/deployment-branch-policies -f name=main -f type=branch
+gh secret set ATTIC_TOKEN --env cache --repo Altirix/nix-config
+gh api -X PUT repos/Altirix/nix-packages/environments/cache -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/Altirix/nix-packages/environments/cache/deployment-branch-policies -f name=main -f type=branch
+gh secret set ATTIC_TOKEN --env cache --repo Altirix/nix-packages
 gh variable set ATTIC_PUBLIC_KEY --repo Altirix/nix-config --body '<public key>'
 gh variable set ATTIC_PUBLIC_KEY --repo Altirix/nix-packages --body '<public key>'
 ```
 
-Without the variable CI builds without the cache, without the secret it doesn't push (forks and Dependabot never
-have it). A token can't be revoked, only outlive its `--validity`: to cut one off, delete the key file on ionos-de
-and restart `atticd`, which invalidates every token.
+Without the variable CI builds without the cache, without the secret it doesn't push (forks, Dependabot and
+branches never have it). A token can't be revoked, only outlive its `--validity`: to cut one off, delete the key
+file on ionos-de and restart `atticd`, which invalidates every token.
 
 ## Using it from a host
 
