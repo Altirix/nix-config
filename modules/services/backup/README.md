@@ -52,6 +52,7 @@ Not backed up, on purpose:
 - **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus can export or snapshot the
   Windows VM.
 - **mcp-web**: nothing to keep (browser output kept 7 days, SearXNG's secret is made again).
+- **github-mirror**: its copies are on a share, which the storage server backs up ([shares](../shares/README.md)).
 - **mcp**'s KiCad projects are clones agents push from (the `scratch` project is for trying things), the JLC
   catalog and caches are fetched again.
 - **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new

@@ -63,5 +63,11 @@ in
   homelab.zfs.arcMax = 24 * 1024 * 1024 * 1024;
 
   # Shares are added with the VMs that use them.
-  homelab.shares.pool = "tank";
+  homelab.shares = {
+    pool = "tank";
+    sets.github-mirror = {
+      vms.github-mirror.path = "/srv/github-mirror";
+      quota = "500G";
+    };
+  };
 }
