@@ -134,7 +134,10 @@ in
           port = 8081;
           path = "/";
         };
-        upstream.port = 8082;
+        upstream = {
+          port = 8082;
+          timeout = "90m";
+        };
       };
 
       services.nginx = {
@@ -178,6 +181,10 @@ in
         assert status == 200 and body.strip() == "published location /a.txt authorization=[] scope=[] user=[] client=[]", (status, body)
         status, _, body = get("http://pub.test/anything")
         assert status == 200 and body.strip() == "published site /anything", (status, body)
+
+    with subtest("a whole site waits as long as a location does, not nginx's 60 seconds"):
+        conf = edge.succeed("cat $(systemctl cat nginx | grep -o '/nix/store/[^ ]*nginx.conf' | head -n 1)")
+        assert "proxy_pass http://pub_site;" in conf and "proxy_read_timeout 90m;" in conf, conf
 
     # An MCP initialize, the first request of every session.
     init = "-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data @${initialize}"

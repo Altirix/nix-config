@@ -65,11 +65,13 @@ in
             default = null;
             description = "Own certificate of the upstream when it serves https. null does not check it.";
           };
+          inherit (limits) timeout;
         };
       });
       default = null;
       description = ''
         Or the whole site on one port, with its own certificate when it serves https. null publishes no whole site.
+        The front door keeps idle connections to it for 30 seconds, so the server on the port must keep them longer.
       '';
     };
     proxies = mkOption {

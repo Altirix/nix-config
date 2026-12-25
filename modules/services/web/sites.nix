@@ -17,8 +17,8 @@ rec {
   # A site with what its `from` hosts publish filled in, at their labs address.
   resolve = s:
     let
-      published = publishedBy s;
-      upstreams = lib.filter (x: x.p.upstream != null) published;
+      hosts = publishedBy s;
+      upstreams = lib.filter (x: x.p.upstream != null) hosts;
       upstreamUrl = x:
         let u = x.p.upstream; in
         "${if u.https then "https" else "http"}://${x.address}${lib.optionalString (u.port != (if u.https then 443 else 80)) ":${toString u.port}"}";
@@ -29,18 +29,23 @@ rec {
         (all: x: all // lib.mapAttrs (_: l: "http://${x.address}:${toString l.port}${l.path}")
           x.p.locations)
         { }
-        published // s.locations;
+        hosts // s.locations;
       upstream = if s.upstream != null then s.upstream else first upstreamUrl upstreams;
+      # Whether `upstream` is what a `from` host publishes.
+      published = s.upstream == null && upstreams != [ ];
+      # The whole site's limits, `limits."/"`.
+      siteLimits.timeout = lib.findFirst (v: v != null) "1h"
+        ([ (s.limits."/".timeout or null) ] ++ lib.optional published (first (x: x.p.upstream.timeout) upstreams));
       upstreamCertificate =
         if s.upstreamCertificate != null then s.upstreamCertificate
         else first (x: x.p.upstream.certificate) upstreams;
-      maxBodySize = lib.findFirst (v: v != null) null ([ s.maxBodySize ] ++ map (x: x.p.maxBodySize) published);
-      mcp = s.mcp ++ lib.concatMap (x: lib.attrNames (lib.filterAttrs (_: l: l.mcp) x.p.locations)) published;
+      maxBodySize = lib.findFirst (v: v != null) null ([ s.maxBodySize ] ++ map (x: x.p.maxBodySize) hosts);
+      mcp = s.mcp ++ lib.concatMap (x: lib.attrNames (lib.filterAttrs (_: l: l.mcp) x.p.locations)) hosts;
       # Every location's limits: the site's, else what its host publishes, else the defaults.
       limits = lib.mapAttrs
         (prefix: _:
           let
-            pub = lib.foldl' (found: x: x.p.locations.${prefix} or found) { } published;
+            pub = lib.foldl' (found: x: x.p.locations.${prefix} or found) { } hosts;
             pick = key: default: lib.findFirst (v: v != null) default [ (s.limits.${prefix}.${key} or null) (pub.${key} or null) ];
           in
           {
@@ -53,7 +58,7 @@ rec {
         (all: x: all // lib.mapAttrs (_: l: l.deny)
           (lib.filterAttrs (_: l: l.mcp && l.deny != [ ]) x.p.locations))
         { }
-        published // s.mcpDeny;
+        hosts // s.mcpDeny;
       # Each profile with the locations that the `from` hosts put in it.
       mcpAuth = if s.mcpAuth == null then null else s.mcpAuth // {
         profiles = lib.mapAttrs (n: p: p // { paths = p.paths ++ lib.attrNames (lib.filterAttrs (_: profile: profile == n) publishedProfiles); })
@@ -63,7 +68,7 @@ rec {
       publishedProfiles = lib.foldl'
         (all: x: all // lib.mapAttrs (_: l: l.profile) (lib.filterAttrs (_: l: l.profile or null != null) x.p.locations))
         { }
-        published;
+        hosts;
     };
   sites = lib.mapAttrs (_: resolve) cfg.sites;
 
@@ -85,7 +90,10 @@ rec {
     ++ lib.optional (lib.length (lib.unique (lib.filter (v: v != null) (map (x: x.p.maxBodySize) published))) > 1)
       "web: site ${name}'s hosts disagree on maxBodySize"
     ++ map (pre: "web: site ${name} has limits for ${pre}, which is none of its locations")
-      (lib.attrNames (removeAttrs s.limits (prefixes ++ lib.attrNames s.locations)));
+      (lib.attrNames (removeAttrs s.limits (prefixes ++ lib.attrNames s.locations
+      ++ lib.optional (s.upstream != null || lib.any (x: x.p.upstream != null) published) "/")))
+    ++ lib.optional (!s.locations ? "/" && lib.any (k: s.limits."/".${k} or null != null) [ "maxBodySize" "requestsPerMinute" ])
+      "web: site ${name} has a limit for / other than timeout: a whole site has only that one (maxBodySize is the site's own option)";
 
   # A pattern of `mcpAuth.profiles` matches a prefix: the same string, or `*` for any characters.
   matches = pattern: prefix:
