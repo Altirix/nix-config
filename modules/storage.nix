@@ -1,4 +1,4 @@
-{ config, ... }:
+_:
 
 # Storage nodes, HDD pools are described per host in storage.nix.
 {

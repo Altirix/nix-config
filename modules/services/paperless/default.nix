@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, ... }:
 
 # Paperless-ngx, documents for people and LLMs, published (homelab.publish) for a front door with sign-in
 # (docs.peacocks.me). Two ways in, through nginx here: port 80 for the front door, whose sign-in names the user in
