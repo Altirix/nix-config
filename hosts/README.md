@@ -123,6 +123,8 @@ From then on it deploys like every VM, at `<name>.labs.internal` (README.md, Ins
 homelab-deploy switch <name>
 ```
 
+A VM lost with its hypervisor: [docs/dead-hypervisor.md](../docs/dead-hypervisor.md).
+
 ## Install a WSL distro
 
 `modules/wsl.nix` is a NixOS-WSL distro: Windows owns the kernel, disks and network, so there is no
