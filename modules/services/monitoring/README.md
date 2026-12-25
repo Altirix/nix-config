@@ -62,6 +62,9 @@ Redirects are not followed. So a sign-in site shows only that the edge, its cert
 the service behind it: its host's own alerts cover that. Set `homelab.monitoring.probes.targets` to check other
 URLs.
 
+A site with an `allow` list answers the edge with 403, so its check too shows only the edge and the certificate. The
+`vault` VM therefore checks Vaultwarden itself, on its own loopback.
+
 The edge checks itself. If the whole edge is down, no check runs: then `HostNotReporting` fires for ionos-de.
 
 ## Ports

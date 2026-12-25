@@ -7,7 +7,7 @@ the way a visitor does: public DNS, TLS, the tunnel home. Anyone can read the pa
 | Item | Value |
 |---|---|
 | Server | Gatus on `127.0.0.1:8085`, the site in front adds TLS |
-| Sites shown | every https site in `homelab.web.sites` but its own, by the site's name (`targets`) |
+| Sites shown | every https site in `homelab.web.sites` but its own and those with an `allow` list, by the site's name (`targets`) |
 | A site is up when | it answers in 10 s with 2xx, a redirect (not followed), 401, 403 or 404 (`config/endpoint.yml`), as the monitoring VM's site checks |
 | History | `/var/lib/gatus/data.db`, for the uptime bars. Lost, the page starts again empty |
 | Alerts | none. The monitoring VM's `SiteDown` tells the phone ([monitoring README](../monitoring/README.md#alerts)) |
@@ -21,7 +21,7 @@ the way a visitor does: public DNS, TLS, the tunnel home. Anyone can read the pa
 | `homelab.status.domain` | none | The name of the site in front. |
 | `homelab.status.title` | `"Status"` | The page's title. |
 | `homelab.status.port` | `8085` | The port on loopback. |
-| `homelab.status.targets` | each https site | Name to URL. Set it to show fewer sites. |
+| `homelab.status.targets` | each https site without an `allow` list | Name to URL. Set it to show fewer sites. |
 
 Everyone can read each name and whether it is up. To leave a site out, set `targets` yourself:
 

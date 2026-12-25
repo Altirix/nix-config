@@ -34,6 +34,7 @@ Each site is `homelab.web.sites.<name>`.
 | `domains` | `[ ]` | The first is the server name, the rest are aliases. Empty answers any name. |
 | `https` | `false` | Get an ACME certificate for `domains`. Plain HTTP redirects to it. |
 | `address` | `null` | Only answer on this address. `null` answers on all addresses. |
+| `allow` | `null` | Only these client addresses or networks get in, others get a 403. The status page leaves the site out. `null` lets everyone in. |
 | `default` | `false` | Answer requests that no other site claims. |
 | `maxBodySize` | `null` | nginx `client_max_body_size`, e.g. `"1g"`. |
 | `limits` | `{ }` | Limits of single `locations`, and of the whole site as `"/"`, over what the `from` hosts publish (Limits). |

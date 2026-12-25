@@ -244,6 +244,15 @@ let
         default = null;
         description = "Only answer on this address, e.g. the tunnel. null answers on every address.";
       };
+      allow = mkOption {
+        type = types.nullOr (types.listOf types.str);
+        default = null;
+        example = [ "10.0.0.2/32" ];
+        description = ''
+          Only answer clients at these addresses or networks, all others get a 403. The certificate is still
+          renewed. The status page leaves the site out. null answers every client.
+        '';
+      };
       default = mkOption {
         type = types.bool;
         default = false;

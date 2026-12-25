@@ -6,8 +6,9 @@
 let
   cfg = config.homelab.status;
 
-  # Every https site of homelab.web on this host, at its first domain, but the status page's own.
-  sites = lib.filterAttrs (_: s: s.https && s.domains != [ ] && !(lib.elem cfg.domain s.domains))
+  # Every https site of homelab.web on this host, at its first domain, but the status page's own and those that are not
+  # for everyone (`allow`): the check would only see their 403.
+  sites = lib.filterAttrs (_: s: s.https && s.allow == null && s.domains != [ ] && !(lib.elem cfg.domain s.domains))
     (config.homelab.web.sites or { });
 
   generated = pkgs.writeText "gatus-generated.json" (builtins.toJSON {
@@ -51,7 +52,7 @@ in
       type = lib.types.attrsOf lib.types.str;
       default = lib.mapAttrs (_: s: "https://${lib.head s.domains}/") sites;
       defaultText = lib.literalMD ''
-        each https site in `homelab.web.sites` but the status page's own, named as there, at `https://<first domain>/`
+        each https site in `homelab.web.sites` without `allow` but the status page's own, named as there, at `https://<first domain>/`
       '';
       description = ''
         What the page shows: a name to the URL checked every minute. Everyone can read the names and whether each is
