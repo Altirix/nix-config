@@ -135,7 +135,36 @@ groups:
         annotations:
           summary: "{{ $labels.target }}'s certificate ends in {{ $value | humanize }} days"
 
-  # postgres.nix, on every host that runs PostgreSQL.
+  # The printers (modules/services/klipper), printer=<hostname>. A printer that is switched off, also right after a
+  # print, is no alert.
+  - name: printers
+    interval: 1m
+    rules:
+      # Klipper shut down (a heater fault, a lost board, an emergency stop) or a file that could not go on.
+      - alert: PrintFailed
+        expr: |
+          (
+            (
+              klipper_klippy_state_info{state=~"shutdown|error|disconnected"}
+                unless on (printer) last_over_time(klipper_print_state_info{state=~"complete|cancelled"}[15m])
+            ) or klipper_print_state_info{state="error"}
+          ) and on (printer) (max_over_time(klipper_printing[15m]) == 1)
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.printer }}: the print failed, Klipper's state is {{ $labels.state }}"
+
+      # Filament ran out, or a macro or a person paused it.
+      - alert: PrintPaused
+        # After an emergency stop the state stays paused, PrintFailed has that one.
+        expr: |
+          klipper_print_state_info{state="paused"} and on (printer) klipper_klippy_state_info{state="ready"}
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.printer }}: the print is paused"
+
   # The MCP probe on the edge (modules/services/web/probe.nix) opens a session on each audited endpoint every 5 minutes,
   # through agentgateway, asks each hub's scope check, and writes the result to node_exporter's textfile directory.
   - name: mcp
@@ -167,6 +196,7 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: the MCP probe last ran {{ $value | humanizeDuration }} ago"
 
+  # postgres.nix, on every host that runs PostgreSQL.
   - name: postgres
     interval: 1m
     rules:

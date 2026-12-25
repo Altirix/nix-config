@@ -1,19 +1,32 @@
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 # Klipper behind Moonraker and Mainsail. Klipper runs as the moonraker user out of
-# Moonraker's config dir, so the UI can edit printer.cfg and SAVE_CONFIG keeps working.
+# Moonraker's config dir, so the UI can edit printer.cfg and SAVE_CONFIG keeps working. Its metrics go to the
+# collector, and a switch waits for a running print (README.md).
 let
   cfg = config.homelab.klipper;
+  monitoring = config.homelab.monitoring;
   inherit (lib) mkOption types;
 
   inherit (config.services.moonraker) stateDir user group;
   configDir = "${stateDir}/config";
+
+  webcamAddress = "127.0.0.1:8080";
+
+  notPrinting = pkgs.writeShellApplication {
+    name = "klipper-not-printing";
+    runtimeInputs = [ pkgs.coreutils pkgs.jq pkgs.socat ];
+    runtimeEnv.KLIPPER_SOCKET = config.services.klipper.apiSocket;
+    text = builtins.readFile ./scripts/not-printing.sh;
+  };
 
   # Mainsail's macros and virtual_sdcard, printer.cfg includes it.
   mainsailCfg = builtins.toFile "mainsail.cfg"
     (builtins.replaceStrings [ "@gcodes@" ] [ "${stateDir}/gcodes" ] (builtins.readFile ./config/mainsail.cfg));
 in
 {
+  imports = [ ../backup ];
+
   options.homelab.klipper = {
     enable = lib.mkEnableOption "Klipper, Moonraker and Mainsail";
 
@@ -30,9 +43,31 @@ in
       default = [ ];
       description = "Networks that Moonraker lets in without an API key.";
     };
+
+    webcam = {
+      enable = lib.mkEnableOption "a USB webcam in Mainsail (ustreamer). It runs only while someone watches";
+
+      device = mkOption {
+        type = types.path;
+        example = "/dev/v4l/by-id/usb-046d_HD_Pro_Webcam_C920-video-index0";
+        description = "The camera's video device. Use its name in /dev/v4l/by-id, which stays the same.";
+      };
+
+      resolution = mkOption {
+        type = types.strMatching "[0-9]+x[0-9]+";
+        default = "1280x720";
+        description = "Size of the picture. The camera must offer it as MJPEG.";
+      };
+
+      fps = mkOption {
+        type = types.ints.positive;
+        default = 15;
+        description = "Frames each second.";
+      };
+    };
   };
 
-  config = lib.mkIf cfg.enable {
+  config = lib.mkIf cfg.enable (lib.mkMerge [{
     services.klipper = {
       enable = true;
       inherit user group configDir;
@@ -47,7 +82,8 @@ in
       allowSystemControl = true;
       settings = {
         authorization = {
-          trusted_clients = cfg.trustedClients;
+          # The board itself too: the metrics exporter. nginx passes on who the browser is.
+          trusted_clients = [ "127.0.0.1" ] ++ cfg.trustedClients;
           cors_domains = [ "*://${config.networking.hostName}" "*://${config.networking.hostName}.local" ];
         };
         history = { };
@@ -57,6 +93,8 @@ in
     security.polkit.enable = true;
 
     services.mainsail.enable = true;
+    # Without the visitor's address, Moonraker takes every request for one of the board's own.
+    services.nginx.recommendedProxySettings = true;
     # G-code uploads go through nginx.
     services.nginx.clientMaxBodySize = "1G";
 
@@ -69,5 +107,66 @@ in
     };
 
     networking.firewall.allowedTCPPorts = [ 80 ];
-  };
+
+    system.preSwitchChecks.klipper-not-printing = ''${lib.getExe notPrinting} "$2"'';
+
+    # The live printer.cfg with its calibration, and the print history with Mainsail's settings.
+    homelab.backup = {
+      paths = [ configDir ];
+      sqlite = [ "${stateDir}/database/moonraker-sql.db" ];
+    };
+  }
+
+    (lib.mkIf (monitoring.shipTo != null && monitoring.metrics.enable) {
+      services.prometheus.exporters.klipper = {
+        enable = true;
+        listenAddress = "127.0.0.1";
+        # By default it logs ten lines for each scrape.
+        extraFlags = [ "--logging.level warning" ];
+      };
+
+      homelab.monitoring.metrics.scrape.klipper = {
+        port = config.services.prometheus.exporters.klipper.port;
+        path = "/probe";
+        params = {
+          target = [ "127.0.0.1:${toString config.services.moonraker.port}" ];
+          modules = [ "server_info" "printer_objects" "history" ];
+        };
+        # The collector names a host on DHCP by its address.
+        labels.printer = config.networking.hostName;
+      };
+    })
+
+    (lib.mkIf cfg.webcam.enable {
+      services.ustreamer = {
+        enable = true;
+        autoStart = false;
+        listenAddress = webcamAddress;
+        inherit (cfg.webcam) device;
+        # The camera's own JPEGs, so the board doesn't encode while it prints.
+        extraArgs = [
+          "--format=MJPEG"
+          "--encoder=HW"
+          "--resolution=${cfg.webcam.resolution}"
+          "--desired-fps=${toString cfg.webcam.fps}"
+        ];
+      };
+
+      services.mainsail.nginx.locations."/webcam/" = {
+        proxyPass = "http://${webcamAddress}/";
+        # Moonraker's rules don't reach this path, so the same networks here.
+        extraConfig = ''
+          proxy_buffering off;
+          ${lib.concatMapStrings (net: "allow ${net};\n") cfg.trustedClients}
+          deny all;
+        '';
+      };
+
+      services.moonraker.settings."webcam ${config.networking.hostName}" = {
+        service = "mjpegstreamer-adaptive";
+        stream_url = "/webcam/?action=stream";
+        snapshot_url = "/webcam/?action=snapshot";
+        target_fps = cfg.webcam.fps;
+      };
+    })]);
 }

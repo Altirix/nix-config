@@ -17,6 +17,7 @@ in
   home = vmTest (import ./home.nix self);
   deploy = vmTest ./deploy.nix;
   backup = vmTest (import ./backup.nix self);
+  klipper = vmTest (import ./klipper.nix self);
   monitoring = vmTest (import ./monitoring.nix self);
   balance = vmTest (import ./balance.nix self);
   contexthole = vmTest (import ./contexthole.nix self);

@@ -6,7 +6,7 @@ Only the data volumes made in the pool `ceph` are on all three. So a lost hyperv
 with it, and neither pool helps against a deleted database, a bad migration or ransomware: these are copies
 somewhere else, with history.
 
-It's imported on every VM (`modules/virtual.nix`) and the edge (`modules/edge.nix`) and **off on every host**: where
+It's imported on every VM (`modules/virtual.nix`), the edge (`modules/edge.nix`) and the printers (`services/klipper`) and **off on every host**: where
 the backups go and who holds the keys is the owner's decision (Turning it on, below).
 
 - **Nightly**, `restic-backups-offsite.service`, at 02:00 plus a random delay of up to 2 hours (`schedule`,
@@ -36,6 +36,7 @@ backups on.
 | `llm` | `/var/lib/private/open-webui` (Open WebUI: accounts, chats, uploads) | `webui.db` copied with SQLite's backup API, then the files |
 | `mcp-data` | `/var/lib/mcp-memory` (the memory server's graph), `/var/lib/switchboard-relay` (the relay's deploy keys) | small files, rewritten whole on each change |
 | `mcp-sandbox` | `/var/lib/rea/switchboard` (Switchboard's projects, scopes and keys) | listed, but it can't be turned on yet: the router drops all that this VM opens (The router) |
+| `silt`, `loam` | `/var/lib/moonraker/config` (`printer.cfg` with its calibration), Moonraker's database (print history, Mainsail's settings). Not the G-code files | `moonraker-sql.db` copied with SQLite's backup API, then the files |
 | `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
 
 Dumps land in `/var/backup/postgresql/<db>.sql` and `/var/backup/sqlite/<path of the database>`, root's, and stay
@@ -57,7 +58,7 @@ Not backed up, on purpose:
 - **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new
   tokens. It's under `/var/lib/atticd`, which no host lists.
 - **ACME certificates**, issued again on the next deploy.
-- The hypervisors, storage nodes and SBCs: their config is this repo and their secrets are in sops.
+- The hypervisors, storage nodes and `talus`: their config is this repo and their secrets are in sops.
 
 ## Consistency
 

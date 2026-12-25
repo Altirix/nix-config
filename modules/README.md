@@ -31,7 +31,7 @@ networking/              lan (VLAN trunk), mesh, frr, wifi (wpa_supplicant, SSID
                          router/ (homelab-router: the hosts' DNS names and edge rules on the router with OpenTofu, its export for agents)
 services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+ egress NAT, port forwards),
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, Kanidm sign-in,
-                         MCP auth with Kanidm tokens or Switchboard scope keys), klipper/ (config/mainsail.cfg),
+                         MCP auth with Kanidm tokens or Switchboard scope keys), klipper/ (Klipper, Moonraker and Mainsail, metrics, webcam),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, REA, KiCad and the playwrights behind Switchboard;
                          what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
@@ -62,5 +62,5 @@ Details: [networking/README.md](networking/README.md), [system/agents/README.md]
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
 [backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [ci-runner](services/ci-runner/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
 [incus](services/incus/README.md),
-[inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
+[inventree](services/inventree/README.md), [klipper](services/klipper/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
 [ntfy](services/ntfy/README.md), [status](services/status/README.md), [home](services/home/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md).

@@ -32,7 +32,7 @@ claude/        their working notes, not for humans
 | Read | For |
 |---|---|
 | [modules/hardware/chromebook/README.md](modules/hardware/chromebook/README.md) | Chromebooks on stock firmware: USB installer, install, A/B updates, recovery |
-| [hosts/sbc/tomato.md](hosts/sbc/tomato.md) | the Google Tomato board and Colluvium |
+| [hosts/sbc/tomato.md](hosts/sbc/tomato.md) | the Google Tomato board and Talus |
 | [hosts/README.md](hosts/README.md) | the hosts, adding one, installing a VM |
 | [modules/README.md](modules/README.md) | what each module does |
 | [modules/networking/README.md](modules/networking/README.md) | labs (VLAN 100), address pinning, labs-mesh, where the router's config lives |
@@ -51,6 +51,7 @@ claude/        their working notes, not for humans
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
 | [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the lab's GitHub Actions runners: which repos, what keeps a fork's code out, set up, what a workflow says |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
+| [modules/services/klipper/README.md](modules/services/klipper/README.md) | the printers: Klipper, Moonraker and Mainsail, webcam, alerts, deploying around a print |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/status/README.md](modules/services/status/README.md) | the public status page: what it shows, how to leave a site out |
@@ -115,6 +116,7 @@ before the push, or on a branch against where it left `main`.
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write and is named by its address, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
 | `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
+| `klipper` | a printer with Klipper's Linux build as its board: Mainsail works from a trusted network and refuses others, a switch is refused during a print, each query of the Printers dashboard and both printer alerts read the metrics, the webcam starts when someone looks |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |

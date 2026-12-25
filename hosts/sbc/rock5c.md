@@ -40,7 +40,8 @@ done
 Set `gpuShaderMask` to `0x50005` without the core that faults.
 
 Mainsail is on `http://silt.local`. `printer.cfg` only seeds
-`/var/lib/moonraker/config/printer.cfg` on first start, edit the live copy from Mainsail.
+`/var/lib/moonraker/config/printer.cfg` on first start, edit the live copy from Mainsail. A switch is refused while a print runs
+([klipper README](../../modules/services/klipper/README.md#deploy)).
 
 The on-board AIC8800D80 (USB Wi-Fi 6 / BT 5.4) has no mainline driver, `homelab.hardware.rock5c.wifi`
 builds Radxa's out of tree with its firmware. Check with `ip link` and `bluetoothctl list`.

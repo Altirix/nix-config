@@ -1,4 +1,4 @@
-# Tomato board and Colluvium configuration contracts, plus the real pinned DTBs and
+# Tomato board and Talus configuration contracts, plus the real pinned DTBs and
 # early module closure. The boot formats are covered by chromebook.nix.
 { self, pkgs, cross }:
 let
