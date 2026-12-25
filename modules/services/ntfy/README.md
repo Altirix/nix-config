@@ -10,6 +10,7 @@ An [ntfy](https://ntfy.sh) push server on `hosts/edge/ionos-de` at `https://ntfy
 | Accounts | `homelab.ntfy.users`: `phone` reads `alerts`, `alertmanager` publishes to `alerts` and `heartbeat` |
 | Anyone else | Nothing: no account, no access (`auth-default-access: deny-all`). No sign-up. |
 | Secrets | `ntfy-hash-<user>` in `hosts/edge/ionos-de/secrets.yaml`, the bcrypt hash of each password |
+| Also on the site | `/vulnerability-data/`, public data for the monitoring VM's weekly scan ([vulnerabilities README](../vulnerabilities/README.md)) |
 | Metrics | `127.0.0.1:9095`, vmagent scrapes it (job `ntfy`) |
 
 ntfy keeps messages for 12 hours, so a phone that was offline gets what it missed when it connects again.
