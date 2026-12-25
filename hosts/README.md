@@ -33,7 +33,7 @@ sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sb
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md), and
                            Finance, investments (finance.peacocks.me, its own Kanidm sign-in, see modules/services/finance/README.md)
-virtual/{ci-1,ci-2}/       GitHub Actions runners for private repos, on two hypervisors (see modules/services/ci-runner/README.md)
+virtual/ci-{1,2,3}/        GitHub Actions runners for private repos, one VM on each hypervisor (see modules/services/ci-runner/README.md)
 virtual/ci-public/         the same for the public repos, their own branches only
 virtual/contexthole/       the dashboard of the ContextHole trap, closed in both directions (see modules/services/contexthole/README.md)
 virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)

@@ -5,7 +5,7 @@ public repo's jobs wait in one queue there.
 
 | VM | Address | For | Runners |
 |---|---|---|---|
-| `ci-1`, `ci-2` | `10.100.6.10`, `.11` | The private repos | One per repo on each |
+| `ci-1`, `ci-2`, `ci-3` | `10.100.6.10`, `.11`, `.13` | The private repos | One per repo on each |
 | `ci-public` | `10.100.6.12` | nix-config and nix-packages, their own branches only | Four and two |
 
 | Fact | Value |
@@ -64,7 +64,7 @@ that already waits for a job does not ask again.
 
 ## Set up
 
-1. The repos are in `hosts/virtual/ci-1/default.nix` (`ci-2` uses the same list) and `hosts/virtual/ci-public/default.nix`.
+1. The repos are in `hosts/virtual/ci-1/default.nix` (`ci-2` and `ci-3` use the same list) and `hosts/virtual/ci-public/default.nix`.
    To add one, merge a line there:
 
    ```nix
@@ -80,11 +80,12 @@ that already waits for a job does not ask again.
 
 3. Deploy the hypervisors, which make the VMs' pin profiles, then install the VMs
    ([hosts/README.md](../../../hosts/README.md#add-a-vm)). They have no sops secrets, so leave out `--extra-files`.
-   Put `ci-1` and `ci-2` on two hypervisors:
+   Put `ci-1`, `ci-2` and `ci-3` on a hypervisor each:
 
    ```sh
    incus init ci-1 --empty --vm -p default -p ci-1 --target bode
    incus init ci-2 --empty --vm -p default -p ci-2 --target centaurus
+   incus init ci-3 --empty --vm -p default -p ci-3 --target andromeda
    incus init ci-public --empty --vm -p default -p ci-public --target centaurus
    ```
 
@@ -99,7 +100,7 @@ that already waits for a job does not ask again.
    "Administration" on "Read and write". Nothing else.
 
 6. Put its token on each VM, and start the runners. The first command waits for you to paste the token, then Enter and
-   Ctrl+D. On `ci-1` and `ci-2`:
+   Ctrl+D. On `ci-1`, `ci-2` and `ci-3`:
 
    ```sh
    sudo install -m 600 /dev/stdin /var/lib/ci-runner/token

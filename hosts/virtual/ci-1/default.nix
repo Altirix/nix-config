@@ -1,5 +1,6 @@
-# GitHub Actions runners for the private repos (modules/services/ci-runner), one job each and then a clean start. ci-2 is
-# the same on another hypervisor: two jobs of a repo at once, and one VM left while the other's hypervisor restarts.
+# GitHub Actions runners for the private repos (modules/services/ci-runner), one job each and then a clean start. ci-2 and
+# ci-3 are the same, one VM on each hypervisor: three jobs of a repo at once, and two VMs left while the third's
+# hypervisor restarts.
 {
   system.stateVersion = "26.11";
 
