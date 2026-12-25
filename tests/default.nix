@@ -14,6 +14,7 @@ in
   cache = vmTest ./cache.nix;
   web = vmTest (import ./web.nix self);
   sso = vmTest (import ./sso.nix self);
+  immich = vmTest (import ./immich.nix self);
   home = vmTest (import ./home.nix self);
   deploy = vmTest ./deploy.nix;
   backup = vmTest (import ./backup.nix self);

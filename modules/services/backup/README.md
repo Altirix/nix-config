@@ -30,6 +30,7 @@ backups on.
 | `paperless` | database `paperless`, `/var/lib/paperless` (media/: originals and archived PDFs, data/: index and classifier, consume/), not scratch/ | `pg_dump` first, then the files. A document added between the two is a file without a row, never the reverse |
 | `inventree` | database `inventree`, `/var/lib/inventree` (config/ with the secret key, data/: media, plugins) | `pg_dump` first, then the files |
 | `balance` | databases `balance` and `finance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
+| a storage server | the files of each share with `offsite` ([shares README](../shares/README.md)). Immich's photos and database are in one ([immich README](../immich/README.md)), so its VM lists nothing | plain files. A service on a share puts its database dump there first, Immich at 01:00 |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
 | `dev` | `/home/code/.t3/userdata` (T3 Code: threads, projects, paired devices) | its two SQLite databases copied with SQLite's backup API |
@@ -59,7 +60,7 @@ Not backed up, on purpose:
 - **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new
   tokens. It's under `/var/lib/atticd`, which no host lists.
 - **ACME certificates**, issued again on the next deploy.
-- The hypervisors, storage nodes and `talus`: their config is this repo and their secrets are in sops.
+- The hypervisors, `talus`, and what is not in a share on a storage server: their config is this repo and their secrets are in sops.
 
 ## Consistency
 

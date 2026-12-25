@@ -28,7 +28,21 @@ jobs:
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      # Every host and check in one process takes about the 16 GB that the runner has. Without room it is shut down
+      # halfway, and the log says nothing of memory.
+      - name: Add swap
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          sudo fallocate -l 12G /swapfile-eval
+          sudo chmod 600 /swapfile-eval
+          sudo mkswap /swapfile-eval
+          sudo swapon /swapfile-eval
+          free -g
       - run: nix flake check --no-build --keep-going
+      # In pages of 4 KiB: how far it went past the runner's memory.
+      - name: Swap used
+        if: ${{ !cancelled() }}
+        run: grep pswpout /proc/vmstat
 
   quick:
     runs-on: ${{ vars.LAB_RUNNERS == 'on' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && 'lab' || 'ubuntu-24.04' }}

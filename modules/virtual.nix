@@ -13,6 +13,7 @@
     ./services/contexthole
     ./services/finance
     ./services/github-mirror
+    ./services/immich
     ./services/inventree
     ./services/bifrost
     ./services/code

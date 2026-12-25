@@ -4,7 +4,7 @@ sso-browser enrol <reset link> <password>    sets a person's password through th
 sso-browser open <url> <name> <password>     opens the page, signing in on the way where it is asked to
 
 `open` prints where it ended as JSON: { url, status, body, pages }, pages being the paths of the forms it filled in.
-It stops at a redirect to /callback, an app's own, which nothing serves here.
+It stops at a redirect to /callback, an app's own, or to a phone app's scheme: nothing serves those here.
 """
 import json
 import sys
@@ -50,7 +50,7 @@ def browse(session, url, name, password):
     for _ in range(30):
         if answer.is_redirect:
             url = urljoin(answer.url, answer.headers["Location"])
-            if urlsplit(url).path == "/callback":
+            if urlsplit(url).path == "/callback" or urlsplit(url).scheme not in ("http", "https"):
                 return {"url": url, "status": answer.status_code, "body": "", "pages": pages}
             answer = session.get(url, allow_redirects=False)
             continue
