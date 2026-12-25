@@ -173,8 +173,8 @@ Incus then forgets the VMs that were on it, so their names are free again. Their
 touched. This has to happen before the new install:
 
 - a new host cannot join while the old name is in the cluster,
-- andromeda is the seed (`modules/compute.nix`). If the others refuse it a join, it tries to make a new cluster. The pool
-  in Ceph stops that, but it can leave a half-made Incus behind.
+- andromeda is the seed (`modules/compute.nix`). If no other member answers, it tries to make a new cluster. The pool in
+  Ceph stops that, but it can leave a half-made Incus behind.
 
 For a host whose SATA disks are gone or will be wiped, free the OSD ids. Without this the new OSDs are never made
 (`already in use` in the journal). Ids per host are in the [ceph README](../modules/services/ceph/README.md#osd-ids):
@@ -282,10 +282,10 @@ journalctl -b -u incus-bootstrap -u 'ceph-*-bootstrap'
 
 | You see | Do |
 |---|---|
-| `no cluster member handed out a join token yet` | Remove the old name from the cluster ([above](#remove-the-dead-host)). Check the mesh: `ping 10.255.0.1`, `.2`, `.3`. |
+| `no cluster member handed out a join token yet`, or `... is in a cluster but gave no join token` | Remove the old name from the cluster ([above](#remove-the-dead-host)). Check the mesh: `ping 10.255.0.1`, `.2`, `.3`. |
 | `The osd ID 20 is already in use` | `sudo ceph osd destroy 20 --yes-i-really-mean-it` |
 | An OSD is up but not in | `sudo ceph osd in 20` |
-| On andromeda, `Pool 'incus' in cluster 'ceph' seems to be in use by another Incus instance` | It could not join and tried to make a new cluster. Never set `force_reuse`. Fix what stops the join (the row above), it tries again. If it still does not join, see below. |
+| On andromeda, `Pool 'incus' in cluster 'ceph' seems to be in use by another Incus instance` | It reached no other member and tried to make a new cluster. Never set `force_reuse`. Check the mesh (the row above), it tries again. If it still does not join, see below. |
 | No secrets in `/run/secrets` | The host key does not match `.sops.yaml`. Compare it with `ssh-to-age`. |
 
 **andromeda does not join** (**untested**): a failed try can leave storage pools in its own Incus that stop the next one.

@@ -77,7 +77,7 @@ let
 
   bootstrapScript = pkgs.writeShellApplication {
     name = "incus-bootstrap";
-    runtimeInputs = [ config.virtualisation.incus.package pkgs.jq pkgs.openssl pkgs.coreutils ];
+    runtimeInputs = [ config.virtualisation.incus.package pkgs.jq pkgs.openssl pkgs.coreutils pkgs.bash ];
     text = builtins.readFile ./scripts/incus-bootstrap.sh;
   };
 
