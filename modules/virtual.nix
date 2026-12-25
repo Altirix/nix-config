@@ -12,6 +12,7 @@
     ./services/ci-runner
     ./services/contexthole
     ./services/finance
+    ./services/github-mirror
     ./services/inventree
     ./services/bifrost
     ./services/code
