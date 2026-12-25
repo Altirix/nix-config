@@ -1,0 +1,81 @@
+{
+  "OVMF": [
+    "edk2"
+  ],
+  "boehm-gc": [
+    "garbage_collector"
+  ],
+  "chromium": [
+    "chrome"
+  ],
+  "expat": [
+    "libexpat"
+  ],
+  "frr": [
+    "frrouting",
+    "free_range_routing"
+  ],
+  "gnugrep": [
+    "grep"
+  ],
+  "gnumake": [
+    "make"
+  ],
+  "gnused": [
+    "sed"
+  ],
+  "gnutar": [
+    "tar"
+  ],
+  "incus-client": [
+    "incus"
+  ],
+  "krb5": [
+    "kerberos_5"
+  ],
+  "libkrb5": [
+    "kerberos_5"
+  ],
+  "libmpg123": [
+    "mpg123"
+  ],
+  "libopus": [
+    "opus"
+  ],
+  "libusb1": [
+    "libusb"
+  ],
+  "linux": [
+    "linux_kernel"
+  ],
+  "mbedtls": [
+    "mbed_tls"
+  ],
+  "mesa-libgbm": [
+    "mesa"
+  ],
+  "nodejs": [
+    "node.js"
+  ],
+  "ntfy-sh": [
+    "ntfy"
+  ],
+  "openal-soft": [
+    "openal_soft"
+  ],
+  "python3": [
+    "python"
+  ],
+  "qemu-utils": [
+    "qemu"
+  ],
+  "zfs": [
+    "openzfs"
+  ],
+  "zfs-kernel": [
+    "openzfs"
+  ],
+  "zfs-user": [
+    "openzfs"
+  ]
+}

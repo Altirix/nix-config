@@ -18,6 +18,7 @@ in
   deploy = vmTest ./deploy.nix;
   backup = vmTest (import ./backup.nix self);
   monitoring = vmTest (import ./monitoring.nix self);
+  vulnerabilities = vmTest (import ./vulnerabilities.nix self);
   balance = vmTest (import ./balance.nix self);
   contexthole = vmTest (import ./contexthole.nix self);
   code = vmTest (import ./code.nix self);
