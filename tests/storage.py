@@ -53,7 +53,9 @@ with subtest("a deleted file comes back from a snapshot"):
     machine.succeed(f"cp /srv/shares/photos/.zfs/snapshot/*_daily/data/a.jpg {DATA}/a.jpg")
 
 with subtest("everything is back after a power cut"):
-    machine.succeed(f"sync -f {DATA}/a.jpg")
+    # What was just written: Incus made its certificate a moment ago and doesn't sync it. A cut right after the very
+    # first start would lose that, not the case here.
+    machine.succeed("sync")
     machine.crash()
     machine.start()
     ready()
