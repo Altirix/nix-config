@@ -95,6 +95,9 @@
     # `incus console` attaches to the serial port.
     boot.kernelParams = [ "console=tty1" "console=ttyS0" ];
 
+    # Compressed swap in memory, half its size at most: a short peak doesn't end in the OOM killer.
+    zramSwap.enable = true;
+
     # A bigger disk (homelab.vm.disk) is used at the next boot: the root partition, last on the disk, grows to fill it,
     # then its filesystem.
     boot.growPartition = true;

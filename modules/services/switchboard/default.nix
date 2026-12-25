@@ -358,6 +358,12 @@ in
       }
     ))
 
+    # The sessions' units have a MemoryMax, which doesn't count swap: without this a session past its cap would fill the
+    # VM's zram (modules/virtual.nix) instead of being killed. The slice's limit holds for every unit in it.
+    (lib.mkIf (config.services.switchboard.runner.enable || rr.enable) {
+      systemd.slices.switchboard.sliceConfig.MemorySwapMax = 0;
+    })
+
     (lib.mkIf cfg.relay.enable {
       services.switchboard.relay = {
         enable = true;

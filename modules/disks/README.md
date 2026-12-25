@@ -24,6 +24,10 @@ homelab.storage.pools.tank = {
 };
 ```
 
+disko sets ZFS properties only when its script runs, a deploy never does. After a change to `options` on an installed
+host, set it there too: `sudo zfs set <property>=<value> <pool>/<dataset>`, or `sudo zfs inherit <property>
+<pool>/<dataset>` for one that was removed.
+
 An encrypted root with swap for hibernation (an ext4 or btrfs root on one boot disk). The ESP stays plain, the rest is
 one LUKS container with LVM inside:
 
