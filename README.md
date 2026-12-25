@@ -22,7 +22,7 @@ hosts/         one directory per machine, grouped by type
 installers/    live installer and recovery systems (installers/chromebook: per board)
 secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by two hosts (paperless.yaml, sso.yaml),
                and the router's REST user for the deploy box (router.yaml)
-docs/          design notes
+docs/          the dead hypervisor guide, design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 CLAUDE.md      the rules for AI assistant sessions
 claude/        their working notes, not for humans
@@ -59,6 +59,7 @@ claude/        their working notes, not for humans
 | [modules/services/blog/README.md](modules/services/blog/README.md) | the personal site: how a push to Altirix/web reaches it, making it public |
 | [modules/services/ntfy/README.md](modules/services/ntfy/README.md) | ntfy: the lab's alerts on the phone, and the watchdog for when they stop |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
+| [docs/dead-hypervisor.md](docs/dead-hypervisor.md) | a hypervisor that died: what is lost, rebuilding it, bringing its VMs back, what to do before |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [modules/desktop/README.md](modules/desktop/README.md) | the main PC: install, Secure Boot, switching between NixOS and Windows, the Windows VM |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
