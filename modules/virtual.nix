@@ -18,6 +18,7 @@
     ./services/code
     ./system/agents
     ./services/monitoring/collector.nix
+    ./services/vulnerabilities/scan.nix
     ./services/open-webui
     ./services/paperless
     ./services/partdb

@@ -29,6 +29,13 @@ in
     alerts.ntfy = "https://${edge.homelab.ntfy.domain}/alerts";
   };
 
+  # Every Monday, every host's packages against the known vulnerabilities (modules/services/vulnerabilities). The data
+  # comes from the edge, on the site this VM reaches for alerts.
+  homelab.vulnerabilities.scan = {
+    enable = true;
+    data = "https://${edge.homelab.ntfy.domain}/vulnerability-data";
+  };
+
   homelab.dials.contexthole = [ 9100 ];
 
   # The logs for agents, read-only (modules/services/mcp/servers/victorialogs.nix), at mcp.peacocks.me/victorialogs/mcp.
