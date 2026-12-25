@@ -17,6 +17,9 @@ in
   home = vmTest (import ./home.nix self);
   deploy = vmTest ./deploy.nix;
   backup = vmTest (import ./backup.nix self);
+  restore-paperless = vmTest (import ./restore.nix self "paperless");
+  restore-kanidm = vmTest (import ./restore.nix self "kanidm");
+  restore-balance = vmTest (import ./restore.nix self "balance");
   monitoring = vmTest (import ./monitoring.nix self);
   vulnerabilities = vmTest (import ./vulnerabilities.nix self);
   balance = vmTest (import ./balance.nix self);

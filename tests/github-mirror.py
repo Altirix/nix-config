@@ -1,3 +1,5 @@
+# ruff: noqa: F821 (the driver defines `machine` and `subtest`)
+
 MIRROR = "/srv/github-mirror"
 
 
