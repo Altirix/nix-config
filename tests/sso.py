@@ -10,10 +10,9 @@ PASSWORD = "a long passphrase for the test"  # noqa: S105
 VERIFIER = "sso-test-verifier-" + "0" * 32
 
 
-def kanidm(command, password=""):
+def kanidm(command, env=""):
     """One command of idm_admin's on the server, over loopback as provisioning does."""
-    env = "KANIDM_URL=https://auth.test:8443 KANIDM_NAME=idm_admin KANIDM_ACCEPT_INVALID_CERTS=true"
-    return auth.succeed(f"{env} KANIDM_PASSWORD={password} kanidm {command}")
+    return auth.succeed(f"KANIDM_URL=https://localhost:8443 KANIDM_NAME=idm_admin KANIDM_ACCEPT_INVALID_CERTS=true {env} kanidm {command}")
 
 
 def visit(url, name):
@@ -60,12 +59,12 @@ edge.wait_for_unit("nginx.service")
 edge.wait_for_open_port(443)
 
 with subtest("people set a password through the link that idm_admin sends them"):
-    kanidm("login", "$(cat /run/secrets/kanidm-idm-admin-password)")
+    kanidm("login", "KANIDM_PASSWORD=$(cat /run/secrets/kanidm-idm-admin-password)")
     # A password alone: the default wants a second factor with it.
     kanidm("group account-policy credential-type-minimum idm_all_persons any")
     for name in ("alice", "bob"):
-        link = re.search(r"https://auth\.test\S*/ui/reset\?token=\S+", kanidm(f"person credential create-reset-token {name}"))[0]
-        client.succeed(shlex.join(["sso-browser", "enrol", link.replace(":8443", ""), PASSWORD]))
+        token = re.findall(r"/ui/reset\?token=(\S+)", kanidm(f"person credential create-reset-token {name}"))[0]
+        client.succeed(shlex.join(["sso-browser", "enrol", f"https://auth.test/ui/reset?token={token}", PASSWORD]))
 
 # oauth2-proxy exits until the issuer answers, and restarts.
 edge.wait_until_succeeds("curl -sSf -o /dev/null https://auth.test/oauth2/openid/edge-app/.well-known/openid-configuration", timeout=120)
