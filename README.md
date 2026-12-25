@@ -110,7 +110,7 @@ before the push, or on a branch against where it left `main`.
 | `web` | the edge's front door: MCP auth (Kanidm tokens, scope keys), `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
 | `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, and someone outside the group is refused |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, the dots tell up from down, the cards read the collector, only through its site; Kanidm's app list sends the browser home, its other pages pass through; both it and the sign-in page get the pixel look, a random background and crab, and a switch for a plain one |
-| `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
+| `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back, a host locked by another deploy is left alone |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write and is named by its address, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
 | `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
@@ -191,6 +191,14 @@ A switch:
 5. if nothing new failed, cancels the timer. Otherwise it prints the new failures with their journal, switches
    back at once and exits non-zero.
 
+Before step 2 it locks every host of the run, and for a hypervisor the other hypervisors too. Another deploy, from this
+box or another one, then stops and says who has the host. The lock is `/run/homelab-deploy.lock` on the host. It goes
+when the run ends, by itself some time after a run that was killed, and with:
+
+```sh
+homelab-deploy unlock <name>.labs.internal
+```
+
 Units already failed before the switch are reported but don't fail it, so a deploy can fix them. A rollback leaves
 the failed generation in the boot menu, not as the default. Exit codes: 0 healthy, 1 failed and back on the
 previous generation or nothing changed (`status`: a host isn't on the revision or is unreachable), 2 failed and the rollback isn't
@@ -203,9 +211,18 @@ that rollback restarts ceph and incus once more. `--keep-failed` reports failed 
 back.
 
 `status` reads `nixos-version --configuration-revision` over ssh: up to date, behind or ahead of the revision by
-some commits, diverged, dirty (built from an uncommitted tree), or unreachable with ssh's reason. The tool never
-answers a prompt, so a host whose key is not in `known_hosts` yet is `Host key verification failed`: connect to it
-once (`ssh admin@<name>.labs.internal true`) and accept the key.
+some commits, diverged, dirty (built from an uncommitted tree), or unreachable with ssh's reason.
+
+The hosts' public keys are in `modules/system/deploy/host-keys.json` (`homelab.deploy.hostKey`). A host that is in it
+must have that key. For another one the box keeps the key that it meets first, and refuses it when it changes. Add the
+hosts that this box knows, and look at the change before you commit it:
+
+```sh
+homelab-deploy host-keys > /tmp/host-keys.json
+mv /tmp/host-keys.json modules/system/deploy/host-keys.json && git diff modules/system/deploy
+```
+
+A host that you install again has a new key: change its line too.
 
 `nixos-rebuild` works as before, without the checks:
 

@@ -117,7 +117,8 @@ The router gives it that name, and lets the edge reach the ports it publishes, a
 homelab-router apply
 ```
 
-From then on it deploys like every VM, at `<name>.labs.internal` (README.md, Install and deploy):
+From then on it deploys like every VM, at `<name>.labs.internal`. Put its public host key in
+`modules/system/deploy/host-keys.json`, so that deploys take no other machine for it (README.md, Install and deploy):
 
 ```sh
 homelab-deploy switch <name>
