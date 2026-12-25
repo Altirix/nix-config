@@ -208,7 +208,8 @@ On the router (Altirix/Mikrotik), by address: `labs: logs in` (the edge, mgmt, h
 through `nix-config: labs: edge to monitoring`, which `homelab-router apply` makes from the edge's `monitoring` and `mcp` sites (`9427` and `8119`),
 with the name `monitoring.labs.internal` ([router README](../../networking/router/README.md)). Metrics use the same
 ports, so the rules stay as they are. `labs: monitoring to ntfy` (`10.100.0.11` to
-`10.0.0.1`, TCP `443`) and `labs: monitoring polls contexthole` (to `10.100.4.10`, TCP `9100`) are the VM's ways out, both for alerts. Anyone on home can read every log (MCP calls'
+`10.0.0.1`, TCP `443`) and `nix-config: labs: monitoring to contexthole` (`9100`, from `homelab.dials`) are the VM's
+ways out, both for alerts. Anyone on home can read every log (MCP calls'
 arguments included) at `/select/`: narrow `labs: home reads logs` to the machines that need it if that's too wide.
 
 ### SNMP
@@ -230,8 +231,9 @@ On the router, with the same two passwords:
 ```
 /snmp community add name=monitoring security=private authentication-protocol=SHA1 authentication-password=<auth> encryption-protocol=AES encryption-password=<priv> addresses=10.100.0.11/32 read-access=yes write-access=no
 /snmp set enabled=yes
-/ip firewall filter add chain=input action=accept protocol=udp dst-port=161 src-address=10.100.0.11 comment="labs: monitoring polls router" place-before=<the input drop rule>
 ```
+
+The rule is in Altirix/Mikrotik.
 
 Remove or disable the `public` community if it is there (`/snmp community print`).
 

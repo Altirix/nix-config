@@ -7,12 +7,14 @@
   ssh = "admin@10.10.0.1";
 
   export = {
-    # Secrets that `/export hide-sensitive` leaves in: RouterOS only hides the fields it knows as secret, and a key
-    # inside a URL is an ordinary value. What matches `secret` right after `before` becomes REDACTED. Both are
+    # What `/export hide-sensitive` leaves in and a repo must not hold: RouterOS only hides the fields it knows as
+    # secret, and a key inside a URL is an ordinary value. What matches `secret` right after `before` becomes REDACTED. Both are
     # extended regular expressions, without `#` and without groups.
     redact = [
       # The ThreatFox adlist: the account's auth key is a part of the path.
       { before = "threatfox-api\\.abuse\\.ch/v2/files/exports/"; secret = "[^/\"]+"; }
+      # The header names the router. Its DDNS name is made from it, and that finds the house.
+      { before = "^. serial number = "; secret = "[0-9A-Za-z]+"; }
     ];
     # The files that `homelab-router backup` writes in a clone of Altirix/Mikrotik: the export without its secrets,
     # and the export with them, which sops encrypts with the key that the clone's .sops.yaml names.

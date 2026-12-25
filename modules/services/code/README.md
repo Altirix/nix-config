@@ -33,7 +33,7 @@ T3 Code asks every new browser or app for a pairing token, also behind the Kanid
 | Rule | Why |
 | --- | --- |
 | `labs: edge to dev` (80) | The site. `homelab-router apply` makes it |
-| `labs: dev to llm` (4000) | delegate-mcp to Bifrost. Add it by hand (Altirix/Mikrotik), see `modules/services/bifrost/README.md` |
+| `nix-config: labs: dev to llm` (4000) | delegate-mcp to Bifrost. `homelab-router apply` makes it from `homelab.dials` |
 | home to the agents zone on http (80) | The app at home. The zone policy has it already |
 
 The agents also need the internet (their providers, git remotes, package registries). The agents zone goes out like
