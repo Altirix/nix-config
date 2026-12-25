@@ -69,7 +69,7 @@ CI has two workflows. Both end in a job named `checks-passed`, which fails when 
 | Workflow | Runs on | Does | Time |
 |---|---|---|---|
 | `checks.yml` | each pull request | evaluates every host and check, builds the checks in `.github/ci.json` `quick` | a few minutes |
-| `release.yml` | each push to `main`; by hand on a branch | builds every check in `tests/default.nix` and each host's system, each in its own job, and pushes what built to the cache | under an hour from the cache |
+| `release.yml` | each push to `main`; by hand on a branch | builds every check in `tests/default.nix` and each host's system, each in its own job. On `main` it pushes what built to the cache | under an hour from the cache |
 
 A pull request runs only the fast checks. A VM test or a host build that fails, fails on `main`. To run everything
 before a merge, start `release.yml` on the branch:
@@ -79,6 +79,9 @@ gh workflow run release.yml --ref <branch>
 ```
 
 The flake.lock pull request starts `release.yml` itself.
+
+A run on a branch pulls from the cache and pushes nothing to it. A failed push is a warning, the job keeps the result
+of its build.
 
 In `release.yml`, an aarch64 host builds on an arm runner. A host with `homelab.ci.build = false` is not built
 (andromeda: its vGPU zip is added by hand). Each host's job summary shows what changed in its system against `main`
