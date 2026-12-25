@@ -1,3 +1,5 @@
+{ nodes, ... }:
+
 {
   # MCP servers for agents, each on its own port: the ones holding tokens, keys or data, and the low-risk ones. Those
   # taking untrusted web input are on mcp-web (modules/services/mcp/README.md, Where servers run). Presets are in
@@ -29,6 +31,9 @@
     # The router's config, read-only: a copy of its export without secrets (modules/networking/router/README.md).
     router = { enable = true; public = true; profile = "lab"; };
   };
+
+  # The paperless server reads its API port (modules/services/mcp/servers/paperless.nix).
+  homelab.dials.paperless = [ nodes.paperless.config.homelab.paperless.apiPort ];
 
   # KiCad moved to mcp-sandbox's Switchboard (hosts/virtual/mcp-sandbox). The relay below pushes its sessions' branches.
   homelab.vm = {

@@ -202,7 +202,8 @@ that is a part of a URL, a comment or a script is an ordinary value, and stays i
 | `before` | The text in front of the secret. It stays. |
 | `secret` | The secret. `REDACTED` replaces it. |
 
-The list has one entry now: the auth key in the URL of the ThreatFox DNS adlist.
+The list has two entries now: the auth key in the URL of the ThreatFox DNS adlist, and the serial number in the
+export's header, which the router's DDNS name is made from.
 
 `homelab-router export` prints the same export, without the copy to the VM.
 
