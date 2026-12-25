@@ -186,46 +186,63 @@ and no success yet is `BackupNever` after 36 hours (`homelab_backup_enabled`). A
 
 ## Restoring
 
-On the host, or a fresh install of it (deploy it first, with backups on, so `restic-offsite` and the secrets are
-there). `restic-offsite snapshots` lists what there is, `latest` or a snapshot's id picks one. `tests/backup.nix`
-runs these steps for Part-DB.
+On the host, or a fresh install of it. Deploy a fresh one first, with backups on, so `restic-offsite` and the secrets
+are there. `restic-offsite snapshots` lists what there is, `latest` or a snapshot's id picks one.
 
-```sh
-sudo restic-offsite restore latest --target /                         # every path, in place
-sudo restic-offsite restore latest --target /tmp/r --include /var/lib/paperless   # or one, beside the live one
-```
+1. **Stop the service.** It must not write while its files come back, and an open connection keeps its database from
+   being dropped.
+2. **Get the files back.**
 
-Then, per kind of data, with the service stopped:
+   ```sh
+   sudo restic-offsite restore latest --target /                         # every path, in place
+   sudo restic-offsite restore latest --target /tmp/r --include /var/lib/paperless   # or one, beside the live one
+   ```
 
-- **PostgreSQL** (partdb, paperless, inventree, balance). The dump recreates the database, so drop the one there
-  first. Part-DB's below; Paperless stops `paperless-web paperless-task-queue paperless-scheduler paperless-consumer`,
-  InvenTree `inventree-server inventree-qcluster`, Balance `balance-api balance-worker`:
+3. **Give them to the service's user.** restic restores the user ids of the old machine. NixOS hands most of them out in
+   the order it first saw the users, so on a fresh install the same user can have another id and can't read its files.
+4. **Load the database** from its dump, below.
+5. **Start the service.** A release newer than the backup migrates the database now.
+
+| Host | Stop and start | Give back | Load |
+|---|---|---|---|
+| `partdb` | `phpfpm-part-db part-db-migrate` | - | PostgreSQL `part-db` |
+| `paperless` | `paperless-mcp-user.timer paperless-web paperless-task-queue paperless-scheduler paperless-consumer` | - (its id is fixed) | PostgreSQL `paperless` |
+| `balance` | `balance-api balance-worker balance-migrate` | `chown -R balance:balance /var/lib/balance` | PostgreSQL `balance` |
+| `balance`, Finance | `finance-api` | - | PostgreSQL `finance`. Its key for the provider keys is in sops, not in the backup |
+| `inventree` | `inventree-server inventree-qcluster` | `chown -R inventree:inventree /var/lib/inventree` | PostgreSQL `inventree` |
+| `auth` | `kanidm` | `chown -R kanidm:kanidm /var/lib/kanidm` | Kanidm |
+| `dls` | `fastapi-dls` | - (systemd does it) | SQLite |
+
+The checks `backup` (Part-DB) and `restore-paperless`, `restore-kanidm`, `restore-balance` run these steps, the last
+three from a lost machine onto a fresh one. The others are not tested.
+
+- **PostgreSQL**: the dump makes the database again, so drop the one there first.
 
   ```sh
-  sudo systemctl stop phpfpm-part-db
-  sudo -u postgres dropdb part-db
-  sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres -f /var/backup/postgresql/part-db.sql
-  sudo systemctl start phpfpm-part-db
+  sudo systemctl stop balance-api balance-worker balance-migrate
+  sudo restic-offsite restore latest --target /
+  sudo chown -R balance:balance /var/lib/balance
+  sudo -u postgres dropdb balance
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres -f /var/backup/postgresql/balance.sql
+  sudo systemctl start balance-api balance-worker
   ```
 
-  Files (`/var/lib/paperless`, `/var/lib/inventree`, `/var/lib/balance/files`) come back with the restore, owned as
-  they were.
 - **SQLite** (dls): copy the dump over the live database and drop its `-wal` and `-shm`. dls is a DynamicUser
-  service: `systemctl stop fastapi-dls`, copy to `/var/lib/private/fastapi-dls/db.sqlite`, start it, its owner is
-  set again.
-- **Kanidm** (auth): its own restore, from one of the online backups:
+  service: copy to `/var/lib/private/fastapi-dls/db.sqlite`, start it, its owner is set again.
+- **Kanidm** (auth): its own restore, from one of its online backups. The passwords, passkeys and ids of the people come
+  back with it. Pick the newest file from the snapshot: a fresh install makes backups of its own there, at 22:00.
 
   ```sh
   sudo systemctl stop kanidm
-  # The binary and config its unit runs with.
-  kanidmd=$(systemctl cat kanidm | grep -o '/nix/store/[^ ]*/bin/kanidmd' | head -1)
-  config=$(systemctl cat kanidm | grep -o '/nix/store/[^ ]*-server.toml' | head -1)
-  sudo -u kanidm "$kanidmd" database restore -c "$config" /var/lib/kanidm/backups/<newest>.json
+  sudo restic-offsite restore latest --target /
+  sudo chown -R kanidm:kanidm /var/lib/kanidm
+  sudo ls -l /var/lib/kanidm/backups
+  sudo -u kanidm kanidmd database restore -c /etc/kanidm/server.toml /var/lib/kanidm/backups/backup-<newest>.json.gz
   sudo systemctl start kanidm
   ```
 
   Its TLS key and the clients' secrets are in sops, not in the backup.
 - **Plain files** (ionos-de's `/var/www`, mcp-data's memory graph): the restore is all there is, restart the service.
 
-A restore that matters is one you've tried: run one into `/tmp` now and then, `restic check` only proves the
-repository is whole.
+The checks prove the steps, not your repository, and `restic check` only proves that it is whole. So restore one host's
+snapshot into `/tmp` now and then.
