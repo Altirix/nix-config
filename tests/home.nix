@@ -2,9 +2,10 @@ self:
 { lib, pkgs, ... }:
 
 # modules/services/home and the sso gateway's landing as ionos-de runs them, reached from `client`: the start page has
-# a tile for each https site but those turned off, a site's links in a group of its own, cards that read the collector, and is reached only through
-# its site. Kanidm's list of apps sends the browser to the start page, its other pages pass through. `auth` stands in
-# for Kanidm and for the collector's query port.
+# a tile for each https site but those turned off, a site's links in a group of its own, cards that read the collector,
+# and is reached only through its site. Kanidm's list of apps sends the browser to the start page, its other pages pass
+# through, but for its stylesheet and switch, which are the pixel look's. `auth` stands in for Kanidm and for the
+# collector's query port.
 let
   names = [ "home.test" "auth.test" "app.test" "hidden.test" ];
 in
@@ -19,6 +20,7 @@ in
         ../modules/services/web
         ../modules/services/sso/gateway.nix
         ../modules/services/home
+        ../modules/services/look
       ];
       # As on the real host: modules/packages.nix.
       _module.args.homelabPackages = self.inputs.nix-packages.packages.x86_64-linux;
@@ -106,6 +108,10 @@ in
         virtualHosts.kanidm = {
           listen = [{ addr = "0.0.0.0"; port = 8080; }];
           locations."/".return = "200 kanidm";
+          locations."/ui/oauth2" = {
+            return = "200 '<html><head></head><body></body></html>'";
+            extraConfig = "default_type text/html;";
+          };
         };
         # One series for any query, one alert.
         virtualHosts.query = {
@@ -134,6 +140,7 @@ in
 
   testScript = { nodes, ... }: ''
     import json
+    import re
     from urllib.parse import urlencode
 
     port = ${toString nodes.edge.homelab.home.port}
@@ -212,5 +219,31 @@ in
             assert status == 200 and body.strip() == "kanidm", (path, status, body)
             auth.succeed(f"grep -qF 'GET {path} ' /var/log/nginx/access.log")
         auth.fail("grep -qF 'GET /ui/apps ' /var/log/nginx/access.log")
+
+    with subtest("look: Kanidm's stylesheet is the theme's, and every file it names is there"):
+        status, headers, css = get("https://auth.test/pkg/override.css")
+        assert status == 200 and "content-type: text/css" in headers, (status, headers)
+        paths = set(re.findall(r'url\("(/look/[^"]+)"\)', css))
+        assert {"/look/random/background.css", "/look/random/crab.png"} <= paths, paths
+        for path in sorted(paths):
+            status = client.succeed(f"curl -ksS -o /tmp/body -w '%{{http_code}} %{{content_type}}' https://auth.test{path}")
+            assert status in ("200 image/png", "200 text/css", "200 font/woff2"), (path, status)
+        # Another site of the host does not have it.
+        assert get("https://app.test/look/theme.json")[0] == 404
+
+    with subtest("look: the switch keeps the choice and comes back to the same page"):
+        page = "/ui/oauth2?client_id=app&state=a%2Fb"
+        _, _, body = get(f"https://auth.test{page}", "--compressed")
+        assert 'content="pixel"' in body and f'href="/look/set/dark{page}"' in body, body
+        status, headers, _ = get(f"https://auth.test/look/set/dark{page}")
+        assert status == 303 and f"location: {page}".lower() in headers and "set-cookie: look=dark;" in headers, headers
+        assert 'content="dark"' in get(f"https://auth.test{page}", "-b look=dark")[2]
+        # Only ever back to Kanidm's pages.
+        _, headers, _ = get("https://auth.test/look/set/dark//evil.test/")
+        assert "location: /\r" in headers or "location: /\n" in headers, headers
+
+    with subtest("look: the crab is a random one"):
+        sums = client.succeed("for i in $(seq 40); do curl -ksS https://auth.test/look/random/crab.png | sha256sum; done")
+        assert len(set(sums.split("\n"))) > 3, sums
   '';
 }

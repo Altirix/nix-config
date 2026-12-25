@@ -26,6 +26,11 @@ in
         the sign-ins of the sites are as before. null keeps the list.
       '';
     };
+    look = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Kanidm's pages in the lab's pixel look (modules/services/look), in place of its own.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -40,8 +45,16 @@ in
       from = [ cfg.server ];
     };
 
+    homelab.look.sites = lib.optional cfg.look site;
+
     services.nginx.virtualHosts.${site} = {
-      extraConfig = builtins.readFile ./config/well-known.conf;
+      # The second is the switch for a plain background, which nginx writes into Kanidm's pages, so they must not come
+      # compressed.
+      extraConfig = builtins.readFile ./config/well-known.conf
+        + lib.optionalString cfg.look "include ${config.homelab.look.package}/nginx/kanidm.conf;\n";
+      locations."/".extraConfig = lib.mkIf cfg.look ''
+        proxy_set_header Accept-Encoding "";
+      '';
       # Kanidm sends a browser to its list of apps after signing in, and when it opens the sign-in page signed in. A
       # page load is redirected, a click in Kanidm's own pages (htmx) is told where to go.
       locations."= /ui/apps".extraConfig = lib.mkIf (cfg.landing != null) ''
@@ -51,6 +64,11 @@ in
         }
         return 302 ${cfg.landing};
       '';
+      # The stylesheet Kanidm loads last, empty in its package and at a path fixed when it is built.
+      locations."= /pkg/override.css" = lib.mkIf cfg.look {
+        alias = "${config.homelab.look.package}/share/pixel-theme/kanidm.css";
+        extraConfig = "expires 5m;";
+      };
     };
 
     homelab.web.sso = {
