@@ -122,7 +122,7 @@ To make or replace the key:
 ## Backups
 
 `homelab.backup` takes the database `balance` and the receipt photos ([backup/README.md](../backup/README.md)). It is
-off until the host turns it on.
+off until the host turns it on. The steps to restore them are [there](../backup/README.md#restoring).
 
 ## Updates
 

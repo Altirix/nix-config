@@ -5,7 +5,7 @@ A cloud container has no KVM, no way into the lab, and a proxy that signs TLS ag
 | Task | Command or note |
 |---|---|
 | Use the lab's cache | Only if the session may reach `cache.peacocks.me`. Read the public key from a `checks` job log (`extra-trusted-public-keys`). Add `--option extra-substituters https://cache.peacocks.me/ci --option extra-trusted-public-keys <key>`. Keep signature checks on. |
-| Run a VM test without KVM | Add `--option system-features "nixos-test kvm benchmark big-parallel"`. It takes about 10 minutes for `balance`. `monitoring` runs into the driver's time limit: start `release.yml` on the branch for it. |
+| Run a VM test without KVM | Add `--option system-features "nixos-test kvm benchmark big-parallel"`. It takes about 10 minutes for `balance`. `monitoring` runs into the driver's time limit: start `release.yml` on the branch for it. A VM must boot within 300 s: at most four at once, so no more than two of the `restore-*` tests together (9 to 20 minutes each). |
 | Memory | Run `nix flake check` and a VM test one after the other, not together. |
 | Try a nix-packages change | `--override-input nix-packages path:<checkout> --no-write-lock-file` |
 | Pin a nix-packages commit | `nix flake lock --override-input nix-packages github:Altirix/nix-packages/<rev>`. It keeps `original`. Pin a commit of `main` before the merge. |
