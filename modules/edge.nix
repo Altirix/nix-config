@@ -1,6 +1,20 @@
 { config, lib, ... }:
 
 # Public-facing hosts outside the lab: a WireGuard tunnel home with NAT and port forwards, web sites in front.
+let
+  inherit (config) homelab;
+  # Units that only ever talk to this host and the internet. What they face is the internet, and the tunnel leads into
+  # the lab, so they get no way there. nginx, agentgateway, the start page and vmagent do reach the lab, by design.
+  internetOnly = lib.optional homelab.cache.enable "atticd"
+    ++ lib.optional homelab.ntfy.enable "ntfy-sh"
+    ++ lib.optional (homelab.ntfy.enable && homelab.ntfy.watchdog.enable) "ntfy-watchdog"
+    ++ lib.optional homelab.status.enable "gatus"
+    ++ lib.optionals homelab.blog.enable [ "caddy" "blog-sync" ]
+    ++ lib.optional homelab.monitoring.probes.enable "prometheus-blackbox-exporter"
+    # They reach the issuer by its public name.
+    ++ lib.optionals homelab.web.enable (map (name: "oauth2-proxy-${name}")
+    (lib.attrNames (lib.filterAttrs (_: s: s.sso != null) homelab.web.sites)));
+in
 {
   imports = [
     ./services/wireguard
@@ -23,6 +37,11 @@
     # Its https sites, checked from here (services/monitoring/probes.nix).
     monitoring.probes.enable = lib.mkDefault true;
   };
+
+  # Every private network, whichever of them the tunnel routes.
+  systemd.services = lib.genAttrs internetOnly (_: {
+    serviceConfig.IPAddressDeny = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7" ];
+  });
 
   networking.nftables.enable = true;
   networking.firewall.enable = true;

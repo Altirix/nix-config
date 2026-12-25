@@ -232,7 +232,7 @@ hub keeps the scope keys.
 | 443 | all | nginx, when a site has `https` |
 | 4180 and up | 127.0.0.1 | oauth2-proxy, one for each `sso` site |
 | 15100 | 127.0.0.1 | agentgateway, for `audit` sites. nginx sends everything here. |
-| 15101 | 127.0.0.1 | agentgateway, for the probe only, with no token check |
+| 15101 | 127.0.0.1 | agentgateway, for the probe only, with no token check. nftables lets only the user `mcp-probe` open it. |
 | 15020 | 127.0.0.1 | agentgateway statistics, for vmagent. Each series has the label `client` (X-MCP-Client) |
 
 ## Probe
@@ -247,7 +247,7 @@ these steps through agentgateway on 127.0.0.1:15101:
 For each `mcpAuth` site, it also sends the hub's check (`hub.check`) a request without a key. The hub answers 401 when
 it is up. Every request to the site needs the hub, so with the hub down the whole site is down.
 
-agentgateway names the client `mcp-probe`. That listener has no token check, and nginx never sends anything to it. A
+agentgateway names the client `mcp-probe`. That listener has no token check. Only the probe's user can open it (`config/probe-port.nft`). A
 Kanidm `sub` is a UUID, a person's name (`sso.names`) may not be `mcp-probe`, and a scope is `scope:<name>`, so no other
 client has that name.
 

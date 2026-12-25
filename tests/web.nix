@@ -61,6 +61,9 @@ in
         setupSecrets.deps = [ "webTestAgeKey" ];
       };
 
+      # As modules/edge.nix, for the probe's listener.
+      networking.nftables.enable = true;
+
       homelab.web = {
         enable = true;
         probe.enable = true;
@@ -282,6 +285,7 @@ in
         )
         edge.succeed("systemctl list-timers mcp-probe.timer | grep -q mcp-probe")
         # Its listener is agentgateway's own, without the sign-in. nginx never sends anything there.
+        edge.fail("${pkgs.curl}/bin/curl -sS -o /dev/null http://127.0.0.1:15101/time/mcp")
         edge.succeed("journalctl -u agentgateway -o cat | grep -q '\"mcp.client\":\"mcp-probe\"'")
 
     with subtest("sso: plain HTTP goes to https"):

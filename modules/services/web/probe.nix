@@ -9,6 +9,9 @@ let
   cfg = config.homelab.web.probe;
   inherit (import ./sites.nix { inherit config lib nodes; }) gatewayRoutes probePort matches authSites;
 
+  # Its own user, for config/probe-port.nft.
+  user = "mcp-probe";
+
   targets = lib.filter (r: r.probe && !lib.any (pattern: matches pattern r.prefix) cfg.exclude) gatewayRoutes;
   # Each mcpAuth site's hub, by its host, else by the check's host and port.
   hubs = lib.mapAttrsToList
@@ -58,7 +61,8 @@ in
           "+${pkgs.coreutils}/bin/install -m 644 ${state} ${textfileDir}/.mcp-probe.prom.tmp"
           "+${pkgs.coreutils}/bin/mv ${textfileDir}/.mcp-probe.prom.tmp ${textfileDir}/mcp-probe.prom"
         ];
-        DynamicUser = true;
+        User = user;
+        Group = user;
         StateDirectory = "mcp-probe";
         ProtectSystem = "strict";
         ProtectHome = true;
@@ -66,10 +70,29 @@ in
         NoNewPrivileges = true;
         CapabilityBoundingSet = "";
         RestrictAddressFamilies = [ "AF_INET" "AF_INET6" ];
+        PrivateTmp = true;
+        RemoveIPC = true;
+        RestrictSUIDSGID = true;
         # Every session it opens ends at once, a run takes seconds. A hung endpoint times out in the script.
         TimeoutStartSec = "5min";
       };
     };
+    users.users.${user} = {
+      isSystemUser = true;
+      group = user;
+    };
+    users.groups.${user} = { };
+
+    networking.nftables.tables.mcp-probe = {
+      family = "inet";
+      content = builtins.replaceStrings [ "@port@" "@user@" ] [ (toString probePort) user ]
+        (builtins.readFile ./config/probe-port.nft);
+    };
+    # The build's ruleset check doesn't have the user.
+    networking.nftables.preCheckRuleset = ''
+      sed 's/"${user}"/root/g' -i ruleset.conf
+    '';
+
     systemd.timers.mcp-probe = {
       wantedBy = [ "timers.target" ];
       timerConfig = {
