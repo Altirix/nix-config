@@ -1,4 +1,6 @@
 # The lab's SSO (modules/services/sso), at auth.peacocks.me through the edge.
+{ lib, nodes, ... }:
+
 {
   system.stateVersion = "26.05";
 
@@ -32,7 +34,9 @@
       displayName = "Altirix";
       # mcp_users: Kanidm sign-in for MCP (Claude's connectors and Claude Code). What it opens is set on Switchboard's
       # Scopes page, for the user's Kanidm id.
-      groups = [ "web_users" "balance_users" "finance_users" "switchboard_admins" "mcp_users" ];
+      groups = [ "web_users" "balance_users" "finance_users" "switchboard_admins" "mcp_users" ]
+        # The group exists once its site does (modules/services/deploy-page/README.md, Set up).
+        ++ lib.optional nodes.deploy.config.homelab.deployPage.ready "deploy_admins";
       # The Kanidm id (`kanidm person get altirix`, after deploying auth), so the MCP logs show the name.
       # uuid = "<id>";
     };

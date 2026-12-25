@@ -7,6 +7,8 @@
 let
   cfg = config.homelab.deploy;
   inherit (lib) mkOption types;
+  # The deployment page's key, made once (modules/services/deploy-page/README.md, Set up). No host trusts it before.
+  pageKey = ./page.pub;
 in
 {
   options.homelab.deploy = {
@@ -40,12 +42,24 @@ in
       '';
     };
 
+    page = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        The deployment page (modules/services/deploy-page) may deploy this host: its key opens `admin` here. Off for a
+        host whose values are in another flake, which a deploy from this repository would take away.
+      '';
+    };
+
     settleTimeout = mkOption {
       type = types.ints.positive;
       default = 120;
       description = "Seconds the deploy waits for systemd's job queue to empty after the switch before calling it failed.";
     };
   };
+
+  config.users.users.admin.openssh.authorizedKeys.keys = lib.mkIf (cfg.page && cfg.host != null && builtins.pathExists pageKey)
+    [ "restrict ${lib.trim (builtins.readFile pageKey)}" ];
 
   # The switch and the checks both happen inside rollbackAfter, a host that rolls back while the deploy is still
   # checking it would look like a failed deploy.

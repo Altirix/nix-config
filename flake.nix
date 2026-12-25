@@ -36,6 +36,13 @@
       url = "github:Altirix/web";
       flake = false;
     };
+    # The deployment page and its module (modules/services/deploy-page). It runs this repository's own homelab-deploy, its
+    # tests check against that script when the page is built.
+    deploy-page = {
+      url = "github:Altirix/deploy-page";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.nix-config.follows = "";
+    };
     # Shared agent instructions, skills and the enhance-prompt hook (modules/system/agents).
     # Generic, no secrets: the keys it uses are in this repo's sops files.
     agent-config = {
