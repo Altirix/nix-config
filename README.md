@@ -109,7 +109,7 @@ before the push, or on a branch against where it left `main`.
 | `mcp`, `rea`, `playwright` | the MCP servers, REA and KiCad, and the playwrights on a remote runner, in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: MCP auth (Kanidm tokens, scope keys), `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
-| `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, and someone outside the group is refused |
+| `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, someone outside the group is refused, and so is a group that the config no longer names |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, the dots tell up from down, the cards read the collector, only through its site; Kanidm's app list sends the browser home, its other pages pass through; both it and the sign-in page get the pixel look, a random background and crab, and a switch for a plain one |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |

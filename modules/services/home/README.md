@@ -21,8 +21,8 @@ https site of the host. The site in front signs you in through Kanidm, and signi
 ## Cards
 
 The host asks the collector's query port ([monitoring README](../monitoring/README.md#ports)), the browser only the
-host. On ionos-de that is the router rule that Grafana's site has already. Anyone who may open the page sees the cards:
-the same group as Grafana (`web_users`).
+host. On ionos-de that is the router rule that Grafana's site has already. Anyone who may open the page (`web_users`)
+sees the cards, also without access to Grafana (`monitoring_users`).
 
 | Card | Shows | Source |
 |---|---|---|
