@@ -1,0 +1,5 @@
+# The probe's listener on agentgateway asks for no sign-in: only the probe's own user opens it.
+chain output {
+  type filter hook output priority filter; policy accept;
+  oifname "lo" tcp dport @port@ meta skuid != "@user@" reject with tcp reset
+}
