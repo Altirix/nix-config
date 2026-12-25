@@ -31,8 +31,9 @@ with subtest("a backup dumps first and lands in the host's own repository"):
     assert f"/var/backup/sqlite{demo}/demo.db" in files, files
     assert f"{demo}/settings.txt" in files and f"{demo}/demo.db" not in files, files
     backup.succeed("test -e /var/lib/restic/machine/config")
-    # When it finished, for BackupStale.
+    # That backups are on, for BackupNever, and when it finished, for BackupStale.
     machine.succeed(
+        "grep -qx 'homelab_backup_enabled 1' /var/lib/node-exporter-textfile/restic-enabled.prom",
         "grep -q '^restic_last_success_timestamp_seconds{restic_job=\"offsite\"} [0-9]' /var/lib/node-exporter-textfile/restic-offsite.prom"
     )
 
