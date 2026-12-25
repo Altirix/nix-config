@@ -19,6 +19,10 @@
     "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/inventree.svg",
     "hash": "sha256-mOb/cv7O2VgXTMIGgDxE2QTONDpq3RJmY5yJIkFYHfc="
   },
+  "immich.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/immich.svg",
+    "hash": "sha256-pdSkOJnmP/x+lyRgNPf2PN/cQQqoA8VxPVRSkGAcTYk="
+  },
   "part-db.svg": {
     "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/part-db.svg",
     "hash": "sha256-AiKc078uemTmGBHyEXcl/sW88ypbL5MzEaMFzo9cmk4="

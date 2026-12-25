@@ -385,6 +385,7 @@ It is as old as the last copy.
 |---|---|---|
 | `auth` | Passkeys and passwords. People, groups and clients come back from this repo, but people get new ids | A new sign-in link for each person ([sso README](../modules/services/sso/README.md#set-up), step 4). Put the new ids in Switchboard's scopes. Balance and Finance can take a person for a new one |
 | `balance` | Every group, expense and receipt photo, all of Finance | Nothing brings them back |
+| `immich` | Not on a hypervisor: it is on the storage server | |
 | `paperless` | Every document and tag | Import the originals again, if you still have them |
 | `partdb`, `inventree` | The parts, stock and attachments | Enter them again |
 | `llm` | Open WebUI's accounts, chats and uploads | |

@@ -3,12 +3,11 @@
 [Immich](https://immich.app) keeps the photos and videos of people's phones, with an app that uploads them by itself, and
 finds them again by date, place, face or what is in them.
 
-`homelab.immich` is the module. No host has it on yet: its VM, `immich`, waits for the storage server
-([shares README](../shares/README.md)).
-
 | Part | Where |
 |---|---|
-| Photos, videos, thumbnails, database dumps | `homelab.immich.media`, a mount of its own: a share of the storage server, on its hard disks |
+| Host | `hosts/virtual/immich`, `10.100.2.30`, apps zone, on the storage server `baikal` |
+| Address | `https://photos.peacocks.me`, the site `immich` in `hosts/edge/ionos-de/services.nix` |
+| Photos, videos, thumbnails, database dumps | `/srv/photos`, the share `photos` of the storage server, on its hard disks. It may use 8 TB |
 | Database (PostgreSQL), search and face models | The VM's own disk, on SSDs |
 | Way in | Port 80 (nginx), published for the edge |
 | Sign-in | Kanidm, in Immich itself. The site has no sign-in at the edge, because the phone app could not pass it |
@@ -45,6 +44,31 @@ At its first start, and after some updates, Immich first imports the names of th
 
 Immich connects to `auth.<domain>` for the sign-in, and to `huggingface.co` for the models, once for each. The map in a
 browser or in the app loads its tiles from `tiles.immich.cloud`.
+
+## Set up
+
+The storage server runs first ([shares README](../shares/README.md#set-up-a-storage-server)).
+
+1. Point an A record for `photos.peacocks.me` at the VPS.
+2. Make the VM's host key and the secret of its Kanidm client, on the WSL box:
+
+   ```sh
+   mkdir -p ~/immich-host/etc/ssh
+   ssh-keygen -q -t ed25519 -N "" -C root@immich -f ~/immich-host/etc/ssh/ssh_host_ed25519_key
+   age=$(nix run nixpkgs#ssh-to-age -- -i ~/immich-host/etc/ssh/ssh_host_ed25519_key.pub)
+   sed -i "s/IMMICH_VM_AGE_KEY/$age/" .sops.yaml
+   printf 'immich: "%s"\n' "$(openssl rand -hex 32)" |
+     sops encrypt --input-type yaml --output-type yaml --filename-override secrets/immich.yaml /dev/stdin > ~/immich-host/immich.yaml
+   mv ~/immich-host/immich.yaml secrets/immich.yaml
+   git add .sops.yaml secrets/immich.yaml
+   ```
+
+3. Deploy `baikal`. It makes the share and the VM's profile.
+4. Install the VM on `baikal` ([hosts/README.md](../../../hosts/README.md#add-a-vm)), with the pool `fast` for `ceph` and
+   `--extra-files ~/immich-host`. Then delete `~/immich-host`.
+5. Run `homelab-router apply`, then deploy `auth` and `ionos-de`.
+6. Open the address and sign in, as a member of `immich_admins` the first time.
+7. In the phone app, the server is `https://photos.peacocks.me`. Sign in, then choose the albums to back up.
 
 ## The Kanidm client
 

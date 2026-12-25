@@ -24,6 +24,7 @@ edge/ionos-de/             public-facing VPS
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
                            (auth.peacocks.me), mcp.peacocks.me (Kanidm or scope keys), home, monitoring, parts, inventree, docs,
                            chat, code and switchboard (Kanidm sign-in), finance.peacocks.me (its own Kanidm sign-in),
+                           photos.peacocks.me (its own Kanidm sign-in),
                            balance.peacocks.me (its groups' own links), status.peacocks.me (public),
                            cache.peacocks.me (attic, modules/services/cache/README.md), ntfy.peacocks.me (alerts,
                            modules/services/ntfy/README.md)
@@ -39,6 +40,7 @@ virtual/contexthole/       the dashboard of the ContextHole trap, closed in both
 virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/github-mirror/     a copy of the GitHub repos, on the storage server (see modules/services/github-mirror/README.md)
+virtual/immich/            Immich, phone photos (photos.peacocks.me, its own Kanidm sign-in), on the storage server (see modules/services/immich/README.md)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
 virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
 virtual/monitoring/        logs, metrics, Grafana and alerts of every host (monitoring.peacocks.me, see modules/services/monitoring/README.md)

@@ -24,9 +24,22 @@
       title = "Finance";
       url = "https://finance.peacocks.me";
       redirectPath = "/v1/session/callback";
-      groups = [ "finance_users" ];
+      groups = [ "finance_users" "immich_users" "immich_admins" ];
       scopes = [ "openid" "groups" ];
       secretsFile = ../../../secrets/balance-sso.yaml;
+    };
+    # Immich (modules/services/immich).
+    apps.immich = {
+      title = "Photos";
+      url = "https://photos.peacocks.me";
+      redirectPath = "/auth/login";
+      # The phone app.
+      extraRedirects = [ "app.immich:///oauth-callback" ];
+      groups = [ "immich_users" ];
+      scopes = [ "openid" "email" "profile" ];
+      claims.immich_role.immich_admins = "admin";
+      shortUsername = true;
+      secretsFile = ../../../secrets/immich.yaml;
     };
     people.altirix = {
       displayName = "Altirix";
