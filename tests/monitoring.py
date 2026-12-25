@@ -93,7 +93,7 @@ with subtest("a sender can write, never read"):
         assert status == "404", (path, status)
 
 with subtest("the collector names a sender by its address, whatever name it claims"):
-    def metric(name):
+    def labels_of(name):
         """The labels of each series with this name."""
         out = collector.succeed(f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={name}")
         return [r["metric"] for r in json.loads(out)["data"]["result"]]
@@ -138,8 +138,8 @@ with subtest("the collector names a sender by its address, whatever name it clai
         "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query=forged_metric | grep -q forged_metric",
         timeout=120,
     )
-    assert metric("forged_metric") == [{"__name__": "forged_metric", "instance": "sender"}], metric("forged_metric")
-    assert metric("'forged_metric{instance=\"collector\"}'") == [], metric("forged_metric")
+    assert labels_of("forged_metric") == [{"__name__": "forged_metric", "instance": "sender"}], labels_of("forged_metric")
+    assert labels_of("'forged_metric{instance=\"collector\"}'") == [], labels_of("forged_metric")
 
     # The collector's own vmagent names what it polls: the router, the honeypot.
     collector.succeed(
