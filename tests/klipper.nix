@@ -8,7 +8,8 @@ self:
 let
   firmware = pkgs.klipper-firmware.override {
     mcu = "linux";
-    firmwareConfig = pkgs.writeText "klipper-linux.config" "CONFIG_MACH_LINUX=y\n";
+    # A file of the repo: the package reads it during the evaluation.
+    firmwareConfig = ./klipper-linux.config;
   };
 
   labs = { config, ... }: {
