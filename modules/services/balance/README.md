@@ -129,8 +129,9 @@ off until the host turns it on.
 A new Balance commit comes to nix-packages first. The weekly lock update brings it here.
 
 The migrations run before the API starts. They only go forward. After a rollback, the old code runs on the new
-schema. This includes the rollback of `homelab-deploy`. Make a dump before an update that has new migrations:
+schema. This includes the rollback of `homelab-deploy`.
 
-```sh
-ssh admin@balance.labs.internal 'sudo -u postgres pg_dump -C balance > balance.sql'
-```
+Before an update that has new migrations, `balance-backup-migrate` dumps the database to `/var/backup/balance` on the
+host. If the dump fails, the update continues. "Upgrades and rollbacks" in the
+[README of the module](https://github.com/Altirix/nix-packages/blob/main/balance/README.md#upgrades-and-rollbacks) tells
+how to put a dump back.
