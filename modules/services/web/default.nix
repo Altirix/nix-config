@@ -115,7 +115,8 @@ in
                   path = if gateway then prefix else (parse url).path;
                   inherit (limits) timeout;
                 }
-                  + lib.optionalString (s.mcpAuth != null) (builtins.readFile ./config/mcp-challenge.conf)
+                  + lib.optionalString (s.mcpAuth != null)
+                  (builtins.readFile ./config/mcp-challenge.conf + builtins.readFile ./config/client-rate.conf)
                   + lib.optionalString (limits.maxBodySize != null)
                   "client_max_body_size ${limits.maxBodySize};\n"
                   # The client's name for MCP servers that read it (Switchboard): the signed-in user. agentgateway sets
@@ -140,7 +141,8 @@ in
               '';
             })
             (s.locations // combinedLimits s));
-          extraConfig = lib.optionalString (s.sso != null) "access_log ${accessLog} edge_user;\n"
+          extraConfig = lib.optionalString s.https (builtins.readFile ./config/hsts.conf)
+            + lib.optionalString (s.sso != null) "access_log ${accessLog} edge_user;\n"
             + lib.optionalString (s.sso != null) (snippet "sso-server.conf" { proxy = proxyAddress name; })
             + lib.optionalString (s.maxBodySize != null) "client_max_body_size ${s.maxBodySize};\n";
         })
@@ -169,7 +171,8 @@ in
       commonHttpConfig = builtins.readFile ./config/access-log.conf + ''
         access_log ${accessLog} edge;
       '' + builtins.readFile ./config/upgrade-map.conf
-        + lib.optionalString (authSites != { }) (builtins.readFile ./config/mcp-challenge-map.conf)
+        + lib.optionalString (authSites != { })
+        (builtins.readFile ./config/mcp-challenge-map.conf + builtins.readFile ./config/client-rate-zone.conf)
         + lib.optionalString (ssoSites != { }) (builtins.readFile ./config/access-log-user.conf);
     };
 

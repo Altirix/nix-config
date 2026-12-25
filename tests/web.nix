@@ -20,6 +20,8 @@ let
     }
     (builtins.readFile ./web-secrets.sh);
 
+  quietAddress = "192.168.1.200";
+
   names = [ "pub.test" "app.test" "tools.test" ];
 
   initialize = pkgs.writeText "initialize.json" (builtins.toJSON {
@@ -153,6 +155,8 @@ in
     client = { nodes, ... }: {
       environment.systemPackages = [ pkgs.curl ];
       networking.hosts.${nodes.edge.networking.primaryIPAddress} = names;
+      # A second address, for a client that is not the noisy one. Last, so requests come from the first by default.
+      networking.interfaces.eth1.ipv4.addresses = lib.mkAfter [{ address = quietAddress; prefixLength = 24; }];
     };
   };
 
@@ -281,6 +285,20 @@ in
         assert get("https://tools.test/time/mcp", f"{bearer(user)} --data @/tmp/big")[0] == 413
         edge.succeed("grep -q 'proxy_read_timeout 2m;' $(systemctl cat nginx | grep -o '/nix/store/[^ ]*nginx.conf' | head -n 1)")
 
+    with subtest("limits: an address with many bad tokens is cut off, another one is served"):
+        # On one connection, as fast as the edge answers.
+        client.succeed("yes 'url = \"https://tools.test/files/noisy\"\noutput = \"/dev/null\"' | head -n 1000 > /tmp/noisy")
+        codes = client.succeed(f"curl -ksS -Z --parallel-max 50 -K /tmp/noisy -w '%{{http_code}}\\n' {bearer('not-a-token')}").split()
+        print({c: codes.count(c) for c in set(codes)})
+        assert len(codes) == 500 and set(codes) == {"401", "429"} and codes.count("401") >= 100, codes
+        quiet = "--interface ${quietAddress}"
+        assert get("https://tools.test/files/a.txt", quiet, bearer(user))[0] == 200
+        # Another address still gets the hub's own answer to a bad token.
+        assert get("https://tools.test/files/a.txt", quiet, bearer("not-a-token"))[0] == 401
+        # Every 429 came from nginx, the hub never saw those requests.
+        asked = int(backend.succeed("grep -cx /files/noisy /var/log/nginx/scope.log"))
+        assert asked == codes.count("401"), (asked, codes.count("401"))
+
     with subtest("probe: every audited endpoint lists its tools, and each hub answers, as Prometheus text"):
         edge.succeed("systemctl start mcp-probe.service")
         print(edge.succeed("cat /var/lib/mcp-probe/mcp.prom"))
@@ -294,6 +312,17 @@ in
         # Its listener is agentgateway's own, without the sign-in. nginx never sends anything there.
         edge.fail("${pkgs.curl}/bin/curl -sS -o /dev/null http://127.0.0.1:15101/time/mcp")
         edge.succeed("journalctl -u agentgateway -o cat | grep -q '\"mcp.client\":\"mcp-probe\"'")
+
+    with subtest("hsts: once on every answer of an https site, next to a location's own headers"):
+        def hsts():
+            return client.succeed("grep -i '^strict-transport-security:' /tmp/headers || true").strip().lower().splitlines()
+        one = ["strict-transport-security: max-age=86400"]
+        # The backend's site sends its own, which the edge's replaces.
+        assert get("https://tools.test/anything")[0] == 200 and hsts() == one, hsts()
+        assert get("https://tools.test/files/a.txt", "--interface ${quietAddress}")[0] == 401 and hsts() == one, hsts()
+        client.succeed("grep -i '^www-authenticate: Bearer resource_metadata' /tmp/headers")
+        assert get("https://app.test/")[0] == 302 and hsts() == one, hsts()
+        assert get("http://pub.test/anything")[0] == 200 and hsts() == [], hsts()
 
     with subtest("sso: plain HTTP goes to https"):
         status, location, _ = get("http://app.test/private")

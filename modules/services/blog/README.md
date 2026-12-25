@@ -60,5 +60,5 @@ nix flake update web
 3. In Altirix/web, set `url` in `src/config/site.ts` to the same name.
 4. Deploy ionos-de. ACME gets the certificate.
 
-The site sends `Strict-Transport-Security` with `includeSubDomains`. On a domain's root, browsers then ask for https on
-every name under it.
+The site sends `Strict-Transport-Security` with `includeSubDomains`. The edge replaces it with its own, a day and for that
+name only ([web/README.md](../web/README.md), Notes).
