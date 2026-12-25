@@ -38,7 +38,7 @@ token. So the token is only for repos that run here.
 
 ## Set up
 
-1. Add the repos in `hosts/virtual/ci-1/default.nix` (`ci-2` uses the same list), and merge:
+1. The repos are in `hosts/virtual/ci-1/default.nix` (`ci-2` uses the same list). To add one, merge a line there:
 
    ```nix
    homelab.ciRunner.repos.site = "octocat/private-site";
@@ -68,13 +68,14 @@ token. So the token is only for repos that run here.
    ```sh
    ssh admin@ci-1.labs.internal
    sudo install -m 600 /dev/stdin /var/lib/ci-runner/token
-   sudo systemctl start github-runner-site
+   sudo systemctl start github-runner-control-deck github-runner-deploy-page
    ```
 
-6. Check that both runners are there:
+6. Check that each repo has both runners:
 
    ```sh
-   gh api repos/octocat/private-site/actions/runners --jq '.runners[] | [.name, .status] | @tsv'
+   gh api repos/Altirix/deploy-page/actions/runners --jq '.runners[] | [.name, .status] | @tsv'
+   gh api repos/Altirix/BADAPPLE-Magic-Control-Deck/actions/runners --jq '.runners[] | [.name, .status] | @tsv'
    ```
 
 A new token goes in the same way, the next job's registration uses it. GitHub mails before one expires. A repo added
@@ -102,7 +103,7 @@ A job for `lab` waits up to a day when both VMs are off, it does not go to GitHu
 
 ```sh
 systemctl status 'github-runner-*'
-journalctl -u github-runner-site -n 50
+journalctl -u github-runner-deploy-page -n 50
 ```
 
 | In the journal | Why |

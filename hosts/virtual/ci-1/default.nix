@@ -14,6 +14,9 @@
   homelab.ciRunner = {
     enable = true;
     # Private repos only (README.md, Which repos).
-    repos = { };
+    repos = {
+      control-deck = "Altirix/BADAPPLE-Magic-Control-Deck";
+      deploy-page = "Altirix/deploy-page";
+    };
   };
 }
