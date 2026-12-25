@@ -19,8 +19,10 @@ for dir in modules/services/*/; do
   fi
 done
 # modules/services/mcp/mcp-json.nix.
-if ! diff -u .mcp.json "$mcpJson"; then
-  echo '.mcp.json is stale: nix build .#mcp-json && install -m 644 result .mcp.json'
-  exit 1
-fi
+for file in .mcp.json .mcp.web.json; do
+  if ! diff -u "$file" "$mcpJson/$file"; then
+    echo "$file is stale: nix build .#mcp-json && install -m 644 result/.mcp*.json ."
+    exit 1
+  fi
+done
 touch "$out"

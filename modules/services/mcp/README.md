@@ -118,9 +118,9 @@ A scope holds projects (REA, KiCad, the browsers) and profiles (the servers outs
 
 | Profile | Servers | Endpoint of all of them | Kind |
 |---|---|---|---|
-| `web` | context7, fetch, searxng | `/web/mcp` | reads the web |
+| `web` | context7, fetch, searxng, nixos (it reads the public wiki) | `/web/mcp` | reads the web |
 | `hw` | jlcpcb, fdfdb, digikey | `/hw/mcp` | private data (keys) |
-| `docs` | nixos, time, paperless, memory | `/docs/mcp` | private data |
+| `docs` | time, paperless, memory | `/docs/mcp` | private data |
 | `lab` | router (its export, read-only, no secrets) | `/lab/mcp` | private data |
 | `logs` | victorialogs (every log, read-only) | `/logs/mcp` | private data |
 
@@ -157,8 +157,9 @@ curl -i https://mcp.peacocks.me/docs/mcp -H 'Content-Type: application/json' -H 
 curl -i https://mcp.peacocks.me/docs/mcp -H "Authorization: Bearer $SWITCHBOARD_KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 ```
 
-claude.ai: Settings, Connectors, Add custom connector, URL `https://mcp.peacocks.me/docs/mcp` (and `/web/mcp`,
-`/hw/mcp`), OAuth client ID `mcp`, no secret. It signs in with Kanidm.
+claude.ai: Settings, Connectors, Add custom connector, URL `https://mcp.peacocks.me/docs/mcp`, OAuth client ID `mcp`, no
+secret. It signs in with Kanidm. `/web/mcp` and `/hw/mcp` are connectors of their own. Turn on either the web one or
+the private ones in a chat, never both (Two configs).
 
 Claude Code on a laptop, then `/mcp` to sign in:
 
@@ -166,10 +167,31 @@ Claude Code on a laptop, then `/mcp` to sign in:
 claude mcp add --transport http docs https://mcp.peacocks.me/docs/mcp --client-id mcp
 ```
 
-This repo's `.mcp.json` lists the combined endpoints. It is generated (`mcp-json.nix`): after adding or removing a
-profile, run `nix build .#mcp-json && install -m 644 result .mcp.json`. The lint check fails until you do.
+### Two configs
 
-Claude Code cloud sessions read the same `.mcp.json`. They can't sign in, so they use a scope key: in the cloud
+A scope never mixes the web with private data, but a client can hold several scopes at once. Then a page it reads could
+steer its private tools. So this repo has the combined endpoints in two files, and a session loads one:
+
+| File | Profiles | Loaded |
+|---|---|---|
+| `.mcp.json` | `docs`, `hw`, `lab`, `logs` | by Claude Code in this repo |
+| `.mcp.web.json` | `web` | only when asked for, in place of the other |
+
+```sh
+claude --strict-mcp-config --mcp-config .mcp.web.json
+```
+
+This covers the lab's servers only. Claude Code's own WebFetch and WebSearch read the web in any session: refuse them
+in a session that must not.
+
+Both files are generated (`mcp-json.nix`). After adding or removing a profile, run this. The lint check fails until you
+do.
+
+```sh
+nix build .#mcp-json && install -m 644 result/.mcp*.json .
+```
+
+Claude Code cloud sessions read `.mcp.json` too. They can't sign in, so they use a scope key: in the cloud
 environment's settings, allow `mcp.peacocks.me` under Network access, and add the key as a network secret for
 `mcp.peacocks.me`. The agent proxy adds `Authorization: Bearer sbk_...` outside the VM, and the key never reaches
 the session. Check that its calls show up as `mcp.client` `scope:<name>` in ionos-de's agentgateway log
@@ -665,8 +687,8 @@ homelab.mcp.memory.namespaces.boards = { port = 8120; public = true; };
 ```
 
 All of them run as `mcp-memory`. The backup takes the whole folder. A new namespace needs its port in the router's
-`labs: edge to mcp-data` rule, and `nix build .#mcp-json && install -m 644 result .mcp.json` when it is public. A
-namespace is in the default graph's profile.
+`labs: edge to mcp-data` rule, and
+`nix build .#mcp-json && install -m 644 result/.mcp*.json .` when it is public. A namespace is in the default graph's profile.
 
 ## context7 (8104)
 
