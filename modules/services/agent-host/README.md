@@ -46,6 +46,8 @@ agent-run --list
 
 A short run that became long keeps its memory, so it can hold a part of the reserve until it ends.
 
+Files for other sessions go on the share: [agent-share](../agent-share/README.md).
+
 ## Set up
 
 1. Install the VM ([hosts/README.md](../../../hosts/README.md#add-a-vm)), then run `homelab-router apply`. It has no sops

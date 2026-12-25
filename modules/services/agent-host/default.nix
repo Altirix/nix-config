@@ -27,14 +27,14 @@ let
     text = builtins.readFile ./scripts/agent-tidy.sh;
   };
 
-  notes = pkgs.writeText "agent-host-notes" ''
+  notes = pkgs.writeText "agent-host-notes" (''
     This machine is shared by several agent sessions. Run every simulation, test suite and big build through agent-run:
       agent-run --mem 4G -- <command>          under ${toString (cfg.runs.shortSeconds / 60)} minutes, goes before long runs
       agent-run --long --mem 12G -- <command>  anything longer
       agent-run --list                         what runs now
     A run over its --mem is killed. Runs that do not fit wait for their turn.
     Work on your own branch, merge origin's default branch into it often, and push it: only pushed work is safe.
-  '';
+  '' + cfg.notes);
   sessionStart = pkgs.writeShellApplication {
     name = "agent-session-start";
     runtimeInputs = with pkgs; [ git jq coreutils ];
@@ -119,6 +119,11 @@ in
       type = types.ints.positive;
       default = 3;
       description = "Days without a change before a merged worktree is removed.";
+    };
+    notes = mkOption {
+      type = types.lines;
+      default = "";
+      description = "More that each session is told when it starts.";
     };
     packages = mkOption {
       type = types.listOf types.package;

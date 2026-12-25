@@ -10,4 +10,4 @@ ignore = ["E501"]
 # `subtest` and the values the .nix prepends.
 [lint.per-file-ignores]
 "tests/*.py" = ["S101", "S608"]
-"tests/{agent-host,backup,balance,cache,chromebook-slots,ci-runner,code,contexthole,monitoring,sso}.py" = ["F821"]
+"tests/{agent-host,agent-share,backup,balance,cache,chromebook-slots,ci-runner,code,contexthole,monitoring,sso}.py" = ["F821"]

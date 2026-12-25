@@ -23,6 +23,7 @@ in
   code = vmTest (import ./code.nix self);
   ci-runner = vmTest ./ci-runner.nix;
   agent-host = vmTest ./agent-host.nix;
+  agent-share = vmTest ./agent-share.nix;
   router = import ./router.nix { inherit self pkgs; };
   policy = import ./policy.nix { inherit self pkgs; live = pkgs.lib.attrNames chromebooks.nixosConfigurations; };
   lint = import ./lint.nix { inherit self pkgs; mcpJson = self.packages.x86_64-linux.mcp-json; };

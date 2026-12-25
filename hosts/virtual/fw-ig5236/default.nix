@@ -1,6 +1,6 @@
 # Agent sessions for the IG5236 firmware (modules/services/agent-host), steered from claude.ai. One VM per firmware
 # project, so each has its own share of the hypervisor. Nothing unknown runs here: samples go to mcp-sandbox.
-{ pkgs, ... }:
+{ nodes, pkgs, ... }:
 
 {
   system.stateVersion = "26.11";
@@ -35,4 +35,16 @@
       (python3.withPackages (p: [ p.unicorn p.capstone ]))
     ];
   };
+
+  homelab.agentShare.client = {
+    enable = true;
+    server = "fw-store";
+    inherit (nodes.fw-store.config.homelab.labs) address;
+    project = "ig5236";
+  };
+  homelab.agentHost.notes = ''
+    Big generated files that other sessions can use (drive images, save points, long logs) go on the share:
+      agent-share put <file or directory> [name]   and   agent-share list
+    They are read-only there: copy an image before a run that writes to it. Load save points of ig5236 only.
+  '';
 }
