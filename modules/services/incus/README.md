@@ -4,6 +4,9 @@ A cluster across the three hypervisors (`modules/compute.nix`), bootstrapped and
 `scripts/incus-bootstrap.sh` on every member at every start. Networks, pools, projects and profiles are
 cluster-wide, per host keys go in `homelab.incus.members`.
 
+With `homelab.incus.cluster.enable = false` it is a server on its own, for the storage server
+([shares README](../shares/README.md)): no join key, no relay to other members. `ssh <name>.incus` works through that server.
+
 ## ssh into VMs
 
 `ssh <name>.incus` reaches a VM's sshd over vsock, so it works before the VM has a network and is how VMs get

@@ -1,10 +1,11 @@
 # Joins the cluster through any member, or creates it on the seed, then applies the cluster-wide preseed.
-# Env: SERVER_NAME, SEED, PEERS ("ip ..."), SEED_PRESEED, JOIN_PRESEED, PRESEED,
+# Without SEED it is a server on its own: only the preseed and what follows it.
+# Env: SERVER_NAME, SEED (or empty), PEERS ("ip ..."), SEED_PRESEED, JOIN_PRESEED, PRESEED,
 #      CERTIFICATES ("name=path ..."), JOIN_CERT, JOIN_KEY, INSTANCE_PROFILES ("instance=profile,... ..."),
 #      WINDOWS_UNATTEND ("pool volume iso", or empty), METRICS_CERT (path, or empty), METRICS_NAME
 incus admin waitready --timeout 60
 
-if ! incus cluster list > /dev/null 2>&1; then
+if [[ -n $SEED ]] && ! incus cluster list > /dev/null 2>&1; then
   # Separate client config so the join cert never touches root's incus remotes.
   conf=$(mktemp -d)
   trap 'rm -rf "$conf"' EXIT
