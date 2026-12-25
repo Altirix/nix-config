@@ -43,6 +43,9 @@ in
     serviceConfig.IPAddressDeny = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7" ];
   });
 
+  # Compressed swap in memory, as on the VMs (virtual.nix).
+  zramSwap.enable = true;
+
   networking.nftables.enable = true;
   networking.firewall.enable = true;
   networking.useNetworkd = true;

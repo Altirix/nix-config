@@ -47,10 +47,7 @@
         datasets.bulk = {
           mountpoint = "/mnt/bulk";
           mountOptions = [ "nofail" ];
-          options = {
-            recordsize = "1M";
-            logbias = "throughput";
-          };
+          options.recordsize = "1M";
         };
       };
     };
