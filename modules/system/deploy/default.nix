@@ -58,8 +58,9 @@ in
     };
   };
 
-  config.users.users.admin.openssh.authorizedKeys.keys = lib.mkIf (cfg.page && cfg.host != null && builtins.pathExists pageKey)
-    [ "restrict ${lib.trim (builtins.readFile pageKey)}" ];
+  config.users.users = lib.mkIf (cfg.page && cfg.host != null && builtins.pathExists pageKey) {
+    admin.openssh.authorizedKeys.keys = [ "restrict ${lib.trim (builtins.readFile pageKey)}" ];
+  };
 
   # The switch and the checks both happen inside rollbackAfter, a host that rolls back while the deploy is still
   # checking it would look like a failed deploy.

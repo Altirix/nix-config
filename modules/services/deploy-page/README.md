@@ -99,6 +99,22 @@ Look before you deploy anything from the page:
    show no commit there.
 2. Press Compare for one host. It builds the host and changes nothing on it.
 
+## First trial
+
+A branch that changes one file in `/etc` of `dls`, so nothing restarts. Make it from a `main` that has `page.pub`: an older
+one takes the page's key off the host.
+
+```sh
+git switch main && git pull && git switch -c try-trial
+sed -i '/system.stateVersion/a\  environment.etc."trial".text = "a branch";' hosts/virtual/dls/default.nix
+git commit -am "dls: a file to try a trial with" && git push -u origin try-trial
+```
+
+1. Note the commit of `dls` on the page. Under Branches, try `try-trial` on `dls` for 15 minutes.
+2. While it is on, `/etc/trial` is there on `dls`. Do not press anything.
+3. After it, `dls` runs its old commit again, `/etc/trial` is gone, and `systemctl is-active deploy-page-trial.timer`
+   says `inactive`. Delete the branch.
+
 ## When the page is down
 
 The WSL box needs nothing from the page or its VM: it has its own key and its own route to every host.
