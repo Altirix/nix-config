@@ -120,7 +120,8 @@ values: it would stop the dashboard.
 
 ## Set up the dashboard
 
-1. Add the trap zone to the router, in Altirix/Mikrotik. `homelab-router` does not write these rules.
+1. Add the trap zone to the router, in Altirix/Mikrotik. `homelab-router` writes the third, not the
+   others.
 
    | From | To | Rule |
    |---|---|---|
@@ -326,12 +327,8 @@ After a restart ContextHole reads its log first, which can take minutes on a sma
 can send `HoneypotStopped` when the log is large.
 
 Only times and one flag leave the VM (`contexthole-status.timer`, port 9100), never text from the log. Whoever takes
-over the trap can hide that it stopped, by sending signs of life of their own. The router needs one rule, the table in
-Set up the dashboard has it:
-
-```
-/ip firewall filter add chain=forward action=accept protocol=tcp dst-port=9100 src-address=10.100.0.11 dst-address=10.100.4.10 comment="labs: monitoring polls contexthole" place-before=<the labs drop rule>
-```
+over the trap can hide that it stopped, by sending signs of life of their own. The router needs one rule, which
+`homelab-router apply` makes: `nix-config: labs: monitoring to contexthole`.
 
 ## Memory on a 1 GB server
 

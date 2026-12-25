@@ -81,6 +81,6 @@ Last update: 2026-12-13.
 | Item | Detail |
 |---|---|
 | The router keeps the export fresh on its own | A scheduled `/tool fetch upload=yes` over SFTP. Not built: RouterOS' SFTP client and a hardened sshd were not tested together. |
-| Rules between VMs | `labs: mcp-data to paperless`, `labs: mcp-sandbox ships logs`. They need a new option. |
+| Rules between VMs | `homelab.dials` makes them. `labs: mcp-sandbox ships logs` is still by hand in Altirix/Mikrotik. |
 | Forwards | There are none now, the owner dropped Parsec. If one comes back, `homelab.wireguard.forwards` could make its rule. |
 | OpenTofu for hosts | The owner asked. My answer: incus instances and data volumes (`lxc/incus`), and public A records. Not the switch. |

@@ -216,6 +216,15 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: no backup for {{ $value | humanizeDuration }}"
 
+      # Backups on, and not one success. BackupStale has nothing to compare then.
+      - alert: BackupNever
+        expr: homelab_backup_enabled unless on(instance) restic_last_success_timestamp_seconds{restic_job="offsite"}
+        for: 36h
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: backups are on, and none has succeeded yet"
+
       # Weekly, Sunday 06:00.
       - alert: BackupMaintenanceStale
         expr: time() - restic_last_success_timestamp_seconds{restic_job="offsite-maintenance"} > 8 * 86400

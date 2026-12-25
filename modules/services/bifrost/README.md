@@ -32,8 +32,9 @@ that the key may use.
 
 ## Router (MikroTik)
 
-Add `labs: <client> to llm` (port 4000) for each client. The router is in Altirix/Mikrotik. Add the same client
-address to `allowedClients` on the host.
+Set `homelab.dials.llm` on each client, and `homelab-router apply` makes the rule `nix-config: labs: <client> to llm`
+([modules/networking/router/README.md](../../networking/router/README.md)). Add the client's address to
+`allowedClients` on the host.
 
 ## Set up
 

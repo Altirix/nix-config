@@ -21,8 +21,8 @@
     ceph.disks = [ "sata1" "sata2" ];
 
     pools = {
-      # Durable for one disk lost. Oracle Intel P4608, no TRIM in firmware,
-      # so the unpartitioned space stays as overprovisioning.
+      # Durable for one half of the card lost, not the card: both members are namespaces of one P4608. Oracle Intel
+      # P4608, no TRIM in firmware, so the unpartitioned space stays as overprovisioning.
       "nvme-zfs-mirror2" = {
         mode = "mirror";
         members = [ "nvme1" "nvme2" ];

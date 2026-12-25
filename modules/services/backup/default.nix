@@ -30,6 +30,14 @@ let
   staleRecords = lib.optional (!cfg.enable) "offsite"
     ++ lib.optional (!(cfg.enable && cfg.maintenance.enable)) "offsite-maintenance";
 
+  # That this host should have backups, for the BackupNever alert: a job that never succeeded has no record.
+  enabledRecord = "${textfileDir}/restic-enabled.prom";
+  enabledMetric = pkgs.writeText "restic-enabled.prom" ''
+    # HELP homelab_backup_enabled This host has nightly offsite backups on.
+    # TYPE homelab_backup_enabled gauge
+    homelab_backup_enabled 1
+  '';
+
   # Both jobs share the repository and its credentials.
   repo = {
     inherit (cfg) repository passwordFile environmentFile;
@@ -185,7 +193,8 @@ in
   };
 
   config = lib.mkMerge [{
-    systemd.tmpfiles.rules = lib.mkIf (textfileDir != null) (map (job: "r ${textfileDir}/restic-${job}.prom") staleRecords);
+    systemd.tmpfiles.rules = lib.mkIf (textfileDir != null) (map (job: "r ${textfileDir}/restic-${job}.prom") staleRecords
+      ++ [ (if cfg.enable then "L+ ${enabledRecord} - - - - ${enabledMetric}" else "r ${enabledRecord}") ]);
   }
     (lib.mkIf cfg.enable {
       sops.secrets = lib.mkIf (cfg.secretsFile != null) {

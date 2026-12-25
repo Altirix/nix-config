@@ -136,10 +136,11 @@ homelab-router export > "$TMPDIR/export.rsc"
 grep -qx 'add url="https://threatfox-api.abuse.ch/v2/files/exports/REDACTED/hostfile.txt"' "$TMPDIR/export.rsc" \
   || fail "the adlist's key is not redacted"
 if grep -q -e 00112233 -e bbccddeeff "$TMPDIR/export.rsc"; then fail "a part of the adlist's key is in the export"; fi
+grep -qx '# serial number = REDACTED' "$TMPDIR/export.rsc" || fail "the serial number is not redacted"
 if grep -q $'\r' "$TMPDIR/export.rsc"; then fail "the export has CR"; fi
 grep -q 'connection-state=new dst-address=10.100.1.11 dst-port=8102,9200-9299 protocol=tcp$' "$TMPDIR/export.rsc" \
   || fail "a wrapped line is not joined"
-[[ $(wc -l < "$TMPDIR/export.rsc") == 12 ]] || fail "the export lost or gained lines"
+[[ $(wc -l < "$TMPDIR/export.rsc") == 13 ]] || fail "the export lost or gained lines"
 
 # The backup, into a stand-in for a clone of Altirix/Mikrotik. Without .sops.yaml there is no key: nothing is written.
 repo=$TMPDIR/mikrotik
@@ -160,7 +161,7 @@ grep -qx 'add listen-port=13231 mtu=1420 name=wg-vpn private-key="A-TEST-PRIVATE
   || fail "rb4011.secret.rsc does not have the WireGuard key"
 grep -q 'exports/00112233445566778899aabbccddeeff0011223344556677/hostfile.txt' "$TMPDIR/secret.rsc" \
   || fail "rb4011.secret.rsc does not have the adlist's key"
-[[ $(wc -l < "$TMPDIR/secret.rsc") == 12 ]] || fail "rb4011.secret.rsc lost or gained lines"
+[[ $(wc -l < "$TMPDIR/secret.rsc") == 13 ]] || fail "rb4011.secret.rsc lost or gained lines"
 rm "$TMPDIR/secret.rsc"
 
 # A user that cannot read secrets gets no backup: the files of the last one stay.

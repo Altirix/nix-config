@@ -1,5 +1,6 @@
 # 2026-12-01 10:00:00 by RouterOS 7.24.2
 # model = RB4011iGS+
+# serial number = 0A1B2C3D4E5F
 /interface bridge
 add name=bridge
 /interface wireguard
