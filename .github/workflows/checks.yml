@@ -1,6 +1,6 @@
 # Dev CI, on every pull request: the fast checks, a few minutes in all. Every output is evaluated without building,
-# and the checks in .github/ci.json `quick` are built. release.yml builds every check and host on main, and on a
-# branch when started by hand.
+# and the checks in .github/ci.json `quick` are built. Then the tests it changes, most of them in VMs. release.yml
+# builds every check and host on main, and on a branch when started by hand.
 # On the lab's runners (modules/services/ci-runner) when the variable LAB_RUNNERS is `on`, but a fork's pull request
 # always on GitHub's. That is only for its queue: the lab's runners refuse a fork's job themselves.
 name: checks
@@ -45,10 +45,52 @@ jobs:
           mapfile -t checks < <(jq -r '.quick[] | ".#checks.x86_64-linux.\(.)"' .github/ci.json)
           nix build -L --no-link --keep-going "${checks[@]}"
 
+  # The other checks (tests/default.nix), only those the pull request changes. One job for all of them: waiting for a
+  # runner takes longer than most tests.
+  tests:
+    runs-on: ${{ vars.LAB_RUNNERS == 'on' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && 'lab' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    steps:
+      # The VM tests need KVM, the runner's /dev/kvm is root-only.
+      - name: Enable KVM
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Where the branch left main too, to compare with.
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          # Pulls from the lab's cache as release.yml does, and never pushes.
+          extra_nix_config: |
+            system-features = nixos-test benchmark big-parallel kvm
+            ${{ vars.ATTIC_PUBLIC_KEY && 'extra-substituters = https://cache.peacocks.me/ci' || '' }}
+            ${{ vars.ATTIC_PUBLIC_KEY && format('extra-trusted-public-keys = {0}', vars.ATTIC_PUBLIC_KEY) || '' }}
+      - name: Find the changed tests
+        id: changed
+        run: |
+          checks=$(.github/scripts/changed-tests.sh)
+          echo "Changed: $checks"
+          echo "checks=$checks" >> "$GITHUB_OUTPUT"
+          echo "freeDisk=$(jq --argjson checks "$checks" '.freeDisk.checks - (.freeDisk.checks - $checks) != []' .github/ci.json)" >> "$GITHUB_OUTPUT"
+      - name: Free disk space
+        if: ${{ steps.changed.outputs.freeDisk == 'true' && runner.environment == 'github-hosted' }}
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - name: Run them
+        if: ${{ steps.changed.outputs.checks != '[]' }}
+        env:
+          CHECKS: ${{ steps.changed.outputs.checks }}
+        run: .github/scripts/run-tests.sh
+
   # Fails when any job above failed or was cancelled. release.yml has a job of the same name.
   checks-passed:
     if: ${{ always() }}
-    needs: [ eval, quick ]
+    needs: [ eval, quick, tests ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
