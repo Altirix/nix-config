@@ -58,6 +58,7 @@ claude/        their working notes, not for humans
 | [modules/services/look/README.md](modules/services/look/README.md) | the pixel look of the sign-in and start pages: random backgrounds and crabs, where they come from |
 | [modules/services/blog/README.md](modules/services/blog/README.md) | the personal site: how a push to Altirix/web reaches it, making it public |
 | [modules/services/ntfy/README.md](modules/services/ntfy/README.md) | ntfy: the lab's alerts on the phone, and the watchdog for when they stop |
+| [modules/services/vulnerabilities/README.md](modules/services/vulnerabilities/README.md) | the weekly scan for known vulnerabilities: what reaches the phone, false alarms, what it can't see |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [modules/desktop/README.md](modules/desktop/README.md) | the main PC: install, Secure Boot, switching between NixOS and Windows, the Windows VM |
@@ -113,6 +114,7 @@ before the push, or on a branch against where it left `main`.
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write and is named by its address, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
+| `vulnerabilities` | the weekly scan: hosts list their packages, the edge serves the public data to the collector alone, the phone hears of what is urgent and of hosts without a list, not of other software with the same name, patched or ignored CVEs |
 | `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |

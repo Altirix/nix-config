@@ -45,6 +45,14 @@ in
     watchdog.enable = true;
   };
 
+  # modules/services/vulnerabilities: the public data for the monitoring VM's weekly scan, on the site that VM reaches for
+  # its alerts. The router masquerades what it sends into the tunnel, so the VM comes from the router's end of it.
+  homelab.vulnerabilities.feeds = {
+    enable = true;
+    site = "ntfy";
+    allow = config.homelab.wireguard.peers.router.allowedIPs;
+  };
+
   # modules/services/status, the site below: every https site's up or down, for anyone.
   homelab.status = {
     enable = true;

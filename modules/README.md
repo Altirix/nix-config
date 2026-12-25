@@ -51,6 +51,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          home/ (the start page, Homepage, on the edge, where sign-in lands),
                          look/ (the pixel look of the sign-in page: Altirix/nix-packages' theme, served by the edge),
                          blog/ (the personal site on the edge, its pages synced from Altirix/web without a deploy),
+                         vulnerabilities/ (the weekly scan: each host's package list, the public data on the edge, the scan on monitoring),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the
@@ -63,4 +64,4 @@ Details: [networking/README.md](networking/README.md), [system/agents/README.md]
 [backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [ci-runner](services/ci-runner/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
 [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
-[ntfy](services/ntfy/README.md), [status](services/status/README.md), [home](services/home/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md).
+[ntfy](services/ntfy/README.md), [vulnerabilities](services/vulnerabilities/README.md), [status](services/status/README.md), [home](services/home/README.md), [paperless](services/paperless/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md).
