@@ -127,6 +127,8 @@ let
     # ZFS refuses pools written under another hostId.
     ++ unique "the hostId" (c: c.networking.hostId)
     ++ unique "the labs address" (c: c.homelab.labs.address or null)
+    # A collector names each sender by it (modules/services/monitoring).
+    ++ unique "the address it sends logs and metrics from" (c: c.homelab.monitoring.address or null)
     ++ unique "the labs-mesh address" (c: c.homelab.labsMesh.address or null)
     ++ unique "the mesh nodeId" (c: c.homelab.mesh.nodeId or null)
     ++ sharedVlanAddresses;
