@@ -26,7 +26,9 @@ in
   balance = vmTest (import ./balance.nix self);
   contexthole = vmTest (import ./contexthole.nix self);
   code = vmTest (import ./code.nix self);
+  snapshots = vmTest (import ./snapshots.nix self);
   ci-runner = vmTest ./ci-runner.nix;
+  github-mirror = vmTest ./github-mirror.nix;
   storage = vmTest (import ./storage.nix self);
   router = import ./router.nix { inherit self pkgs; };
   policy = import ./policy.nix { inherit self pkgs; live = pkgs.lib.attrNames chromebooks.nixosConfigurations; };

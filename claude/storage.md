@@ -24,6 +24,9 @@ Last update: 2026-12-25.
 ## Open
 
 - No VM has used a share yet. The test uses an empty container, as a VM needs KVM inside the test's VM. In a VM,
-  `incus-agent` mounts the share after boot, not a unit of ours. The first service on a share must not start without it
-  (`AssertPathIsMountPoint`), or it writes to the VM's own disk.
+  `incus-agent` mounts the share after boot, not a unit of ours. A service on a share must not start without it,
+  or it writes to the VM's own disk.
 - Files on a share have the numeric owner that the VM gives them. Pin the uid of the service that owns them.
+- `github-mirror` is the first VM with a share. It was not installed. Its unit checks that the share is a mount point in
+  an `ExecStartPre` and not with `AssertPathIsMountPoint`: a failed assert does not make a unit failed, so no alert. On
+  the server, check that the VM may change the owner of the share's directory (`install -d -o`).

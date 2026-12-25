@@ -50,6 +50,7 @@ claude/        their working notes, not for humans
 | [modules/system/agents/README.md](modules/system/agents/README.md) | Claude Code on dev: agent-config hook, skills, delegate-mcp |
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
 | [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the lab's GitHub Actions runners: which repos, what keeps a fork's code out, set up, what a workflow says |
+| [modules/services/github-mirror/README.md](modules/services/github-mirror/README.md) | the copy of the GitHub repos: what it keeps, setting it up, getting a repo back |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
 | [modules/services/klipper/README.md](modules/services/klipper/README.md) | the printers: Klipper, Moonraker and Mainsail, webcam, alerts, deploying around a print |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
@@ -122,9 +123,11 @@ before the push, or on a branch against where it left `main`.
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
 | `klipper` | a printer with Klipper's Linux build as its board: Mainsail works from a trusted network and refuses others, a switch is refused during a print, each query of the Printers dashboard and both printer alerts read the metrics, the webcam starts when someone looks |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
+| `snapshots` | the VMs' nightly snapshots in Incus on ZFS, with the hypervisors' own profiles: made, named and pruned, one made by hand and `mcp-sandbox`'s reset left alone, restored as the incus README says, reported for monitoring |
 | `restore-paperless`, `restore-kanidm`, `restore-balance` | the service backed up, its machine lost, and restored onto a fresh install as the backup README says: documents, passwords and ids of people, groups and receipts are back, and still there after a reboot |
 | `storage` | a storage server: the shares' datasets and snapshots, an Incus of its own that gives a VM its shares and no other directory, a power cut, a missing pool |
 | `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
+| `github-mirror` | the copy of the GitHub repos against a stand-in for GitHub: a force push, a deleted branch or repo loses nothing, one broken repo does not stop the others, nothing is written without the share |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 
 Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`

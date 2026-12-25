@@ -10,6 +10,8 @@
     memory = "32GiB";
     # The Nix store of the jobs: every host's system, KiCad and Ghidra.
     disk = "192GiB";
+    # Each job starts clean, and snapshots would keep a week of deleted builds.
+    snapshots = false;
   };
 
   homelab.ciRunner = {

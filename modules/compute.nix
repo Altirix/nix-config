@@ -196,6 +196,7 @@ in
         profiles = [
           {
             name = "default";
+            config = labs.snapshots;
             # 32 GiB: a NixOS closure and a generation or two of it, the pool's own default filled up on llm, mcp
             # and mcp-web. A VM that needs more sets homelab.vm.disk.
             devices.root = {

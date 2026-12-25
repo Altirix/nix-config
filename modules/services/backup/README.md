@@ -50,9 +50,10 @@ Not backed up, on purpose:
   whoever takes the VM, the one host every other host writes to. Lose it and the lab starts logging afresh.
 - **rea**: it runs untrusted samples and the router drops every connection it opens. Its projects are on their own
   Ceph volume (`rea-data`), snapshot that with Incus if they matter.
-- **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus can export or snapshot the
-  Windows VM.
+- **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus snapshots them
+  each night on their own hypervisor ([incus README](../incus/README.md#snapshots)), and can export the Windows VM.
 - **mcp-web**: nothing to keep (browser output kept 7 days, SearXNG's secret is made again).
+- **github-mirror**: its copies are on a share, which the storage server backs up ([shares](../shares/README.md)).
 - **mcp**'s KiCad projects are clones agents push from (the `scratch` project is for trying things), the JLC
   catalog and caches are fetched again.
 - **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new
