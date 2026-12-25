@@ -115,3 +115,49 @@ A lost certificate is made again and trusted at the next start. Remove the old t
 incus config trust list
 incus config trust remove <fingerprint>
 ```
+
+## Snapshots
+
+Incus takes a snapshot of each running VM's root disk every night at 05:00, to undo a bad update. The settings are in
+the `default` profile (`modules/compute.nix`).
+
+| Item | Value |
+|---|---|
+| Name | `daily-<date>` |
+| Kept | 7 days. One made by hand stays until you delete it |
+| Left out | VMs with `homelab.vm.snapshots = false`: `mcp-sandbox` (reset from its own `clean`), `ci-1`, `ci-2`, `ci-public` |
+| Alerts | `SnapshotStale`, `IncusPoolFilling`, `IncusPoolFull` ([monitoring README](../monitoring/README.md#alerts)) |
+
+- A snapshot is on the same disks as the VM. It is not a backup ([backup README](../backup/README.md)).
+- Data volumes on Ceph are not in it: a restore leaves them as they are.
+- A database starts from it as after a power cut. The dumps of the nightly backup, where backups are on, are in it too.
+- A stopped VM gets none, and its old ones still go after 7 days. Before you leave a VM off, make one by hand.
+
+Before a risky update, on any hypervisor:
+
+```sh
+incus snapshot create <vm> before-update
+```
+
+To go back:
+
+```sh
+incus snapshot list <vm>
+incus snapshot restore <vm> before-update --diskonly   # or daily-<date>
+```
+
+This stops the VM, puts the root disk back and starts it again. **All that the VM wrote to it since is gone**, the rows
+of its databases too. `--diskonly` keeps the instance's settings as they are now.
+
+ZFS goes back to the newest snapshot only. For an older one, allow Incus to delete the newer ones, `before-update`
+included, for this one restore:
+
+```sh
+incus storage volume set nvme virtual-machine/<vm> zfs.remove_snapshots=true
+incus snapshot restore <vm> daily-<date> --diskonly
+incus storage volume unset nvme virtual-machine/<vm> zfs.remove_snapshots
+```
+
+Then deploy the VM from a commit without the bad update, or the next deploy brings it back.
+Do not `incus copy` a VM to keep its present state first: the copy holds on to the disk, and Incus then refuses to
+restore an older snapshot.

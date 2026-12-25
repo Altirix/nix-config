@@ -208,6 +208,16 @@ in
         profiles = [
           {
             name = "default";
+            # A snapshot of the root disk each night, to undo a bad update (services/incus/README.md, Snapshots). After
+            # the backups' database dumps (from 02:00, up to 2 hours late), so it holds fresh ones. A VM opts out with
+            # homelab.vm.snapshots.
+            config = {
+              "snapshots.schedule" = "0 5 * * *";
+              "snapshots.pattern" = "${config.homelab.incus.snapshotPrefix}{{ creation_date|date:'2006-01-02' }}";
+              "snapshots.expiry" = "7d";
+              # Without it, one made by hand gets the 7 days too. It stays until someone deletes it.
+              "snapshots.expiry.manual" = "10y";
+            };
             # 32 GiB: a NixOS closure and a generation or two of it, the pool's own default filled up on llm, mcp
             # and mcp-web. A VM that needs more sets homelab.vm.disk.
             devices.root = {
@@ -255,7 +265,8 @@ in
               inherit name;
               # Its size from its own config (homelab.vm), instances that aren't hosts here keep theirs.
               config = lib.optionalAttrs ((vm.cpus or null) != null) { "limits.cpu" = toString vm.cpus; }
-                // lib.optionalAttrs ((vm.memory or null) != null) { "limits.memory" = vm.memory; };
+                // lib.optionalAttrs ((vm.memory or null) != null) { "limits.memory" = vm.memory; }
+                // lib.optionalAttrs (!(vm.snapshots or true)) { "snapshots.schedule" = "@never"; };
               devices = {
                 eth0 = labsNic // { "ipv4.address" = address; };
               } // lib.optionalAttrs ((vm.disk or null) != null) {

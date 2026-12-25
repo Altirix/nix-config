@@ -28,6 +28,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
 | Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
 | Incus instances on each hypervisor: CPU, memory, disk, network, processes (`homelab.incus.metrics`) | Incus's `/1.0/metrics` with a metrics-only certificate, vmagent ([incus README](../incus/README.md#metrics)) | VictoriaMetrics |
+| When each running VM last got its daily snapshot | a file in node_exporter's textfile collector every hour (`services/incus`) | VictoriaMetrics |
 | PostgreSQL on every host that runs it (partdb, paperless, inventree, balance with finance): connections, transactions, rows, locks, deadlocks, database sizes, cache hits | postgres_exporter on loopback as the role `postgres-exporter` (`pg_monitor`: statistics, never a table), vmagent (`postgres.nix`) | VictoriaMetrics |
 | Backups: when each restic job last succeeded (`restic-backups-offsite`, `-maintenance`) | a line in node_exporter's textfile collector after each success (services/backup) | VictoriaMetrics |
 | The vGPU host's card: use, memory, temperature, power, clocks (`services/vgpu`) | nvidia_gpu_exporter on loopback, vmagent | VictoriaMetrics |
@@ -197,6 +198,8 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago |
 | `BackupNever` | backups are on and none has succeeded for 36 hours |
 | `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |
+| `SnapshotStale` | a running VM got no daily snapshot for 50 hours ([incus README](../incus/README.md#snapshots)) |
+| `IncusPoolFilling`, `IncusPoolFull` | a hypervisor's Incus pool on ZFS is more than 80%, 90% full |
 | `OOMKill` | the kernel killed a process for lack of memory in the last 10 minutes |
 | `GpuHot` | the GPU is above 85 °C for 10 minutes |
 | `RouterUnreachable` | the router gives no SNMP answer for 5 minutes |
