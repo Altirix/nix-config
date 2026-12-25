@@ -33,7 +33,8 @@ in
       };
       # KiCad shares REA's gateway, as on the real host.
       homelab.mcp.kicad.enable = true;
-      homelab.publish.proxies = [ nodes.client.networking.primaryIPAddress ];
+      # curl picks IPv6 for the hosts file's names.
+      homelab.publish.proxies = with nodes.client.networking; [ primaryIPAddress primaryIPv6Address ];
       # A test secret in place of the sops one (secrets/switchboard-mcp-sandbox.yaml).
       homelab.switchboard.gateway.secretsFile = pkgs.writeText "unused" "";
       # The name that `client` uses for the portal.
@@ -79,12 +80,12 @@ in
             f"curl -fsS {owner} -X POST -d '{{\"name\": \"{name}\", \"kind\": \"{kind}\"}}' {portal}/api/v1/projects"))
         scopes[name] = out["scope"]["scope"]["name"]
 
-    def call(project, calls):
+    def call(project, calls, keep=False):
         """One session on a project, with its scope: [(tool, arguments)] -> the results' text and isError."""
         requests = [["tools/call", {"name": t, "arguments": a}] for t, a in calls]
         headers = json.dumps({"X-Switchboard-Scope": scopes[project]})
         out = json.loads(client.succeed(
-            f"MCP_CALL_HEADERS={shlex.quote(headers)} mcp-call {mcp}/{project}/mcp {shlex.quote(json.dumps(requests))}"))
+            f"{'MCP_CALL_KEEP=1 ' * keep}MCP_CALL_HEADERS={shlex.quote(headers)} mcp-call {mcp}/{project}/mcp {shlex.quote(json.dumps(requests))}"))
         return [("\n".join(c.get("text", "") for c in r["content"]), r.get("isError", False)) for r in out["results"]]
 
     def sample(project, name):
@@ -94,6 +95,12 @@ in
     rea.wait_for_unit("switchboard-gateway.service")
     rea.wait_for_unit("switchboard-runner.service")
     rea.wait_for_open_port(${toString nodes.rea.homelab.switchboard.gateway.port})
+    # A session of a kind starts once the gateway has probed it through the runner (HTTP 503 before).
+    for kind in ["rea", "rea-scratch", "kicad"]:
+        rea.wait_until_succeeds(
+            f"journalctl -u switchboard-gateway -o cat | grep -q '\"level\":\"INFO\",\"msg\":\"probe\",\"kind\":\"{kind}\"'",
+            timeout=600,
+        )
 
     with subtest("projects and samples in the portal"):
         for p in ["alpha", "beta"]:
@@ -141,17 +148,20 @@ in
 
         with subtest("kicad: a project made in the portal, its files, a shell and KiCad's API"):
             add_project("board", "kicad")
+            # The session stays open: its end waits minutes for a relay to push its work, and there is none here.
             out = call("board", [
                 ("file_write", {"path": "notes.md", "content": "first\n"}),
                 ("file_read", {"path": "notes.md"}),
                 ("file_read", {"path": "../../../etc/passwd"}),
                 ("shell_run", {"command": "kicad-cli version && ngspice -v >/dev/null && echo shell-ok"}),
+                # KiCad's API needs an open board, the new project's.
+                ("kicad_create_new_project", {"path": ".", "name": "demo"}),
                 ("kicad_ipc", {"command": "GetVersion"}),
-            ])
+            ], keep=True)
             for text, _ in out:
                 print(f"kicad: {text[:300]!r}")
-            assert [err for _, err in out] == [False, False, True, False, False], out
-            assert "first" in out[1][0] and "shell-ok" in out[3][0] and '"major": 10' in out[4][0], out
+            assert [err for _, err in out] == [False, False, True, False, False, False], out
+            assert "first" in out[1][0] and "shell-ok" in out[3][0] and '"major": 10' in out[5][0], out
     finally:
         print(rea.succeed("journalctl -u 'switchboard-*' -u 'run-*' -o cat | tail -n 60"))
 
