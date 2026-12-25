@@ -48,7 +48,13 @@ in
     homelab.look.sites = lib.optional cfg.look site;
 
     services.nginx.virtualHosts.${site} = {
-      extraConfig = builtins.readFile ./config/well-known.conf;
+      # The second is the switch for a plain background, which nginx writes into Kanidm's pages, so they must not come
+      # compressed.
+      extraConfig = builtins.readFile ./config/well-known.conf
+        + lib.optionalString cfg.look "include ${config.homelab.look.package}/nginx/kanidm.conf;\n";
+      locations."/".extraConfig = lib.mkIf cfg.look ''
+        proxy_set_header Accept-Encoding "";
+      '';
       # Kanidm sends a browser to its list of apps after signing in, and when it opens the sign-in page signed in. A
       # page load is redirected, a click in Kanidm's own pages (htmx) is told where to go.
       locations."= /ui/apps".extraConfig = lib.mkIf (cfg.landing != null) ''

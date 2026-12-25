@@ -24,7 +24,8 @@ Its other pages (`/ui/profile`) are as before.
 
 The sign-in page has the lab's pixel look ([look README](../look/README.md)), a random background and crab each visit.
 The gateway serves it in place of Kanidm's `/pkg/override.css`, so Kanidm itself is unchanged and the page runs no script
-of ours. `homelab.sso.gateway.look = false` gives Kanidm's own look back.
+of ours. It also writes a switch for a plain dark or light page into Kanidm's HTML. `homelab.sso.gateway.look = false`
+gives Kanidm's own look back.
 
 Each site is a tile in Kanidm's app list (its `sso.title`, landing on the site) for the people in its
 `sso.groups` (`web_users` unless it says), and only signs them in. `mcp` gives a member of `mcp_users` the

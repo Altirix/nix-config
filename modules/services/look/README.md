@@ -7,12 +7,15 @@ to add one. This module only serves them, at `/look/` on each site of `homelab.l
 
 | Page | What it uses |
 |---|---|
-| `auth.peacocks.me` | `kanidm.css` in place of Kanidm's empty `/pkg/override.css`. The sso gateway does it (`homelab.sso.gateway.look`, [sso README](../sso/README.md)). No script: the page takes passwords. |
+| `auth.peacocks.me` | `kanidm.css` in place of Kanidm's empty `/pkg/override.css`. The sso gateway does it (`homelab.sso.gateway.look`, [sso README](../sso/README.md)). No script: the page takes passwords. nginx adds the switch to it (`kanidm.conf`). |
 
 | Option | Default | Meaning |
 |---|---|---|
 | `homelab.look.sites` | `[ ]` | The sites that serve the theme. |
 | `homelab.look.package` | `pixel-theme` | The theme. |
+
+The switch at the top right picks the pixel backgrounds, or a plain dark or light page. The choice is the cookie `look` on
+`peacocks.me`, kept for a year, so every page with the look can follow it.
 
 nginx picks by the weights of the package's `theme.json`. The browser keeps a pick for 5 minutes, so it stays the same
 through the steps of a sign-in. To see one of them, open `https://auth.peacocks.me/look/background/<name>.png`.
