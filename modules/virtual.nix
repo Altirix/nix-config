@@ -28,6 +28,14 @@
   # The VM's size, carried by its pin profile (modules/compute.nix): set here, not with `incus config set` on the
   # instance, which would override the profile.
   options.homelab.vm = {
+    server = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        The storage server that runs this VM (modules/storage.nix), by host name, for a VM that uses its shares. Null
+        is the cluster. A VM does not move between the two by itself.
+      '';
+    };
     cpus = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
       default = null;
