@@ -348,7 +348,7 @@ with subtest("MCP and LLM: each panel's query and each MCP alert reads what the 
         recorded.write("\n".join(lines) + "\n")
     collector.copy_from_host(recorded.name, "/root/recorded.prom")
     collector.succeed("curl -sf --data-binary @/root/recorded.prom http://127.0.0.1:8428/api/v1/import/prometheus")
-    collector.succeed("curl -sf http://127.0.0.1:8428/internal/force_flush")
+    collector.succeed("curl -sf -X POST http://127.0.0.1:8428/internal/force_flush")
 
     def promql(expr):
         """The query with the dashboard's ranges filled in, quoted for curl."""
