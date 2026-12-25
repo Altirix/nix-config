@@ -42,7 +42,8 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | The router's log | syslog, UDP `5514`, only from `10.100.0.1` (Altirix/Mikrotik, `victorialogs` logging action) | VictoriaLogs |
 
 A service module adds its own exporter with `homelab.monitoring.metrics.scrape.<job> = { port = <port>; };`. vmagent
-scrapes `127.0.0.1:<port>/metrics` and labels the series `instance=<hostname>`.
+scrapes `127.0.0.1:<port>/metrics` and labels the series `instance=<hostname>`, which the collector checks
+([Names](#names)).
 
 ## Site checks
 
@@ -68,14 +69,40 @@ Everything but the MCP server and syslog listens on loopback. nginx on the VM pu
 
 | Port | Paths | For |
 |---|---|---|
-| `9428` | `/insert/` (VictoriaLogs), `/api/v1/write` and `/opentelemetry/v1/metrics` (VictoriaMetrics) | every sender. It can add lines and samples, never read or delete them |
+| `9428` | `/insert/journald/upload` and `/insert/opentelemetry/v1/logs` (VictoriaLogs), `/api/v1/write` and `/opentelemetry/v1/metrics` (VictoriaMetrics) | every sender. It can add lines and samples, never read or delete them |
 | `9427` | `/` (Grafana), `/select/` (VictoriaLogs), `/metrics/` (VictoriaMetrics and vmalert, reads only), `/alertmanager/` (reads; silences from a front door's user only). The UIs are in the table below | the edge's front door, home |
 | `8119` | `/mcp` | the edge's MCP site, for agents. It reads logs through `9427` |
 | `5514` UDP | syslog | the router only |
 
-A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can still flood or
-forge its own lines and samples. `mcp-sandbox` sends too, which the router lets it do (`labs: mcp-sandbox
-ships logs`): a sample that runs there can reach the insert port and nothing more.
+A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can't write under another
+host's name either ([Names](#names)). It can still flood or forge its own lines and samples.
+`mcp-sandbox` sends too, which the router lets it do (`labs: mcp-sandbox ships logs`): a sample that runs there can
+reach the insert port and nothing more.
+
+### Names
+
+The collector names a sender by its address. nginx on `9428` looks the address up in every host's
+`homelab.monitoring.address`, and has the databases put that name in place of the one that was sent:
+
+| Sender | `_HOSTNAME` (logs) | `instance` (metrics) |
+|---|---|---|
+| A host with a fixed address: labs, mgmt, the edge's end of the tunnel | its name | its name |
+| Any other address: the `sbc` hosts and home's machines, on DHCP | the address, such as `10.10.0.20` | the address |
+| The monitoring VM itself | `monitoring` | as sent: its vmagent also reports `router` and `contexthole` |
+
+To give a host on DHCP its name, make its lease static on the router and set the address in the host's config:
+
+```nix
+homelab.monitoring.address = "10.10.0.20";
+```
+
+Deploy `monitoring` after a host gets an address or a new one. A `hostname` field is dropped from what senders send:
+only the router's syslog has one. Other labels, `job` among them, are the sender's own.
+
+### Limits
+
+VictoriaLogs' and VictoriaMetrics' caches may each take 25% of the VM's memory (`collector.memoryPercent`), the rest is
+for their other work, Grafana, vmalert and the disk cache.
 
 There's no disk-usage limit on purpose, so a flood can't push old data out. A full volume stops new data instead.
 The `DiskFull` and `DiskFillingUp` alerts watch both volumes.

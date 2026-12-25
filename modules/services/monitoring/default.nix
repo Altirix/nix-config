@@ -19,6 +19,17 @@ in
       '';
     };
 
+    address = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = import ../../networking/address.nix { inherit lib; } config;
+      defaultText = lib.literalMD "the host's labs address, its mgmt address or its end of the tunnel";
+      example = "10.10.0.20";
+      description = ''
+        Address this host sends from. The collector names what comes from it after this host, whatever name it claims
+        (collector.nix). Set it on a host with a fixed DHCP lease. null: the address itself is the name.
+      '';
+    };
+
     insertUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       readOnly = true;

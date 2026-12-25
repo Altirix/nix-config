@@ -1,15 +1,33 @@
-{ config, lib, ... }:
+{ config, lib, nodes, ... }:
 
 # The collector: VictoriaLogs (every host's journal, default.nix) and VictoriaMetrics (every host's metrics,
 # metrics.nix), with Grafana (grafana.nix) and vmalert (alerts.nix) on top. All of them listen on loopback. nginx
 # puts only the write paths on the insert port (every sender) and only reads on 9427 (Grafana, the UIs of VictoriaLogs,
-# VictoriaMetrics, vmalert and Alertmanager), so senders can add lines and samples but never read, delete or manage them. Who reaches which port is the router's call
-# (README.md). The router itself sends syslog to VictoriaLogs directly, UDP 5514, which only takes it from the router's
-# address. The query side is published (homelab.publish) for a front door with sign-in.
+# VictoriaMetrics, vmalert and Alertmanager), so senders can add lines and samples but never read, delete or manage them.
+# A sender does not choose its name either: nginx has it set from its address (`senders`). Who reaches which port is the
+# router's call (README.md). The router itself sends syslog to VictoriaLogs directly, UDP 5514, which only takes it from
+# the router's address. The query side is published (homelab.publish) for a front door with sign-in.
 let
   cfg = config.homelab.monitoring.collector;
   metrics = "http://127.0.0.1:${toString cfg.metricsPort}";
   inherit (lib) mkOption types;
+
+  # Address to name, every host that has a fixed one.
+  senders = lib.listToAttrs (lib.concatLists (lib.mapAttrsToList
+    (name: node:
+      let address = node.config.homelab.monitoring.address or null; in
+      lib.optional (address != null) (lib.nameValuePair address name))
+    nodes));
+
+  # What the databases do with each line and sample. The query is all ours: they would obey a sender's arguments too.
+  # `hostname` is how the router's syslog names it, a sender has no such field.
+  logArgs = "extra_fields=_HOSTNAME=$sender&ignore_fields=hostname";
+  insertLogs = path: {
+    proxyPass = "http://127.0.0.1:${toString cfg.logsPort}${path}?${logArgs}";
+  };
+  insertMetrics = path: {
+    proxyPass = "${metrics}${path}?$sender_metric_args";
+  };
 in
 {
   imports = [ ./. ../web/publish.nix ./grafana.nix ./alerts.nix ./router.nix ./honeypot.nix ];
@@ -27,6 +45,15 @@ in
       type = types.str;
       default = "1y";
       description = "How long VictoriaMetrics keeps samples, e.g. 1y (its -retentionPeriod). Older samples are deleted.";
+    };
+
+    memoryPercent = mkOption {
+      type = types.ints.between 1 45;
+      default = 25;
+      description = ''
+        How much of the host's memory the caches of VictoriaLogs and of VictoriaMetrics may take, in percent, each
+        (their -memory.allowedPercent). Their own default is 60, too much for two on one host.
+      '';
     };
 
     # Its alerts and dashboards come with Ceph's source (monitoring/ceph-mixin), as old as the Ceph the hosts run.
@@ -62,6 +89,7 @@ in
       listenAddress = "127.0.0.1:${toString cfg.logsPort}";
       extraOptions = [
         "-retentionPeriod=${cfg.logs.retention}"
+        "-memory.allowedPercent=${toString cfg.memoryPercent}"
         "-syslog.listenAddr.udp=:5514"
       ]
       # RFC 3164 lines carry no zone, the router's clock is local time.
@@ -73,25 +101,42 @@ in
       listenAddress = "127.0.0.1:${toString cfg.metricsPort}";
       retentionPeriod = cfg.metrics.retention;
       # Grafana reads vmalert's rules and alerts through it (alerts.nix).
-      extraOptions = [ "-vmalert.proxyURL=http://${config.homelab.monitoring.alerts.listenAddress}" ];
+      extraOptions = [
+        "-vmalert.proxyURL=http://${config.homelab.monitoring.alerts.listenAddress}"
+        "-memory.allowedPercent=${toString cfg.memoryPercent}"
+        "-relabelConfig=${./config/relabel.yml}"
+      ];
     };
 
     services.nginx = {
       enable = true;
       recommendedProxySettings = true;
       # Only a front door names the user, a header from anyone else is dropped (grafana.nix).
-      appendHttpConfig = config.homelab.monitoring.grafana.userMap;
+      appendHttpConfig = config.homelab.monitoring.grafana.userMap + ''
+        # A sender's name: the host its address belongs to, else the address.
+        map $remote_addr $sender {
+          default $remote_addr;
+          ${lib.concatStrings (lib.mapAttrsToList (address: name: "  ${address} ${name};\n") senders)}
+        }
+        # The collector's own vmagent also reports the router (router.nix) and the honeypot (honeypot.nix), by name.
+        map $remote_addr $sender_metric_args {
+          default "extra_label=instance=$sender";
+          ${config.homelab.monitoring.address} "";
+        }
+      '';
       virtualHosts = {
         insert = {
           listen = [{ addr = "0.0.0.0"; port = config.homelab.monitoring.insertPort; }];
           locations = {
-            # journald, OTLP logs (agentgateway, Claude Code).
-            "/insert/".proxyPass = "http://127.0.0.1:${toString cfg.logsPort}";
-            # vmagent's remote write, OTLP metrics (Claude Code).
-            "= /api/v1/write".proxyPass = "http://127.0.0.1:${toString cfg.metricsPort}";
-            "= /opentelemetry/v1/metrics".proxyPass = "http://127.0.0.1:${toString cfg.metricsPort}";
+            # Only these: the databases take more protocols, and not all of them let the name be set.
             "/".return = "404";
-          };
+          }
+          # journald, OTLP logs (agentgateway, Claude Code).
+          // lib.genAttrs' [ "/insert/journald/upload" "/insert/opentelemetry/v1/logs" ]
+            (path: lib.nameValuePair "= ${path}" (insertLogs path))
+          # vmagent's remote write, OTLP metrics (Claude Code).
+          // lib.genAttrs' [ "/api/v1/write" "/opentelemetry/v1/metrics" ]
+            (path: lib.nameValuePair "= ${path}" (insertMetrics path));
           extraConfig = builtins.readFile ./config/insert.conf;
         };
         query = {
