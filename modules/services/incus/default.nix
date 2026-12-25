@@ -97,6 +97,14 @@ let
     text = builtins.readFile ./scripts/incus-metrics-cert.sh;
   };
 
+  # When each instance last got its daily snapshot (README.md, Snapshots), next to the metrics above.
+  textfileDir = config.homelab.monitoring.metrics.textfileDir or null;
+  snapshotMetricScript = pkgs.writeShellApplication {
+    name = "incus-snapshot-metric";
+    runtimeInputs = [ config.virtualisation.incus.package pkgs.jq pkgs.coreutils ];
+    text = builtins.readFile ./scripts/incus-snapshot-metric.sh;
+  };
+
   # Other members reach this member's VMs through the relay, see incus-ssh-proxy.sh.
   relayPort = 2222;
   peers = lib.optionalAttrs clustered (lib.filterAttrs (name: _: name != host) cfg.cluster.members);
@@ -242,6 +250,15 @@ in
       '';
     };
 
+    snapshotPrefix = mkOption {
+      type = types.str;
+      default = "daily-";
+      description = ''
+        How the names of scheduled snapshots start (`snapshots.pattern` in the profiles). With `metrics`, the time of
+        each instance's newest one is reported.
+      '';
+    };
+
     joinKeyFile = mkOption {
       type = types.path;
       default = config.homelab.secrets.groupFile;
@@ -338,6 +355,21 @@ in
         ExecStart = lib.getExe metricsCertScript;
         StateDirectory = "incus-metrics";
         StateDirectoryMode = "0700";
+      };
+    };
+
+    systemd.services.incus-snapshot-metric = lib.mkIf (cfg.metrics && textfileDir != null) {
+      description = "Age of the instances' snapshots, for monitoring";
+      after = [ "incus.service" ];
+      startAt = "hourly";
+      environment = {
+        SELF = host;
+        DIR = textfileDir;
+        PREFIX = cfg.snapshotPrefix;
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe snapshotMetricScript;
       };
     };
 

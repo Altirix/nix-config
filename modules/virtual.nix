@@ -59,6 +59,14 @@
         A disk only grows. The root partition and filesystem follow it at boot (growPartition, autoResize).
       '';
     };
+    snapshots = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Snapshot the root disk each night (modules/services/incus/README.md, Snapshots). Off for a VM that is reset
+        from a snapshot of its own, or whose disk holds nothing to go back to. A change applies live.
+      '';
+    };
   };
 
   config = {

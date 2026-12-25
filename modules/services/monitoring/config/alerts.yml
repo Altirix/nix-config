@@ -233,6 +233,35 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: no prune and check of the backups for {{ $value | humanizeDuration }}"
 
+  # services/incus: the daily snapshots of the VMs, and the space they share with the VMs' disks.
+  - name: incus
+    interval: 5m
+    rules:
+      # Nightly at 05:00. Two missed nights: one is a hypervisor that was off at that minute.
+      - alert: SnapshotStale
+        expr: time() - homelab_incus_snapshot_timestamp_seconds > 50 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} on {{ $labels.instance }}: no snapshot for {{ $value | humanizeDuration }}"
+
+      # Nothing on the hypervisor mounts these pools, so DiskFull doesn't see them. A full one stops every VM on it.
+      - alert: IncusPoolFilling
+        expr: incus_storage_pool_used_bytes{driver="zfs"} / incus_storage_pool_size_bytes > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: Incus pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
+
+      - alert: IncusPoolFull
+        expr: incus_storage_pool_used_bytes{driver="zfs"} / incus_storage_pool_size_bytes > 0.9
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: Incus pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
+
   - name: kernel
     interval: 1m
     rules:

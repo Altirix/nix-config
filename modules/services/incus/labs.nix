@@ -16,6 +16,18 @@ rec {
     "security.port_isolation" = "true";
   };
 
+  # For the default profile: a snapshot of the root disk each night, to undo a bad update (README.md, Snapshots). After
+  # the backups' database dumps (from 02:00, up to 2 hours late), so it holds fresh ones. A VM opts out with
+  # homelab.vm.snapshots.
+  snapshots = {
+    "snapshots.schedule" = "0 5 * * *";
+    # incus-snapshot-metric looks for the prefix (homelab.incus.snapshotPrefix).
+    "snapshots.pattern" = "daily-{{ creation_date|date:'2006-01-02' }}";
+    "snapshots.expiry" = "7d";
+    # Without it, one made by hand gets the 7 days too. It stays until someone deletes it.
+    "snapshots.expiry.manual" = "10y";
+  };
+
   # The VMs of this flake that `server` runs (homelab.vm.server, null for the cluster), name to labs address.
   addresses = server: lib.filterAttrs (_: address: address != null) (lib.mapAttrs
     (_: node:
@@ -28,7 +40,8 @@ rec {
     let vm = nodes.${name}.config.homelab.vm or { }; in {
       inherit name;
       config = lib.optionalAttrs ((vm.cpus or null) != null) { "limits.cpu" = toString vm.cpus; }
-        // lib.optionalAttrs ((vm.memory or null) != null) { "limits.memory" = vm.memory; };
+        // lib.optionalAttrs ((vm.memory or null) != null) { "limits.memory" = vm.memory; }
+        // lib.optionalAttrs (!(vm.snapshots or true)) { "snapshots.schedule" = "@never"; };
       devices = {
         eth0 = nic // { "ipv4.address" = address; };
       } // lib.optionalAttrs ((vm.disk or null) != null) {
