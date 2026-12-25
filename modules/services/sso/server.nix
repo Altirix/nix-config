@@ -17,17 +17,30 @@ let
     ++ lib.concatMap (a: a.groups) (lib.attrValues cfg.apps)
     ++ map (c: c.group) (lib.attrValues mcpClients));
 
+  # What the scripts need to be idm_admin.
+  adminEnv = {
+    KANIDM_URL = config.services.kanidm.provision.instanceUrl;
+    KANIDM_NAME = "idm_admin";
+    # Its own certificate, over loopback, as provisioning does.
+    KANIDM_ACCEPT_INVALID_CERTS = "true";
+    PASSWORD_FILE = config.sops.secrets.kanidm-idm-admin-password.path;
+  };
+
   noConsentScript = pkgs.writeShellApplication {
     name = "kanidm-no-consent";
     runtimeInputs = [ config.services.kanidm.package pkgs.coreutils ];
-    runtimeEnv = {
-      KANIDM_URL = config.services.kanidm.provision.instanceUrl;
-      KANIDM_NAME = "idm_admin";
-      # Its own certificate, over loopback, as provisioning does.
-      KANIDM_ACCEPT_INVALID_CERTS = "true";
-      PASSWORD_FILE = config.sops.secrets.kanidm-idm-admin-password.path;
-    };
+    runtimeEnv = adminEnv;
     text = builtins.readFile ./scripts/no-consent.sh;
+  };
+
+  scopeMapsScript = pkgs.writeShellApplication {
+    name = "kanidm-scope-maps";
+    runtimeInputs = [ config.services.kanidm.package pkgs.coreutils pkgs.jq ];
+    runtimeEnv = adminEnv // {
+      SCOPE_GROUPS = pkgs.writeText "kanidm-scope-groups.json" (builtins.toJSON
+        (lib.mapAttrs (_: c: lib.attrNames c.scopeMaps) config.services.kanidm.provision.systems.oauth2));
+    };
+    text = builtins.readFile ./scripts/scope-maps.sh;
   };
 in
 {
@@ -229,6 +242,22 @@ in
     systemd.services.kanidm.serviceConfig.ExecStartPost = lib.mkAfter [
       "-${lib.getExe noConsentScript} ${lib.escapeShellArgs (lib.attrNames (siteClients // cfg.apps))}"
     ];
+
+    # Provisioning adds a client's groups and never takes one away, so a site moved to another group would stay open to
+    # the old one. A unit of its own: a failure shows, and sign-in stays up.
+    systemd.services.kanidm-scope-maps = {
+      description = "Take groups that may no longer sign in from Kanidm's clients";
+      wantedBy = [ "kanidm.service" ];
+      after = [ "kanidm.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe scopeMapsScript;
+        User = "kanidm";
+        Group = "kanidm";
+        RuntimeDirectory = "kanidm-scope-maps";
+        RuntimeDirectoryMode = "0700";
+      };
+    };
 
     # From the host's secrets.yaml (sops.defaultSopsFile), README.md, and the clients' from `secretsFile`.
     sops.secrets = {
