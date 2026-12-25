@@ -73,6 +73,7 @@ caller brings one of these, in `Authorization`:
 |---|---|
 | 401, with `WWW-Authenticate: Bearer resource_metadata=...` | No token, a bad or expired token, a token without `sb`, an unknown key |
 | 403 | No scope of the caller opens the path, or a token without `sb:<name>` of a user whose scopes mix the web with data or git |
+| 429 | The client's address sent too many requests (Limits, Each client address), or the hub had too many failed checks |
 | 503 | The hub gets no answer from the issuer. Scope keys still work. |
 | 200 at `/.well-known/oauth-protected-resource/<path>` | The metadata: the issuer and the scopes to ask for. nginx answers it. |
 
@@ -184,6 +185,22 @@ Notes:
 - A client's idle event stream (`GET`) closes after `timeout`. MCP clients open it again.
 - An assertion stops the build if `limits` names a prefix that is not a location of the site, or gives `/` of a whole
   site another limit than `timeout`.
+
+### Each client address
+
+On `mcpAuth` sites, nginx also counts the requests of each client address, before the hub's check
+(`config/client-rate.conf`). An IPv6 client counts by its /64.
+
+| Limit | Value |
+|---|---|
+| At once | 100 requests |
+| After that | 10 a second |
+| Past it | 429 from nginx. The hub is not asked. |
+
+- All `mcpAuth` sites and paths count together. The metadata (`/.well-known/`) does not count.
+- Good requests count too: nginx does not know yet if a credential is good. Clients behind one address share the limit.
+- The numbers stay below the hub's own limit of failed checks (Switchboard, `internal/authz/check.go`). Raise them only
+  with that in mind.
 
 ## Host options
 
@@ -298,6 +315,8 @@ to the monitoring VM over OTLP. A shorter line goes to the journal.
 
 ## Notes
 
+- Each `https` site sends `Strict-Transport-Security` with one day (`config/hsts.conf`), for its own name only. The
+  edge's header replaces the app's. A browser keeps it until it ends, so raise it in steps.
 - nginx replaces the client's `X-Forwarded-For` header. It does not append to it.
 - Nothing proxied is buffered. Streams, uploads and WebSockets pass through.
 - An oauth2-proxy session cookie is for one site only. Each site gets its own cookie key from the host key.
