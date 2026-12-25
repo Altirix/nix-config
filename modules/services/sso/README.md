@@ -32,6 +32,10 @@ Access tokens are ES256 JWTs (`iss`
 Switchboard's hub on `mcp-sandbox` asks Kanidm about each one (`/oauth2/token/introspect`).
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).
 
+Kanidm's "Consent to Proceed" page is off for the sites and `apps`: signed in to Kanidm, a browser goes straight through
+to them. Provisioning can't set that, so `scripts/no-consent.sh` does after each start of `kanidm.service`. `mcp` still
+asks, Kanidm does not let a public client skip it.
+
 ## Router (MikroTik)
 
 The edge gets in, `nix-config: labs: edge to auth` on the router. `homelab-router apply` makes the rule ([modules/networking/router/README.md](../../networking/router/README.md)).

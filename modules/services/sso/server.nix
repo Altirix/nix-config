@@ -16,6 +16,19 @@ let
   groups = lib.unique ([ "web_users" ] ++ lib.concatMap (c: c.groups) (lib.attrValues siteClients)
     ++ lib.concatMap (a: a.groups) (lib.attrValues cfg.apps)
     ++ map (c: c.group) (lib.attrValues mcpClients));
+
+  noConsentScript = pkgs.writeShellApplication {
+    name = "kanidm-no-consent";
+    runtimeInputs = [ config.services.kanidm.package pkgs.coreutils ];
+    runtimeEnv = {
+      KANIDM_URL = config.services.kanidm.provision.instanceUrl;
+      KANIDM_NAME = "idm_admin";
+      # Its own certificate, over loopback, as provisioning does.
+      KANIDM_ACCEPT_INVALID_CERTS = "true";
+      PASSWORD_FILE = config.sops.secrets.kanidm-idm-admin-password.path;
+    };
+    text = builtins.readFile ./scripts/no-consent.sh;
+  };
 in
 {
   imports = [ ../web/publish.nix ../backup ];
@@ -210,6 +223,12 @@ in
     environment.etc."kanidm/chain.pem".source = cfg.certificate;
     # A new certificate restarts it, as a new key does (sops).
     systemd.services.kanidm.restartTriggers = [ cfg.certificate ];
+    # The lab's own sites and apps sign people in without the "Consent to Proceed" page. Provisioning has no option for
+    # it, so this runs after it. Kanidm always asks for a public client (MCP). The "-": a failure only brings the page
+    # back, sign-in stays up.
+    systemd.services.kanidm.serviceConfig.ExecStartPost = lib.mkAfter [
+      "-${lib.getExe noConsentScript} ${lib.escapeShellArgs (lib.attrNames (siteClients // cfg.apps))}"
+    ];
 
     # From the host's secrets.yaml (sops.defaultSopsFile), README.md, and the clients' from `secretsFile`.
     sops.secrets = {

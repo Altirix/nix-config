@@ -39,7 +39,7 @@ let
     "--oidc-issuer-url=${cfg.sso.issuer}${ssoClient name}"
     "--client-id=${ssoClient name}"
     "--scope=openid profile"
-    # Kanidm asks for consent itself, once per client.
+    # No consent page: Kanidm has it off for these clients (../sso/server.nix).
     "--approval-prompt=auto"
     # Sessions are renewed with the refresh token this often, someone removed from the issuer's group (or signed
     # out there) loses theirs at the next renewal instead of when the cookie runs out.
