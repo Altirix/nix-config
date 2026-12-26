@@ -50,7 +50,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          home/ (the start page, Homepage, on the edge, where sign-in lands),
                          look/ (the pixel look of the sign-in page: Altirix/nix-packages' theme, served by the edge),
                          blog/ (the personal site on the edge, its pages synced from Altirix/web without a deploy),
-                         deploy-page/ (the deployment page: what each host runs, deploys, trials of branches, the VMs),
+                         launchpad/ (the deployment page: what each host runs, deploys, trials of branches, the VMs),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the

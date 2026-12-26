@@ -7,7 +7,7 @@
 let
   cfg = config.homelab.deploy;
   inherit (lib) mkOption types;
-  # The deployment page's key, made once (modules/services/deploy-page/README.md, Set up). No host trusts it before.
+  # The deployment page's key, made once (modules/services/launchpad/README.md, Set up). No host trusts it before.
   pageKey = ./page.pub;
 in
 {
@@ -46,7 +46,7 @@ in
       type = types.bool;
       default = true;
       description = ''
-        The deployment page (modules/services/deploy-page) may deploy this host: its key opens `admin` here. Off for a
+        The deployment page (modules/services/launchpad) may deploy this host: its key opens `admin` here. Off for a
         host whose values are in another flake, which a deploy from this repository would take away.
       '';
     };

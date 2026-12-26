@@ -1,4 +1,4 @@
-# The deployment page (modules/services/deploy-page), at deploy.peacocks.me through the edge. It holds a key to every host
+# The deployment page (modules/services/launchpad), at launchpad.peacocks.me through the edge. It holds a key to every host
 # that it deploys, so nothing else runs here.
 {
   system.stateVersion = "26.11";
@@ -10,8 +10,8 @@
     disk = "64GiB";
   };
 
-  homelab.deployPage = {
+  homelab.launchpad = {
     enable = true;
-    url = "https://deploy.peacocks.me";
+    url = "https://launchpad.peacocks.me";
   };
 }

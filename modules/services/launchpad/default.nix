@@ -1,9 +1,9 @@
 { config, inputs, lib, nodes, ... }:
 
-# The deployment page (Altirix/deploy-page): what every host runs against main, deploys with homelab-deploy, trials of
+# Launchpad (Altirix/launchpad), the deployment page: what every host runs against main, deploys with homelab-deploy, trials of
 # branches, and the VMs of the Incus cluster. Here is what the lab adds: names, the key, the front door (README.md).
 let
-  cfg = config.homelab.deployPage;
+  cfg = config.homelab.launchpad;
   inherit (lib) mkOption types;
 
   # The hosts by the names that homelab-deploy uses. The router's DNS has them too, but labs can't ask it (virtual.nix).
@@ -14,11 +14,11 @@ let
 in
 {
   imports = [
-    inputs.deploy-page.nixosModules.default
+    inputs.launchpad.nixosModules.default
     ../web/publish.nix
   ];
 
-  options.homelab.deployPage = {
+  options.homelab.launchpad = {
     enable = lib.mkEnableOption "the deployment page";
     url = mkOption {
       type = types.str;
@@ -40,16 +40,16 @@ in
     })
 
     (lib.mkIf cfg.ready {
-      sops.secrets.deploy-ssh-key.owner = "deploy-page";
+      sops.secrets.deploy-ssh-key.owner = "launchpad";
 
-      # New VMs (services.deploy-page.newVMs) stay off: they need a GitHub token that can write to this repository.
-      services.deploy-page = {
+      # New VMs (services.launchpad.newVMs) stay off: they need a GitHub token that can write to this repository.
+      services.launchpad = {
         enable = true;
         inherit (cfg) url;
         inherit (config.homelab.publish) proxies;
         sshKeyFile = config.sops.secrets.deploy-ssh-key.path;
       };
-      homelab.publish.upstream.port = config.services.deploy-page.port;
+      homelab.publish.upstream.port = config.services.launchpad.port;
 
       networking.hosts = lib.mkMerge (lib.mapAttrsToList (name: address: { ${address} = [ name ]; }) names);
 

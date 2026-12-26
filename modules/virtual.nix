@@ -10,7 +10,7 @@
     ./services/mcp
     ./services/balance
     ./services/contexthole
-    ./services/deploy-page
+    ./services/launchpad
     ./services/finance
     ./services/inventree
     ./services/bifrost

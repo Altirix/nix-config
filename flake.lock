@@ -76,27 +76,6 @@
         "type": "github"
       }
     },
-    "deploy-page": {
-      "inputs": {
-        "nix-config": [],
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1798161155,
-        "narHash": "sha256-jF2qHjNiOAZfLR38g7vkmr3s3TFGEdYkXTjROKdM1Sk=",
-        "owner": "Altirix",
-        "repo": "deploy-page",
-        "rev": "cb27b9534a3a0e639ea9e7d0e6473cf9778603fd",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Altirix",
-        "repo": "deploy-page",
-        "type": "github"
-      }
-    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -177,6 +156,27 @@
         "type": "github"
       }
     },
+    "launchpad": {
+      "inputs": {
+        "nix-config": [],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798298933,
+        "narHash": "sha256-TD93vtujgqFQAoh0RmWAs7/MddRmad+Qz84mz8Bp338=",
+        "owner": "Altirix",
+        "repo": "launchpad",
+        "rev": "0b718934a6fbbd3e5a955e8515a1b11b3c6810d5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "launchpad",
+        "type": "github"
+      }
+    },
     "nix-packages": {
       "inputs": {
         "contexthole": "contexthole",
@@ -253,10 +253,10 @@
     "root": {
       "inputs": {
         "agent-config": "agent-config",
-        "deploy-page": "deploy-page",
         "disko": "disko",
         "fastapi-dls-nixos": "fastapi-dls-nixos",
         "lanzaboote": "lanzaboote",
+        "launchpad": "launchpad",
         "nix-packages": "nix-packages",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs_2",

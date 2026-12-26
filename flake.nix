@@ -36,10 +36,10 @@
       url = "github:Altirix/web";
       flake = false;
     };
-    # The deployment page and its module (modules/services/deploy-page). It runs this repository's own homelab-deploy, its
+    # The deployment page and its module (modules/services/launchpad). It runs this repository's own homelab-deploy, its
     # tests check against that script when the page is built.
-    deploy-page = {
-      url = "github:Altirix/deploy-page";
+    launchpad = {
+      url = "github:Altirix/launchpad";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.nix-config.follows = "";
     };
