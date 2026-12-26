@@ -10,7 +10,7 @@ virtual.nix              incus VMs: their hardware, labs values, the front doors
 edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache, ntfy, status, home and look modules, site checks
 decoy.nix                a ContextHole trap on a rented server: no tunnel, no logs or metrics to the lab, real ssh on 52022
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
-printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail, calibration pushed to klipper-config
+printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail, planar, calibration pushed to klipper-config
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
 desktop.nix              desktops: Hyprland, Secure Boot, hibernation, not on labs
 desktop/                 the desktop blocks: login and session, Hyprland config, dual boot with Windows (swap-to-windows,
@@ -31,7 +31,7 @@ networking/              lan (VLAN trunk), mesh, frr, wifi (wpa_supplicant, SSID
                          router/ (homelab-router: the hosts' DNS names and edge rules on the router with OpenTofu, its export for agents)
 services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+ egress NAT, port forwards),
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, Kanidm sign-in,
-                         MCP auth with Kanidm tokens or Switchboard scope keys), klipper/ (Klipper, Moonraker and Mainsail, metrics, webcam),
+                         MCP auth with Kanidm tokens or Switchboard scope keys), klipper/ (Klipper, Moonraker, Mainsail and Planar, metrics, webcam),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, REA, KiCad and the playwrights behind Switchboard;
                          what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),

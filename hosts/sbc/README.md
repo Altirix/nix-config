@@ -5,8 +5,8 @@
 
 The host group describes the board form factor. Common defaults and shared Wi-Fi
 secrets live in `modules/sbc.nix` and `secrets/sbc.yaml`.
-`modules/printer.nix` imports the SBC defaults and enables Klipper, Moonraker
-and Mainsail. All three hosts import this role and pick their printer with
+`modules/printer.nix` imports the SBC defaults and enables Klipper, Moonraker,
+Mainsail and Planar. All three hosts import this role and pick their printer with
 `homelab.klipper.printer`.
 Wi-Fi is enabled by default for SBCs and can be disabled per host. Firmware
 is selected by each hardware module (Tomato AX200, ROCK 5C AIC8800).

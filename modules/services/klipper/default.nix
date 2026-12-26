@@ -1,6 +1,6 @@
 { config, inputs, lib, pkgs, ... }:
 
-# Klipper behind Moonraker and Mainsail. Klipper runs as the moonraker user out of
+# Klipper behind Moonraker, Mainsail and Planar. Klipper runs as the moonraker user out of
 # Moonraker's config dir, so the UI can edit printer.cfg and SAVE_CONFIG keeps working. Its metrics go to the
 # collector, and a switch waits for a running print (README.md).
 let
@@ -12,6 +12,11 @@ let
   configDir = "${stateDir}/config";
 
   webcamAddress = "127.0.0.1:8080";
+
+  planarPort = config.services.planar.port;
+  # Every host serves the same page, and that page asks each printer's own Moonraker.
+  planarOrigins = lib.concatMap (p: map (name: "http://${name}:${toString planarPort}") [ p.host "${p.host}.local" ])
+    cfg.planar.printers;
 
   # Another printer.cfg has no place in klipper-config.
   calibrationSync = cfg.printer != null && cfg.calibrationRepo != null;
@@ -32,7 +37,11 @@ let
     (builtins.replaceStrings [ "@gcodes@" ] [ "${stateDir}/gcodes" ] (builtins.readFile ./config/mainsail.cfg));
 in
 {
-  imports = [ ../backup inputs.klipper-config.nixosModules.default ];
+  imports = [
+    ../backup
+    inputs.klipper-config.nixosModules.default
+    inputs.planar.nixosModules.default
+  ];
 
   options.homelab.klipper = {
     enable = lib.mkEnableOption "Klipper, Moonraker and Mainsail";
@@ -67,6 +76,31 @@ in
       type = types.listOf types.str;
       default = [ ];
       description = "Networks that Moonraker lets in without an API key.";
+    };
+
+    planar = {
+      enable = lib.mkEnableOption "Planar, a second web interface next to Mainsail";
+
+      printers = mkOption {
+        type = types.listOf (types.submodule {
+          options = {
+            host = mkOption {
+              type = types.str;
+              description = "The host's name, which is also its name in .local.";
+            };
+            name = mkOption {
+              type = types.str;
+              description = "The printer's name on the page.";
+            };
+          };
+        });
+        default = [ ];
+        example = [{ host = "silt"; name = "Voron V0.2"; }];
+        description = ''
+          The printers on the page, this host's own too. Moonraker lets the page of each of them in. Empty: only this
+          host's printer.
+        '';
+      };
     };
 
     webcam = {
@@ -128,7 +162,8 @@ in
         authorization = {
           # The board itself too: the metrics exporter. nginx passes on who the browser is.
           trusted_clients = [ "127.0.0.1" ] ++ cfg.trustedClients;
-          cors_domains = [ "*://${config.networking.hostName}" "*://${config.networking.hostName}.local" ];
+          cors_domains = [ "*://${config.networking.hostName}" "*://${config.networking.hostName}.local" ]
+            ++ lib.optionals cfg.planar.enable planarOrigins;
         };
         history = { };
         octoprint_compat = { };
@@ -205,6 +240,31 @@ in
       };
     })
 
+    (lib.mkIf cfg.planar.enable {
+      assertions = [{
+        assertion = cfg.planar.printers == [ ]
+          || lib.any (p: p.host == config.networking.hostName) cfg.planar.printers;
+        message = "homelab.klipper.planar.printers has to list ${config.networking.hostName} itself.";
+      }];
+
+      services.planar = {
+        enable = true;
+        openFirewall = true;
+        settings = lib.importJSON "${inputs.planar}/planar.json" // {
+          printers = map
+            (p: {
+              inherit (p) name;
+              # Its own printer works under any name or address of the host.
+              url = if p.host == config.networking.hostName then "/" else "http://${p.host}.local:${toString planarPort}";
+            })
+            cfg.planar.printers;
+        };
+        # The same as on Mainsail's port. What is not set up here is a 404 there too.
+        nginx.locations = lib.genAttrs
+          (lib.optional calibrationSync "/calibration/" ++ lib.optional cfg.webcam.enable "/webcam/")
+          (path: { inherit (config.services.mainsail.nginx.locations.${path}) alias proxyPass extraConfig; });
+      };
+    })
     (lib.mkIf calibrationSync {
       # The key to add to the repo, for the web interface. From the service itself and not from Moonraker, whose clients
       # could put another key there.

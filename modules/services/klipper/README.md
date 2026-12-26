@@ -1,12 +1,14 @@
 # klipper
 
-Klipper, Moonraker and Mainsail on a printer SBC. Mainsail is the web UI. Moonraker is its API to Klipper.
+Klipper, Moonraker, Mainsail and Planar on a printer SBC. Mainsail and Planar are web UIs. Moonraker is their API to
+Klipper.
 
 | Item | Value |
 |---|---|
 | Hosts | `silt` (Voron V0.2, `v0`), `loam` (Voron 2.4 with six tools, `v2-4`), `talus` (VIRTU E3, `virtu-e3`), all in [hosts/sbc](../../../hosts/sbc/README.md) |
 | Enabled by | `modules/printer.nix`. Each host imports it and sets `printer` or `printerConfig`. |
 | Address | `http://<host>.local`, port 80 |
+| Planar | `http://<host>.local:4410`. See [Planar](#planar). |
 | Small page | `http://<host>.local/lite/`. See [Small page](#small-page). |
 | Live config | `/var/lib/moonraker/config/printer.cfg` |
 | G-code files | `/var/lib/moonraker/gcodes` |
@@ -24,6 +26,8 @@ Klipper runs as the `moonraker` user from the Moonraker config directory. Thus M
 | `homelab.klipper.printerConfig` | `null` | The first `printer.cfg`, for a host without `printer` |
 | `homelab.klipper.calibrationRepo` | `null` | Where each saved calibration goes. `printer.nix` sets klipper-config. See [Calibration](#calibration). |
 | `homelab.klipper.trustedClients` | `[ ]` | Networks that Moonraker lets in without an API key. `printer.nix` sets the private IPv4 ranges and `fe80::/10`, so a browser on a public or ULA IPv6 address is refused. The board itself is always let in. |
+| `homelab.klipper.planar.enable` | `false` | Planar, next to Mainsail. `printer.nix` sets `true`. |
+| `homelab.klipper.planar.printers` | `[ ]` | The printers on its page, each a `host` and a `name`. `printer.nix` lists all of them. |
 | `homelab.klipper.webcam.enable` | `false` | A USB webcam in Mainsail. See [Webcam](#webcam). |
 | `homelab.klipper.webcam.device` | none | The camera, `/dev/v4l/by-id/...` |
 | `homelab.klipper.webcam.resolution` | `1280x720` | Size of the picture |
@@ -137,6 +141,19 @@ host's name.
 
 A printer that is switched off is no alert, also not right after a finished or cancelled print.
 
+## Planar
+
+[Altirix/planar](https://github.com/Altirix/planar) is our own web UI, a flake input with its own NixOS module. It opens
+faster than Mainsail and has no config editor and no updates: both are in git. Every host serves it with all printers on
+it, and the page asks each printer's own Moonraker. A printer that is off does not hold up the others.
+
+To add a printer, add it to `planar.printers` in `modules/printer.nix` and deploy every printer host: Moonraker refuses
+the page of a host that is not on its list. The panels and their places are Planar's own `planar.json`.
+
+To deploy a change of Planar, push it to `main` of its repo, run `nix flake update planar` here, and switch.
+
+`/webcam/` and `/calibration/` are on this port too, with the same rules.
+
 ## Small page
 
 `lite/` is a page of our own at `/lite/`, for a quick look from a phone. Mainsail builds its whole dashboard in the
@@ -181,5 +198,5 @@ on the board. The G-code files are not in it.
 | Reboot and restart buttons | On (`allowSystemControl`) |
 | Mainsail's files | Compressed in the build (`gzip_static`). A browser keeps `/assets/` for a year, their names change with their content. |
 | nginx | Passes on the browser's address, which Moonraker checks against `trustedClients` |
-| Moonraker CORS | `<host>` and `<host>.local` |
+| Moonraker CORS | `<host>` and `<host>.local`, and port 4410 of each printer in `planar.printers` |
 | Moonraker extras | Print history and the OctoPrint API (for slicers that upload to OctoPrint) |

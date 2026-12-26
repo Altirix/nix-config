@@ -2,9 +2,9 @@ self:
 { lib, pkgs, ... }:
 
 # modules/services/klipper as a printer runs it, with Klipper's own Linux build as the printer's microcontroller:
-# Klipper gets ready and prints. Mainsail works through nginx for a trusted network and for nobody else, a switch is
-# refused while a print runs, the metrics reach a collector (`desk`, a plain VictoriaMetrics), where the printer alerts
-# and the Printers dashboard read them.
+# Klipper gets ready and prints. Mainsail and Planar work through nginx for a trusted network and for nobody else, a
+# switch is refused while a print runs, the metrics reach a collector (`desk`, a plain VictoriaMetrics), where the
+# printer alerts and the Printers dashboard read them.
 let
   firmware = pkgs.klipper-firmware.override {
     mcu = "linux";
@@ -42,6 +42,13 @@ in
         printerConfig = ./klipper-printer.cfg;
         # Not `desk`'s second address, the stranger.
         trustedClients = [ nodes.desk.networking.primaryIPAddress ];
+        planar = {
+          enable = true;
+          printers = [
+            { host = "printer"; name = "Test printer"; }
+            { host = "other"; name = "Other printer"; }
+          ];
+        };
         # There is no camera: ustreamer then serves a picture that says so.
         webcam = {
           enable = true;
