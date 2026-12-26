@@ -1,0 +1,21 @@
+# For a day: does the end of a job, or a comment of it, reach the thread that watches this pull request? Removed again after that.
+name: try-wake
+on:
+  pull_request:
+    types: [edited]
+permissions:
+  pull-requests: write
+jobs:
+  comment:
+    if: contains(github.event.pull_request.body, 'try-comment')
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="A test run ended, comment of its job."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+  fails:
+    if: contains(github.event.pull_request.body, 'try-fail')
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
