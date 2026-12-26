@@ -30,6 +30,7 @@
       # With these the repo builds its faster unicorn (tools/core_emu/unicorn_patch/build.py).
       cmake
       gnupatch
+      pkg-config
       # arm-none-eabi-as, -ld, -objcopy and -objdump: the repo links with these, not with GCC 9.3.1's own.
       pkgsCross.arm-embedded.buildPackages.binutils-unwrapped
       (python3.withPackages (p: [ p.unicorn p.capstone ]))
