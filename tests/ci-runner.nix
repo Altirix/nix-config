@@ -43,10 +43,16 @@ in
   nodes = {
     private = {
       imports = [ common ];
-      homelab.ciRunner.repos = {
-        one.repo = "octocat/one";
-        two.repo = "octocat/two";
-        wrong.repo = "octocat/open-mine";
+      virtualisation.memorySize = 2048;
+      # The test driver makes a machine stop when one of its jobs runs out of memory.
+      boot.kernel.sysctl."vm.panic_on_oom" = lib.mkForce 0;
+      homelab.ciRunner = {
+        memory = "1536M";
+        repos = {
+          one = { repo = "octocat/one"; memory = "300M"; long = "1G"; };
+          two.repo = "octocat/two";
+          wrong.repo = "octocat/open-mine";
+        };
       };
     };
 
