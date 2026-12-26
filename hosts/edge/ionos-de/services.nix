@@ -86,6 +86,7 @@ in
       chat = { description = "Open WebUI"; icon = "/icons/open-webui.svg"; };
       code = { description = "Coding agents"; icon = "/icons/code.svg"; };
       finance = { title = "Finance"; description = "Investments"; icon = "/icons/mdi-chart-line.svg"; };
+      immich = { title = "Photos"; description = "Phone backup"; icon = "/icons/immich.svg"; };
       inventree = { description = "Parts and stock"; icon = "/icons/inventree.svg"; };
       ntfy = { description = "Phone alerts"; icon = "/icons/ntfy.svg"; group = "Tools"; };
       paperless = { description = "Documents"; icon = "/icons/paperless-ngx.svg"; };
@@ -207,6 +208,13 @@ in
       domains = [ "finance.peacocks.me" ];
       https = true;
       from = [ "balance" ];
+    };
+
+    # modules/services/immich. Immich asks for Kanidm sign-in itself: its phone app can't pass a sign-in at the edge.
+    immich = {
+      domains = [ "photos.peacocks.me" ];
+      https = true;
+      from = [ "immich" ];
     };
 
     # modules/services/monitoring: Grafana, and the UIs of VictoriaLogs (/select/vmui/), VictoriaMetrics (/metrics/vmui/),

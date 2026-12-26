@@ -20,7 +20,7 @@ flake.nix      discovers hosts/<group>/<name>/default.nix, adds modules/default.
 modules/       building blocks and host types
 hosts/         one directory per machine, grouped by type
 installers/    live installer and recovery systems (installers/chromebook: per board)
-secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by two hosts (paperless.yaml, sso.yaml),
+secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by two hosts (paperless.yaml, sso.yaml, immich.yaml),
                and the router's REST user for the deploy box (router.yaml)
 docs/          the dead hypervisor guide, design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)

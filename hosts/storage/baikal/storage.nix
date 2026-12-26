@@ -69,5 +69,9 @@ in
       vms.github-mirror.path = "/srv/github-mirror";
       quota = "500G";
     };
+    sets.photos = {
+      vms.immich.path = "/srv/photos";
+      quota = "8T";
+    };
   };
 }
