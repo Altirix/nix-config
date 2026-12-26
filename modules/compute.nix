@@ -5,19 +5,8 @@
 let
   mesh = config.homelab.mesh;
 
-  # Isolated ports can't reach each other, only the uplink, so instances on labs only ever talk to the router.
-  # IP filtering lets an instance send only from the address pinned to it (its profile below). labs has no DHCP in
-  # incus, so an instance without a pin can't send IPv4 or IPv6 at all: no instance picks an address, and with it
-  # a zone's router rules (Altirix/Mikrotik), for itself.
-  labsNic = {
-    name = "eth0";
-    network = "labs";
-    type = "nic";
-    "security.mac_filtering" = "true";
-    "security.ipv4_filtering" = "true";
-    "security.ipv6_filtering" = "true";
-    "security.port_isolation" = "true";
-  };
+  # The NIC and the address pins (services/incus/labs.nix).
+  labs = import ./services/incus/labs.nix { inherit lib nodes; };
 
   # Instances that aren't hosts in this flake (Windows, vGPU guests), instance -> labs address. They configure it
   # themselves. Anything left out has no labs network.
@@ -27,8 +16,7 @@ let
   };
 
   # Virtual hosts with a static labs address, pinned to the incus instance of the same name.
-  labsAddresses = otherAddresses // lib.filterAttrs (_: address: address != null)
-    (lib.mapAttrs (_: node: node.config.homelab.labs.address or null) nodes);
+  labsAddresses = otherAddresses // labs.addresses null;
 in
 {
   imports = [
@@ -208,6 +196,7 @@ in
         profiles = [
           {
             name = "default";
+            config = labs.snapshots;
             # 32 GiB: a NixOS closure and a generation or two of it, the pool's own default filled up on llm, mcp
             # and mcp-web. A VM that needs more sets homelab.vm.disk.
             devices.root = {
@@ -216,7 +205,7 @@ in
               type = "disk";
               size = "32GiB";
             };
-            devices.eth0 = labsNic;
+            devices.eth0 = labs.nic;
           }
           # Opt in with `-p default -p labs-mesh` for VM to VM traffic over the mesh.
           {
@@ -249,21 +238,7 @@ in
               vtpm.type = "tpm";
             };
           }
-        ] ++ lib.mapAttrsToList
-          (name: address:
-            let vm = nodes.${name}.config.homelab.vm or { }; in {
-              inherit name;
-              # Its size from its own config (homelab.vm), instances that aren't hosts here keep theirs.
-              config = lib.optionalAttrs ((vm.cpus or null) != null) { "limits.cpu" = toString vm.cpus; }
-                // lib.optionalAttrs ((vm.memory or null) != null) { "limits.memory" = vm.memory; };
-              devices = {
-                eth0 = labsNic // { "ipv4.address" = address; };
-              } // lib.optionalAttrs ((vm.disk or null) != null) {
-                # The default profile's root, at this size.
-                root = { path = "/"; pool = "nvme"; type = "disk"; size = vm.disk; };
-              };
-            })
-          labsAddresses;
+        ] ++ lib.mapAttrsToList (labs.profile "nvme") labsAddresses;
 
         # Remote, so every member installs Windows VMs from the same unattend ISO.
         windows.pool = "ceph";

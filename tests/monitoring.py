@@ -164,7 +164,7 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
     names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
     names += ("RouterUnreachable", "GpuHot", "AlertmanagerNotificationsFailing", "VmagentBacklog")
-    names += ("McpTargetDown", "McpProbeStale")
+    names += ("McpTargetDown", "McpProbeStale", "PrintFailed", "PrintPaused")
     for name in names:
         assert name in rules, rules
 
@@ -312,7 +312,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
     status, body = grafana("/api/search?type=dash-db", user="alice")
     uids = ("homelab-hosts", "homelab-logs", "homelab-sites", "homelab-router", "homelab-edge")
-    uids += ("homelab-mcp", "homelab-llm")
+    uids += ("homelab-mcp", "homelab-llm", "homelab-printers")
     for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
     for folder in ("Homelab", "Ceph", "Monitoring"):

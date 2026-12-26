@@ -7,7 +7,7 @@ Every `hosts/<group>/<name>/default.nix` is a host. A host with an empty `defaul
 | Module | From |
 |---|---|
 | `modules/default.nix` | every host |
-| `modules/<group>.nix` | the group directory: `compute`, `decoy`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
+| `modules/<group>.nix` | the group directory: `compute`, `storage`, `decoy`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
 | `hardware-configuration.nix`, `storage.nix`, `networking.nix` | the host directory, if the file exists |
 | `secrets.yaml` | the host directory, if the file exists (`sops.defaultSopsFile`) |
 
@@ -38,6 +38,7 @@ virtual/ci-public/         the same for the public repos, their own branches onl
 virtual/contexthole/       the dashboard of the ContextHole trap, closed in both directions (see modules/services/contexthole/README.md)
 virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
+virtual/github-mirror/     a copy of the GitHub repos, on the storage server (see modules/services/github-mirror/README.md)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
 virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
 virtual/monitoring/        logs, metrics, Grafana and alerts of every host (monitoring.peacocks.me, see modules/services/monitoring/README.md)
@@ -47,6 +48,7 @@ virtual/mcp-web/           MCP servers that read the open web: searxng, and the 
 virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.peacocks.me, behind Kanidm sign-in)
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
+storage/baikal/            the storage server, not installed yet: it has no default.nix (see modules/services/shares/README.md)
 desktop/onyx/              the main PC (RTX 3080)
 desktop/quartz/            the second PC (RTX 4060)
 desktop/ruby/              the laptop (Ryzen 5 4600H)
@@ -61,6 +63,7 @@ desktop/ruby/              the laptop (Ryzen 5 4600H)
 |---|---|---|
 | `compute` | galaxies | andromeda, bode, centaurus |
 | `sbc` | soil | silt, loam, talus |
+| `storage` | lakes | baikal |
 | `virtual` | the service they run | auth, monitoring, mcp-web ... |
 | `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC), quartz (RTX 4060 PC), ruby (Ryzen 5 4600H laptop) |
 
@@ -122,6 +125,8 @@ From then on it deploys like every VM, at `<name>.labs.internal` (README.md, Ins
 ```sh
 homelab-deploy switch <name>
 ```
+
+A VM lost with its hypervisor: [docs/dead-hypervisor.md](../docs/dead-hypervisor.md).
 
 ## Install a WSL distro
 

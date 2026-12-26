@@ -57,6 +57,11 @@ in
             default = "/metrics";
             description = "Path of the metrics.";
           };
+          params = mkOption {
+            type = types.attrsOf (types.listOf types.str);
+            default = { };
+            description = "Query parameters of the scrape, for an exporter that asks another service for its metrics.";
+          };
           labels = mkOption {
             type = types.attrsOf types.str;
             default = { };
@@ -143,7 +148,8 @@ in
                 labels = { instance = host; } // t.labels;
               }];
               honor_labels = t.honorLabels;
-            } // lib.optionalAttrs (t.metricRelabel != [ ]) { metric_relabel_configs = t.metricRelabel; })
+            } // lib.optionalAttrs (t.params != { }) { inherit (t) params; }
+            // lib.optionalAttrs (t.metricRelabel != [ ]) { metric_relabel_configs = t.metricRelabel; })
             cfg.metrics.scrape ++ cfg.metrics.extraScrapeConfigs;
         };
       };

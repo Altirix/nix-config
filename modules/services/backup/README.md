@@ -6,7 +6,7 @@ Only the data volumes made in the pool `ceph` are on all three. So a lost hyperv
 with it, and neither pool helps against a deleted database, a bad migration or ransomware: these are copies
 somewhere else, with history.
 
-It's imported on every VM (`modules/virtual.nix`) and the edge (`modules/edge.nix`) and **off on every host**: where
+It's imported on every VM (`modules/virtual.nix`), the edge (`modules/edge.nix`) and the printers (`services/klipper`) and **off on every host**: where
 the backups go and who holds the keys is the owner's decision (Turning it on, below).
 
 - **Nightly**, `restic-backups-offsite.service`, at 02:00 plus a random delay of up to 2 hours (`schedule`,
@@ -30,12 +30,14 @@ backups on.
 | `paperless` | database `paperless`, `/var/lib/paperless` (media/: originals and archived PDFs, data/: index and classifier, consume/), not scratch/ | `pg_dump` first, then the files. A document added between the two is a file without a row, never the reverse |
 | `inventree` | database `inventree`, `/var/lib/inventree` (config/ with the secret key, data/: media, plugins) | `pg_dump` first, then the files |
 | `balance` | databases `balance` and `finance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
+| a storage server | the files of each share with `offsite` ([shares README](../shares/README.md)). Immich's photos and database are in one ([immich README](../immich/README.md)), so its VM lists nothing | plain files. A service on a share puts its database dump there first, Immich at 01:00 |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
 | `dev` | `/home/code/.t3/userdata` (T3 Code: threads, projects, paired devices) | its two SQLite databases copied with SQLite's backup API |
 | `llm` | `/var/lib/private/open-webui` (Open WebUI: accounts, chats, uploads) | `webui.db` copied with SQLite's backup API, then the files |
 | `mcp-data` | `/var/lib/mcp-memory` (the memory server's graph), `/var/lib/switchboard-relay` (the relay's deploy keys) | small files, rewritten whole on each change |
 | `mcp-sandbox` | `/var/lib/rea/switchboard` (Switchboard's projects, scopes and keys) | listed, but it can't be turned on yet: the router drops all that this VM opens (The router) |
+| `silt`, `loam` | `/var/lib/moonraker/config` (`printer.cfg` with its calibration), Moonraker's database (print history, Mainsail's settings). Not the G-code files | `moonraker-sql.db` copied with SQLite's backup API, then the files |
 | `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
 
 Dumps land in `/var/backup/postgresql/<db>.sql` and `/var/backup/sqlite/<path of the database>`, root's, and stay
@@ -49,15 +51,16 @@ Not backed up, on purpose:
   whoever takes the VM, the one host every other host writes to. Lose it and the lab starts logging afresh.
 - **rea**: it runs untrusted samples and the router drops every connection it opens. Its projects are on their own
   Ceph volume (`rea-data`), snapshot that with Incus if they matter.
-- **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus can export or snapshot the
-  Windows VM.
+- **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus snapshots them
+  each night on their own hypervisor ([incus README](../incus/README.md#snapshots)), and can export the Windows VM.
 - **mcp-web**: nothing to keep (browser output kept 7 days, SearXNG's secret is made again).
+- **github-mirror**: its copies are on a share, which the storage server backs up ([shares](../shares/README.md)).
 - **mcp**'s KiCad projects are clones agents push from (the `scratch` project is for trying things), the JLC
   catalog and caches are fetched again.
 - **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new
   tokens. It's under `/var/lib/atticd`, which no host lists.
 - **ACME certificates**, issued again on the next deploy.
-- The hypervisors, storage nodes and SBCs: their config is this repo and their secrets are in sops.
+- The hypervisors, `talus`, and what is not in a share on a storage server: their config is this repo and their secrets are in sops.
 
 ## Consistency
 
@@ -186,46 +189,63 @@ and no success yet is `BackupNever` after 36 hours (`homelab_backup_enabled`). A
 
 ## Restoring
 
-On the host, or a fresh install of it (deploy it first, with backups on, so `restic-offsite` and the secrets are
-there). `restic-offsite snapshots` lists what there is, `latest` or a snapshot's id picks one. `tests/backup.nix`
-runs these steps for Part-DB.
+On the host, or a fresh install of it. Deploy a fresh one first, with backups on, so `restic-offsite` and the secrets
+are there. `restic-offsite snapshots` lists what there is, `latest` or a snapshot's id picks one.
 
-```sh
-sudo restic-offsite restore latest --target /                         # every path, in place
-sudo restic-offsite restore latest --target /tmp/r --include /var/lib/paperless   # or one, beside the live one
-```
+1. **Stop the service.** It must not write while its files come back, and an open connection keeps its database from
+   being dropped.
+2. **Get the files back.**
 
-Then, per kind of data, with the service stopped:
+   ```sh
+   sudo restic-offsite restore latest --target /                         # every path, in place
+   sudo restic-offsite restore latest --target /tmp/r --include /var/lib/paperless   # or one, beside the live one
+   ```
 
-- **PostgreSQL** (partdb, paperless, inventree, balance). The dump recreates the database, so drop the one there
-  first. Part-DB's below; Paperless stops `paperless-web paperless-task-queue paperless-scheduler paperless-consumer`,
-  InvenTree `inventree-server inventree-qcluster`, Balance `balance-api balance-worker`:
+3. **Give them to the service's user.** restic restores the user ids of the old machine. NixOS hands most of them out in
+   the order it first saw the users, so on a fresh install the same user can have another id and can't read its files.
+4. **Load the database** from its dump, below.
+5. **Start the service.** A release newer than the backup migrates the database now.
+
+| Host | Stop and start | Give back | Load |
+|---|---|---|---|
+| `partdb` | `phpfpm-part-db part-db-migrate` | - | PostgreSQL `part-db` |
+| `paperless` | `paperless-mcp-user.timer paperless-web paperless-task-queue paperless-scheduler paperless-consumer` | - (its id is fixed) | PostgreSQL `paperless` |
+| `balance` | `balance-api balance-worker balance-migrate` | `chown -R balance:balance /var/lib/balance` | PostgreSQL `balance` |
+| `balance`, Finance | `finance-api` | - | PostgreSQL `finance`. Its key for the provider keys is in sops, not in the backup |
+| `inventree` | `inventree-server inventree-qcluster` | `chown -R inventree:inventree /var/lib/inventree` | PostgreSQL `inventree` |
+| `auth` | `kanidm` | `chown -R kanidm:kanidm /var/lib/kanidm` | Kanidm |
+| `dls` | `fastapi-dls` | - (systemd does it) | SQLite |
+
+The checks `backup` (Part-DB) and `restore-paperless`, `restore-kanidm`, `restore-balance` run these steps, the last
+three from a lost machine onto a fresh one. The others are not tested.
+
+- **PostgreSQL**: the dump makes the database again, so drop the one there first.
 
   ```sh
-  sudo systemctl stop phpfpm-part-db
-  sudo -u postgres dropdb part-db
-  sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres -f /var/backup/postgresql/part-db.sql
-  sudo systemctl start phpfpm-part-db
+  sudo systemctl stop balance-api balance-worker balance-migrate
+  sudo restic-offsite restore latest --target /
+  sudo chown -R balance:balance /var/lib/balance
+  sudo -u postgres dropdb balance
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres -f /var/backup/postgresql/balance.sql
+  sudo systemctl start balance-api balance-worker
   ```
 
-  Files (`/var/lib/paperless`, `/var/lib/inventree`, `/var/lib/balance/files`) come back with the restore, owned as
-  they were.
 - **SQLite** (dls): copy the dump over the live database and drop its `-wal` and `-shm`. dls is a DynamicUser
-  service: `systemctl stop fastapi-dls`, copy to `/var/lib/private/fastapi-dls/db.sqlite`, start it, its owner is
-  set again.
-- **Kanidm** (auth): its own restore, from one of the online backups:
+  service: copy to `/var/lib/private/fastapi-dls/db.sqlite`, start it, its owner is set again.
+- **Kanidm** (auth): its own restore, from one of its online backups. The passwords, passkeys and ids of the people come
+  back with it. Pick the newest file from the snapshot: a fresh install makes backups of its own there, at 22:00.
 
   ```sh
   sudo systemctl stop kanidm
-  # The binary and config its unit runs with.
-  kanidmd=$(systemctl cat kanidm | grep -o '/nix/store/[^ ]*/bin/kanidmd' | head -1)
-  config=$(systemctl cat kanidm | grep -o '/nix/store/[^ ]*-server.toml' | head -1)
-  sudo -u kanidm "$kanidmd" database restore -c "$config" /var/lib/kanidm/backups/<newest>.json
+  sudo restic-offsite restore latest --target /
+  sudo chown -R kanidm:kanidm /var/lib/kanidm
+  sudo ls -l /var/lib/kanidm/backups
+  sudo -u kanidm kanidmd database restore -c /etc/kanidm/server.toml /var/lib/kanidm/backups/backup-<newest>.json.gz
   sudo systemctl start kanidm
   ```
 
   Its TLS key and the clients' secrets are in sops, not in the backup.
 - **Plain files** (ionos-de's `/var/www`, mcp-data's memory graph): the restore is all there is, restart the service.
 
-A restore that matters is one you've tried: run one into `/tmp` now and then, `restic check` only proves the
-repository is whole.
+The checks prove the steps, not your repository, and `restic check` only proves that it is whole. So restore one host's
+snapshot into `/tmp` now and then.

@@ -10,6 +10,8 @@
     memory = "16GiB";
     # The Nix store of the jobs: KiCad and its 3D models are several GB.
     disk = "96GiB";
+    # Each job starts clean, and snapshots would keep a week of deleted builds.
+    snapshots = false;
   };
 
   homelab.ciRunner = {
