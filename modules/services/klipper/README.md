@@ -136,6 +136,7 @@ on the board. The G-code files are not in it.
 |---|---|
 | Upload limit | 1 GB (nginx), for G-code files |
 | Reboot and restart buttons | On (`allowSystemControl`) |
+| Mainsail's files | Compressed in the build (`gzip_static`). A browser keeps `/assets/` for a year, their names change with their content. |
 | nginx | Passes on the browser's address, which Moonraker checks against `trustedClients` |
 | Moonraker CORS | `<host>` and `<host>.local` |
 | Moonraker extras | Print history and the OctoPrint API (for slicers that upload to OctoPrint) |

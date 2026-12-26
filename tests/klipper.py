@@ -128,6 +128,14 @@ with subtest("a printer switched off after a cancelled print is no alert"):
     wait_for_series('klipper_klippy_state_info{state=~"shutdown|error"}')
     assert promql(rules["PrintFailed"]) == []
 
+with subtest("Mainsail's files are compressed, and a browser keeps the ones with a hash in their name"):
+    asset = desk.succeed("curl -sf http://printer/ | grep -om1 '/assets/index-[^\"]*\\.js'").strip()
+    headers = desk.succeed(f"curl -sf -o /dev/null -D - -H 'Accept-Encoding: gzip' http://printer{asset}").lower()
+    assert "content-encoding: gzip" in headers, headers
+    assert "immutable" in headers, headers
+    headers = desk.succeed("curl -sf -o /dev/null -D - http://printer/").lower()
+    assert "no-store" in headers, headers
+
 with subtest("the webcam starts when someone looks, and Mainsail knows it"):
     code = desk.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' --interface {STRANGER} http://printer/webcam/")
     assert code == "403", code

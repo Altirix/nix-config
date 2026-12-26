@@ -111,7 +111,21 @@ in
     };
     security.polkit.enable = true;
 
-    services.mainsail.enable = true;
+    services.mainsail = {
+      enable = true;
+      # Compressed once in the build, so the board spends nothing on it while it prints. Only gzip: browsers ask for
+      # brotli over HTTPS alone. buildPackages, because the Tomato's installer is cross-built.
+      package = pkgs.compressDrvWeb pkgs.mainsail {
+        compressors.gz = "${lib.getExe pkgs.buildPackages.zopfli} --keep {}";
+      };
+      nginx = {
+        extraConfig = "gzip_static on;";
+        # These have a hash of their content in the name. Without this, a browser asks again for each one.
+        locations."/assets/".extraConfig = ''
+          add_header Cache-Control "public, max-age=31536000, immutable";
+        '';
+      };
+    };
     # Without the visitor's address, Moonraker takes every request for one of the board's own.
     services.nginx.recommendedProxySettings = true;
     # G-code uploads go through nginx.
