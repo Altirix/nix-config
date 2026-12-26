@@ -101,8 +101,19 @@ with subtest("mcp: Claude Code signs in without a secret, asked for consent, and
     end = visit(authorize("mcp", redirect, "openid sb"), "bob")
     assert "code=" not in end["url"] and "Access Denied" in end["body"], end
 
-with subtest("a restart provisions again and keeps the people's passwords"):
+with subtest("a restart provisions again, keeps the people's passwords and takes a group that the config doesn't name"):
+    # As a site that was open to another group before.
+    kanidm("login", "KANIDM_PASSWORD=$(cat /run/secrets/kanidm-idm-admin-password)")
+    kanidm("group create old_users")
+    kanidm("group add-members old_users bob")
+    kanidm("system oauth2 update-scope-map edge-app old_users openid profile")
+    end = visit("https://app.test/old", "bob")
+    assert end["body"] == "/old user=[bob]", end
     auth.succeed("systemctl restart kanidm.service")
     auth.wait_for_open_port(8443)
+    auth.wait_until_succeeds("journalctl -u kanidm-scope-maps.service | grep -F 'edge-app: old_users may no longer sign in'", timeout=120)
+    auth.wait_until_succeeds("systemctl show -p ActiveState,Result kanidm-scope-maps.service | xargs | grep -qx 'ActiveState=inactive Result=success'", timeout=120)
+    end = visit("https://app.test/old", "bob")
+    assert urlsplit(end["url"]).hostname == "auth.test" and "Access Denied" in end["body"], end
     end = visit("https://app.test/again", "alice")
     assert end["body"] == "/again user=[alice]" and end["pages"] == ["/ui/login/begin", "/ui/login/pw"], end

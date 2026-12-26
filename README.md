@@ -22,7 +22,7 @@ hosts/         one directory per machine, grouped by type
 installers/    live installer and recovery systems (installers/chromebook: per board)
 secrets/       sops files shared by a host type (compute.yaml, sbc.yaml) or by two hosts (paperless.yaml, sso.yaml),
                and the router's REST user for the deploy box (router.yaml)
-docs/          design notes
+docs/          the dead hypervisor guide, design notes
 tests/         NixOS VM tests, flake checks (listed in tests/default.nix)
 CLAUDE.md      the rules for AI assistant sessions
 claude/        their working notes, not for humans
@@ -32,7 +32,7 @@ claude/        their working notes, not for humans
 | Read | For |
 |---|---|
 | [modules/hardware/chromebook/README.md](modules/hardware/chromebook/README.md) | Chromebooks on stock firmware: USB installer, install, A/B updates, recovery |
-| [hosts/sbc/tomato.md](hosts/sbc/tomato.md) | the Google Tomato board and Colluvium |
+| [hosts/sbc/tomato.md](hosts/sbc/tomato.md) | the Google Tomato board and Talus |
 | [hosts/README.md](hosts/README.md) | the hosts, adding one, installing a VM |
 | [modules/README.md](modules/README.md) | what each module does |
 | [modules/networking/README.md](modules/networking/README.md) | labs (VLAN 100), address pinning, labs-mesh, where the router's config lives |
@@ -52,15 +52,21 @@ claude/        their working notes, not for humans
 | [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the lab's GitHub Actions runners: which repos, what keeps a fork's code out, set up, what a workflow says |
 | [modules/services/agent-host/README.md](modules/services/agent-host/README.md) | agent sessions on a lab VM, steered from claude.ai: fw-ig5236, limits for their runs |
 | [modules/services/agent-share/README.md](modules/services/agent-share/README.md) | the share for drive images, save points and logs that agents generate |
+| [modules/services/github-mirror/README.md](modules/services/github-mirror/README.md) | the copy of the GitHub repos: what it keeps, setting it up, getting a repo back |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
+| [modules/services/klipper/README.md](modules/services/klipper/README.md) | the printers: Klipper, Moonraker and Mainsail, webcam, alerts, deploying around a print |
 | [modules/services/paperless/README.md](modules/services/paperless/README.md) | Paperless-ngx, its API for the MCP server |
+| [modules/services/immich/README.md](modules/services/immich/README.md) | Immich, phone photos: what keeps them safe, its Kanidm client, restoring |
 | [modules/services/cache/README.md](modules/services/cache/README.md) | the attic binary cache CI pushes to and pulls from |
 | [modules/services/status/README.md](modules/services/status/README.md) | the public status page: what it shows, how to leave a site out |
 | [modules/services/home/README.md](modules/services/home/README.md) | the start page: the lab's health, its tiles and links, where sign-in lands |
 | [modules/services/look/README.md](modules/services/look/README.md) | the pixel look of the sign-in and start pages: random backgrounds and crabs, where they come from |
 | [modules/services/blog/README.md](modules/services/blog/README.md) | the personal site: how a push to Altirix/web reaches it, making it public |
 | [modules/services/ntfy/README.md](modules/services/ntfy/README.md) | ntfy: the lab's alerts on the phone, and the watchdog for when they stop |
+| [modules/services/vulnerabilities/README.md](modules/services/vulnerabilities/README.md) | the weekly scan for known vulnerabilities: what reaches the phone, false alarms, what it can't see |
 | [modules/services/backup/README.md](modules/services/backup/README.md) | off-host backups: what each host keeps, turning them on, restoring |
+| [docs/dead-hypervisor.md](docs/dead-hypervisor.md) | a hypervisor that died: what is lost, rebuilding it, bringing its VMs back, what to do before |
+| [modules/services/shares/README.md](modules/services/shares/README.md) | the storage server: setting it up, its shares, snapshots, disks |
 | [modules/disks/README.md](modules/disks/README.md) | `homelab.storage`, partition labels |
 | [modules/desktop/README.md](modules/desktop/README.md) | the main PC: install, Secure Boot, switching between NixOS and Windows, the Windows VM |
 | [hosts/sbc/rock5c.md](hosts/sbc/rock5c.md) | the ROCK 5C Klipper hosts |
@@ -110,17 +116,24 @@ before the push, or on a branch against where it left `main`.
 | `mcp`, `rea`, `playwright` | the MCP servers, REA and KiCad, and the playwrights on a remote runner, in VMs |
 | `cache` | the attic cache: its signing key, scoped tokens, public pulls |
 | `web` | the edge's front door: MCP auth (Kanidm tokens, scope keys), `from` sites, sign-in in front of `sso` sites, the access log as JSON without query strings |
-| `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, and someone outside the group is refused |
+| `sso` | Kanidm behind the edge: people sign in on its pages to a site, an app and MCP, without a consent page but for MCP, someone outside the group is refused, and so is a group that the config no longer names |
+| `immich` | Immich behind Kanidm and the edge: it waits for its media mount and never runs without it, only a group signs in and only a group is admin, a stranger can't set it up, a photo reaches the mount, the database comes back from its dump |
 | `home` | the start page: a tile for each https site, those turned off left out, links grouped, the dots tell up from down, the cards read the collector, only through its site; Kanidm's app list sends the browser home, its other pages pass through; both it and the sign-in page get the pixel look, a random background and crab, and a switch for a plain one |
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write and is named by its address, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
 | `agent-host` | a Remote Control server starts after its set-up and comes back when it dies, `agent-run` keeps memory limits and lets short runs go first, `agent-tidy` removes merged worktrees only, the user reaches no private address |
 | `agent-share` | a VM adds files for its own project and reads those of all, nobody changes one afterwards, unused and least recently used files go, a full part refuses |
+| `vulnerabilities` | the weekly scan: hosts list their packages, the edge serves the public data to the collector alone, the phone hears of what is urgent and of hosts without a list, not of other software with the same name, patched or ignored CVEs |
 | `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
+| `klipper` | a printer with Klipper's Linux build as its board: Mainsail works from a trusted network and refuses others, a switch is refused during a print, each query of the Printers dashboard and both printer alerts read the metrics, the webcam starts when someone looks |
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
+| `snapshots` | the VMs' nightly snapshots in Incus on ZFS, with the hypervisors' own profiles: made, named and pruned, one made by hand and `mcp-sandbox`'s reset left alone, restored as the incus README says, reported for monitoring |
+| `restore-paperless`, `restore-kanidm`, `restore-balance` | the service backed up, its machine lost, and restored onto a fresh install as the backup README says: documents, passwords and ids of people, groups and receipts are back, and still there after a reboot |
+| `storage` | a storage server: the shares' datasets and snapshots, an Incus of its own that gives a VM its shares and no other directory, a power cut, a missing pool |
 | `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
+| `github-mirror` | the copy of the GitHub repos against a stand-in for GitHub: a force push, a deleted branch or repo loses nothing, one broken repo does not stop the others, nothing is written without the share |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
 
 Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`

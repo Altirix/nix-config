@@ -13,7 +13,7 @@ rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address r
 |---|---|---|
 | `10.100.0.0/24` | shared | the router (`10.100.0.1`) and what every VM may reach on its ports: auth `.10`, monitoring `.11`, dls `.12`. They open nothing themselves |
 | `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp-data `.11`, mcp-sandbox `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md), fw-ig5236 `.15` (modules/services/agent-host/README.md), fw-store `.16` (modules/services/agent-share/README.md) |
-| `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15` |
+| `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15`, github-mirror `.21` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
 | `10.100.4.0/24` | trap | the dashboard of the ContextHole trap: contexthole `.10`. Home reaches it on ssh, it reaches the trap's ssh and its time, monitoring reads its port 9100 (modules/services/contexthole/README.md) |
 | `10.100.5.0/24` | | free, planned for a deployment VM |

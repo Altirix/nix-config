@@ -27,6 +27,9 @@ _:
   # REA's sessions at 3G and KiCad's at 6G, a few of each at once.
   homelab.vm.memory = "32GiB";
 
+  # Its reset goes back to the `clean` snapshot, which ZFS refuses once there is a newer one.
+  homelab.vm.snapshots = false;
+
   # Its only secrets: the relay's, shared with the mcp-data VM, where the relay runs, and the key of the runners' listener
   # (modules/services/switchboard). The sessions can't read them (the runner), root can. Samples run here.
   homelab.switchboard.gateway.secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
