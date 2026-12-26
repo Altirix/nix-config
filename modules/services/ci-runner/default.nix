@@ -33,6 +33,11 @@ let
     runtimeInputs = [ pkgs.jq pkgs.util-linux ];
     text = builtins.readFile ./scripts/own-code-only.sh;
   };
+  refreshIdle = pkgs.writeShellApplication {
+    name = "ci-runner-refresh-idle";
+    runtimeInputs = [ pkgs.procps config.systemd.package ];
+    text = builtins.readFile ./scripts/refresh-idle.sh;
+  };
   # The runner takes a hook by its ending, .sh.
   jobStarted = pkgs.writeShellScript "job-started.sh" "exec ${lib.getExe ownCodeOnly}";
 in
@@ -190,8 +195,23 @@ in
       sliceConfig = lib.optionalAttrs (cfg.memory != null) { MemoryMax = cfg.memory; MemorySwapMax = 0; };
     };
 
-    systemd.services = lib.mapAttrs'
+    systemd.services = {
+      ci-runner-refresh = {
+        description = "Restart idle CI runners after a change";
+        wantedBy = [ "multi-user.target" ];
+        # At boot no runner is up yet, so it does nothing then.
+        before = map (name: "github-runner-${name}.service") (lib.attrNames runners);
+        restartTriggers = map (name: config.systemd.units."github-runner-${name}.service".unit) (lib.attrNames runners);
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${lib.getExe refreshIdle} ${lib.escapeShellArgs (lib.attrNames runners)}";
+        };
+      };
+    } // lib.mapAttrs'
       (name: { repo, memory, long }: lib.nameValuePair "github-runner-${name}" {
+        # A deploy never stops a job: ci-runner-refresh restarts the idle ones, a busy one changes after its job.
+        restartIfChanged = false;
         unitConfig.ConditionPathExists = cfg.tokenFile;
         # GitHub can be away for hours: try again for as long as it takes.
         startLimitIntervalSec = 0;

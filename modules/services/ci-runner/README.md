@@ -182,8 +182,7 @@ runs-on: lab-long
 timeout-minutes: 720
 ```
 
-A deploy that changes the runners stops the jobs on that VM, so look at what runs first. What a job builds with Nix runs
-in the Nix daemon, outside the memory limits.
+What a job builds with Nix runs in the Nix daemon, outside the memory limits.
 
 A long test finds a folder in `$LAB_KEEP` that stays after the job, to carry on from when it was stopped. It belongs to
 that repo's `lab-long` runner on that VM: a rerun on another VM does not see it. Files that nothing used for 10 days go.
@@ -199,6 +198,34 @@ A public repo also sends a fork's pull request and `main` to GitHub's: see `.git
 | `sudo`, `apt-get`, "Free disk space" | Fail. Skip them with `if: runner.environment == 'github-hosted'` |
 | `npx playwright install` | Its browsers don't start on NixOS. Use `playwright-driver.browsers` from nixpkgs in the flake's shell |
 | `container:`, `services:` | Not there, no Docker |
+
+## Deploy while jobs run
+
+A deploy does not stop a job and does not wait for one. Each runner changes when it is safe for it:
+
+| Runner | What a switch does |
+|---|---|
+| Idle | Starts again with the new config at once (`ci-runner-refresh.service`) |
+| Has a job | Goes on with the old config until the job ends, then starts with the new one. For a long test that can take days |
+
+What still reaches a running job:
+
+- New memory limits and CPU weights apply at once. A limit below what the job uses can kill its largest process.
+- A runner that is no longer in the config is stopped, with its job. That is so for a repo taken out, and when `runners`
+  goes from one to more, which gives them other names.
+- A reboot of the VM or its hypervisor stops every job. A long test can go on from `$LAB_KEEP`.
+
+Before one of those, look which runners have a job:
+
+```sh
+ps -C Runner.Worker -o user:32,lstart
+```
+
+After a switch, this names the runners that still have the old config:
+
+```sh
+journalctl -u ci-runner-refresh -n 20
+```
 
 ## When a runner is missing
 
@@ -224,4 +251,4 @@ A runner that fails tries again every 15 seconds and never counts as failed, so 
 `tests/ci-runner.nix`, with a stand-in for GitHub and for the runner's program: no runner without a token, for a repo of
 the other kind, or for a public one that runs outsiders' code without approval. No step of a fork's job runs, those
 with `if: always()` included. A job reads neither the token nor another repo's files and reaches no private address,
-and the next job finds nothing of the last one.
+and the next job finds nothing of the last one. A switch during a job leaves the job and its Nix build alone.

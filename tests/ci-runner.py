@@ -1,7 +1,7 @@
 import re
 
 units = {
-    private: ["one", "one-long", "two", "wrong"],
+    private: ["one", "one-long", "two", "wrong", "idle", "slow"],
     public: ["mine-1", "mine-2", "fork", "target", "lax", "wrong"],
 }
 expected = {
@@ -102,3 +102,34 @@ with subtest("a repo of the wrong kind, or open to outsiders, gets no runner"):
     ]:
         wait_for_line(machine, name, why)
         assert "registered: " not in journal(machine, name), name
+
+with subtest("a switch leaves a running job alone, and an idle runner changes at once"):
+    wait_for_line(private, "idle", "registered: ")
+    private.succeed("touch /run/start-slow-job")
+    # The whole command line, else it finds the builder's shell too.
+    build = "-xf '/nix/store/[^ ]*/bin/sleep 3600'"
+    private.wait_until_succeeds(f"pgrep {build}", timeout=300)
+
+    def main_pid(unit):
+        return private.get_unit_property(unit, "MainPID")
+
+    before = {unit: main_pid(unit) for unit in ["github-runner-slow", "nix-daemon"]}
+    print(private.succeed("/run/current-system/specialisation/next/bin/switch-to-configuration test 2>&1"))
+
+    wait_for_line(private, "idle", "--labels lab,next ")
+    private.succeed("journalctl -u ci-runner-refresh -o cat | grep -F 'slow has a job'")
+    # The daemon is a new one, and what it built for the job goes on.
+    assert main_pid("nix-daemon") != before["nix-daemon"]
+    private.succeed(f"pkill {build}")
+    wait_for_line(private, "slow", "slow job: build done")
+    assert main_pid("github-runner-slow") == before["github-runner-slow"]
+    # README.md, Deploy while jobs run: a limit applies at once.
+    limit = private.succeed("cat /sys/fs/cgroup/runners.slice/github-runner-slow.service/memory.max").strip()
+    assert limit == str(500 * 1024**2), limit
+    assert "--labels lab,next " not in journal(private, "slow")
+
+with subtest("the busy runner changes when its job ends"):
+    private.succeed("touch /run/finish-slow-job")
+    wait_for_line(private, "slow", "--labels lab,next ")
+    log = journal(private, "slow")
+    assert log.index("slow job: done") < log.index("--labels lab,next "), log
