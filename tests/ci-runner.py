@@ -1,5 +1,7 @@
+import re
+
 units = {
-    private: ["one", "two", "wrong"],
+    private: ["one", "one-long", "two", "wrong"],
     public: ["mine-1", "mine-2", "fork", "target", "lax", "wrong"],
 }
 expected = {
@@ -39,7 +41,7 @@ for machine, names in units.items():
     machine.succeed("printf github_pat_test | install -m 600 /dev/stdin /var/lib/ci-runner/token")
     machine.succeed("systemctl start --no-block " + " ".join(f"github-runner-{name}" for name in names))
 
-own = [(private, "one"), (private, "two"), (public, "mine-1"), (public, "mine-2")]
+own = [(private, "one"), (private, "one-long"), (private, "two"), (public, "mine-1"), (public, "mine-2")]
 
 with subtest("a runner takes one job after the other"):
     for machine, name in own:
@@ -49,8 +51,10 @@ with subtest("it registers for one job, under the host's name"):
     log = journal(private, "one")
     print(log)
     assert log.count("registered: ") >= 2
-    for arg in ["--ephemeral", "--replace", "--url https://github.com/octocat/one", "--name private-one", "--labels lab"]:
+    for arg in ["--ephemeral", "--replace", "--url https://github.com/octocat/one", "--name private-one", "--labels lab "]:
         assert arg in log, arg
+    log = journal(private, "one-long")
+    assert "--labels lab-long " in log and "--name private-one-long " in log, log
 
 with subtest("what a job can and can't reach"):
     for machine, name in own:
@@ -59,10 +63,24 @@ with subtest("what a job can and can't reach"):
             answers = {line.rsplit(": ", 1)[1] for line in lines if line.startswith(f"job: {what}: ")}
             assert answers == {answer}, f"{name}: {what}: {answers}"
 
-with subtest("a job has the memory limit of its repo, and only that one"):
-    assert private.get_unit_property("github-runner-one", "MemoryMax") == str(1024**3)
-    assert private.get_unit_property("github-runner-one", "OOMPolicy") == "continue"
-    assert private.get_unit_property("github-runner-two", "MemoryMax") == "infinity"
+with subtest("each job has its own limits, and all of them one together"):
+    for name, memory, weight in [("one", 300 * 1024**2, 100), ("one-long", 1024**3, 20), ("two", "infinity", 100)]:
+        unit = f"github-runner-{name}"
+        assert private.get_unit_property(unit, "MemoryMax") == str(memory), name
+        assert private.get_unit_property(unit, "CPUWeight") == str(weight), name
+        assert private.get_unit_property(unit, "Slice") == "runners.slice", name
+    assert private.get_unit_property("runners.slice", "MemoryMax") == str(1536 * 1024**2)
+
+with subtest("a long test finds what the last one kept, a short one has no such folder"):
+    answers = re.findall("job: finds what a long test kept: (.*)", journal(private, "one-long"))
+    assert answers[0] == "no" and set(answers[1:]) == {"yes"}, answers
+    assert "a long test kept" not in journal(private, "one")
+
+with subtest("a job over its limit loses the process that wants too much, and goes on"):
+    answers = set(re.findall("job: uses 400 MB: (.*)", journal(private, "one")))
+    assert answers == {"no"}, answers
+    answers = set(re.findall("job: uses 400 MB: (.*)", journal(private, "one-long")))
+    assert answers == {"yes"}, answers
 
 with subtest("the private address does answer outside a job"):
     private.succeed("curl -s --max-time 5 http://10.99.0.1:8000/")

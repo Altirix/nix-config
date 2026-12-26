@@ -128,7 +128,7 @@ the `default` profile (`labs.nix`), on the hypervisors and on the storage server
 |---|---|
 | Name | `daily-<date>` |
 | Kept | 7 days. One made by hand stays until you delete it |
-| Left out | VMs with `homelab.vm.snapshots = false`: `mcp-sandbox` (reset from its own `clean`), `ci-1`, `ci-2`, `ci-public` |
+| Left out | VMs with `homelab.vm.snapshots = false`: `mcp-sandbox` (reset from its own `clean`), `ci-1`, `ci-2`, `ci-3`, `ci-public` |
 | Alerts | `SnapshotStale`, `IncusPoolFilling`, `IncusPoolFull` ([monitoring README](../monitoring/README.md#alerts)) |
 
 - A snapshot is on the same disks as the VM. It is not a backup ([backup README](../backup/README.md)).
