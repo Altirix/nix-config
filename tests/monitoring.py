@@ -161,7 +161,7 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
         "curl -sf http://127.0.0.1:8428/api/v1/rules | jq -r '.data.groups[].rules[].name' | sort"
     ).split()
     # Ours and Ceph's own (collector.ceph).
-    names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
+    names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "SystemdUnitRestarting", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
     names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
     names += ("RouterUnreachable", "GpuHot", "AlertmanagerNotificationsFailing", "VmagentBacklog")
     names += ("McpTargetDown", "McpProbeStale", "PrintFailed", "PrintPaused")

@@ -11,7 +11,7 @@ rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address r
 
 | Range | Zone | For |
 |---|---|---|
-| `10.100.0.0/24` | shared | the router (`10.100.0.1`) and what every VM may reach on its ports: auth `.10`, monitoring `.11`, dls `.12`. They open nothing themselves |
+| `10.100.0.0/24` | shared | the router (`10.100.0.1`), what every VM may reach on its ports, and what must not reach out: auth `.10`, monitoring `.11`, dls `.12`, vault `.13`. They open nothing themselves |
 | `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp-data `.11`, mcp-sandbox `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md), fw-ig5236 `.15` (modules/services/agent-host/README.md), agent-store `.16` (modules/services/agent-share/README.md) |
 | `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15`, github-mirror `.21` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
@@ -38,7 +38,7 @@ pin that IP to the incus instance of the same name (profile `<name>`), the only 
 the hypervisors, then the VM (until then it has no network). Instances that aren't hosts of this flake (Windows,
 vGPU guests) go in `otherAddresses` in `modules/compute.nix` and set the address themselves.
 
-The router routes VM to VM back out VLAN 100 (no ICMP redirects) and the switch isolates the
+The router routes VM to VM back out VLAN 100 (no ICMP redirects, and `labs.nix` has the VMs ignore them) and the switch isolates the
 hypervisor ports from each other (protected ports), otherwise VMs on different hosts still share L2.
 
 ## labs-mesh

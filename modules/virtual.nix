@@ -26,6 +26,7 @@
     ./services/paperless
     ./services/partdb
     ./services/sso/server.nix
+    ./services/vaultwarden
     # Off until a host sets homelab.backup (services/backup/README.md), the service modules say what goes in.
     ./services/backup
   ];
