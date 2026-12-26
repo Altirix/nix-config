@@ -18,9 +18,9 @@
       control-deck = { repo = "Altirix/BADAPPLE-Magic-Control-Deck"; memory = "6G"; };
       deploy-page = { repo = "Altirix/deploy-page"; memory = "6G"; };
       # The controllers' firmware.
-      rea-ig5236 = { repo = "Altirix/REA-IG5236"; memory = "4G"; };
-      rea-ys9205 = { repo = "Altirix/REA-YS9205"; memory = "4G"; };
-      rea-sm2262en = { repo = "Altirix/REA-SM2262EN"; memory = "4G"; };
+      ig5236 = { repo = "Altirix/IG5236"; memory = "4G"; };
+      ys9205 = { repo = "Altirix/YS9205"; memory = "4G"; };
+      sm2262en = { repo = "Altirix/SM2262EN"; memory = "4G"; };
     };
   };
 }

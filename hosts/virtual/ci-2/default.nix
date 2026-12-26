@@ -6,7 +6,7 @@
 
   homelab.ciRunner = {
     memory = "22G";
-    repos.rea-ig5236.long = "10G";
-    repos.rea-ys9205.long = "10G";
+    repos.ig5236.long = "10G";
+    repos.ys9205.long = "10G";
   };
 }

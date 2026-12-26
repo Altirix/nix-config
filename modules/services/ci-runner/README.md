@@ -28,13 +28,13 @@ one:
 | Label | For | Limit per job | At once |
 |---|---|---|---|
 | `lab` | Everything short | 4 GB for the firmware repos, 6 GB for the others | Three per repo, one on each VM |
-| `lab-long` | Long tests | 10 GB, rea-sm2262en 6 GB | rea-ig5236 two, rea-ys9205 one, rea-sm2262en one |
+| `lab-long` | Long tests | 10 GB, sm2262en 6 GB | ig5236 two, ys9205 one, sm2262en one |
 
 | VM | Hypervisor | CPUs | Memory | All jobs together | Long tests |
 |---|---|---|---|---|---|
-| `ci-1` | bode | 8 | 16 GiB | 14 GB | rea-ig5236 |
-| `ci-2` | centaurus | 12 | 24 GiB | 22 GB | rea-ig5236, rea-ys9205 |
-| `ci-3` | andromeda | 8 | 12 GiB | 10 GB | rea-sm2262en |
+| `ci-1` | bode | 8 | 16 GiB | 14 GB | ig5236 |
+| `ci-2` | centaurus | 12 | 24 GiB | 22 GB | ig5236, ys9205 |
+| `ci-3` | andromeda | 8 | 12 GiB | 10 GB | sm2262en |
 
 The long tests of a VM always fit in it together. Short jobs beside them can be too many: then the kernel takes a short
 one first. Long tests give way to short jobs on the CPU, and use all of it when nothing else runs.
@@ -125,15 +125,15 @@ that already waits for a job does not ask again.
 
    ```sh
    sudo install -m 600 /dev/stdin /var/lib/ci-runner/token
-   sudo systemctl start github-runner-{control-deck,deploy-page,rea-ig5236,rea-ys9205,rea-sm2262en}
+   sudo systemctl start github-runner-{control-deck,deploy-page,ig5236,ys9205,sm2262en}
    ```
 
    Then the runners for long tests:
 
    ```sh
-   sudo systemctl start github-runner-rea-ig5236-long                 # ci-1
-   sudo systemctl start github-runner-rea-{ig5236,ys9205}-long        # ci-2
-   sudo systemctl start github-runner-rea-sm2262en-long               # ci-3
+   sudo systemctl start github-runner-ig5236-long            # ci-1
+   sudo systemctl start github-runner-{ig5236,ys9205}-long        # ci-2
+   sudo systemctl start github-runner-sm2262en-long          # ci-3
    ```
 
    On `ci-public`:
@@ -166,6 +166,9 @@ A private repo without paid minutes has no GitHub runner to fall back on. It nee
 
 A new token goes in the same way, the next job's registration uses it. GitHub mails before one expires. A repo added
 later has to be added to the token too.
+
+A repo with a new name on GitHub gets no runner until `repos.<name>.repo` has that name too and the VMs are deployed. The
+token and the repo's variables stay.
 
 ## In a workflow
 
@@ -211,7 +214,7 @@ journalctl -t ci-runner
 | In the journal | Why |
 |---|---|
 | A condition that was not met | No token on the VM (Set up, step 6) |
-| `is not private`, `is not public` | The repo is of the other kind |
+| `is not private`, `is not public` | The repo is of the other kind, or it has a new name on GitHub |
 | `without approval` | The setting of step 2 is missing |
 | `refused a job of` | The hook stopped a job that is not from the repo's own branches. On GitHub that job fails, the runner "lost communication" |
 | `error: 401` | The token expired |
