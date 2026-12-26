@@ -38,7 +38,7 @@ pin that IP to the incus instance of the same name (profile `<name>`), the only 
 the hypervisors, then the VM (until then it has no network). Instances that aren't hosts of this flake (Windows,
 vGPU guests) go in `otherAddresses` in `modules/compute.nix` and set the address themselves.
 
-The router routes VM to VM back out VLAN 100 (no ICMP redirects) and the switch isolates the
+The router routes VM to VM back out VLAN 100 (no ICMP redirects, and `labs.nix` has the VMs ignore them) and the switch isolates the
 hypervisor ports from each other (protected ports), otherwise VMs on different hosts still share L2.
 
 ## labs-mesh
