@@ -5,6 +5,7 @@
 
 let
   monitoring = nodes.monitoring.config;
+  files = nodes.files.config.homelab;
   victorialogs = monitoring.homelab.mcp.servers.victorialogs;
   # A host's Switchboard portal (modules/services/switchboard), for an sso site.
   portal = host:
@@ -85,6 +86,8 @@ in
       };
       chat = { description = "Open WebUI"; icon = "/icons/open-webui.svg"; };
       code = { description = "Coding agents"; icon = "/icons/code.svg"; };
+      files = { description = "All files"; icon = "/icons/mdi-folder-network.svg"; };
+      share = { title = "Share"; description = "Public files"; icon = "/icons/mdi-folder-open.svg"; };
       finance = { title = "Finance"; description = "Investments"; icon = "/icons/mdi-chart-line.svg"; };
       inventree = { description = "Parts and stock"; icon = "/icons/inventree.svg"; };
       ntfy = { description = "Phone alerts"; icon = "/icons/ntfy.svg"; group = "Tools"; };
@@ -109,6 +112,7 @@ in
       };
       # Bearer tokens only, nothing for a browser.
       mcp.enable = false;
+      firmware.enable = false;
       cache.enable = false;
     };
   };
@@ -251,6 +255,31 @@ in
       from = [ "dev" ];
       # A shell on dev, with the agents' accounts.
       sso = { title = "Code"; groups = [ "code_users" ]; };
+    };
+
+    # modules/services/files: every file, to read, upload and delete. The server behind it asks for no sign-in itself,
+    # so never take `sso` away here.
+    files = {
+      domains = [ "files.peacocks.me" ];
+      https = true;
+      from = [ "files" ];
+      sso = { title = "Files"; groups = [ "files_users" ]; };
+    };
+
+    # Its public folder, read only, for anyone. A server of its own that sees nothing else, on a domain of its own, so a
+    # page in there has no session to use.
+    share = {
+      domains = [ "share.peacocks.me" ];
+      https = true;
+      upstream = "http://${files.labs.address}:${toString files.files.publicPort}";
+    };
+
+    # modules/services/firmware: files by checksum, for agents. The VM checks the read key itself and answers 401 or 404
+    # to all else, the edge has neither the key nor a file. A name of its own, as a cloud environment adds a key by name.
+    firmware = {
+      domains = [ "firmware.peacocks.me" ];
+      https = true;
+      upstream = "http://${files.labs.address}:${toString files.firmware.port}";
     };
 
     # modules/services/partdb

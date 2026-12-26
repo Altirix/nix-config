@@ -43,6 +43,8 @@ claude/        their working notes, not for humans
 | [modules/services/monitoring/README.md](modules/services/monitoring/README.md) | logs, metrics, Grafana and alerts: what each host sends, how to read it |
 | [modules/services/balance/README.md](modules/services/balance/README.md) | Balance: set up, values, backups |
 | [modules/services/contexthole/README.md](modules/services/contexthole/README.md) | ContextHole: the trap on its own server, the dashboard VM, setting both up |
+| [modules/services/files/README.md](modules/services/files/README.md) | the file share: SMB, the web behind sign-in, the public folder, its sections |
+| [modules/services/firmware/README.md](modules/services/firmware/README.md) | the firmware section: the jobs, the read key and how to hand it out |
 | [modules/services/finance/README.md](modules/services/finance/README.md) | Finance: set up, backups, restore |
 | [modules/services/partdb/README.md](modules/services/partdb/README.md) | Part-DB |
 | [modules/services/inventree/README.md](modules/services/inventree/README.md) | InvenTree |
@@ -131,6 +133,8 @@ before the push, or on a branch against where it left `main`.
 | `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
 | `github-mirror` | the copy of the GitHub repos against a stand-in for GitHub: a force push, a deleted branch or repo loses nothing, one broken repo does not stop the others, nothing is written without the share |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
+| `files` | the file share: one file over SMB, the web and the public site, SMB only with a password and only from home, the public site reads its folder and nothing else, no way to the web servers but the front door |
+| `firmware` | the firmware section behind the edge's site, with invented files: inbox to index, files with and without a key, a key changed, builds released, wrong and withdrawn, a second section by configuration alone that neither the internet nor the jobs reach, a full section |
 
 Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.
