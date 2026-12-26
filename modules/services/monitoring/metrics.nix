@@ -106,7 +106,11 @@ in
         listenAddress = "127.0.0.1";
         # Failed units are the lab's main signal (alerts.yml).
         enabledCollectors = [ "systemd" ];
-        extraFlags = [ "--collector.textfile.directory=${cfg.metrics.textfileDir}" ];
+        extraFlags = [
+          "--collector.textfile.directory=${cfg.metrics.textfileDir}"
+          # A unit that systemd keeps starting again never shows as failed.
+          "--collector.systemd.enable-restarts-metrics"
+        ];
       };
 
       services.prometheus.exporters.smartctl = lib.mkIf cfg.metrics.smart {
