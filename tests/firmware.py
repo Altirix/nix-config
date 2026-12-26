@@ -198,6 +198,26 @@ with subtest("a released build is made and lands in the share, a test build only
     assert released("good") == "0123ab6789"
     files.succeed("grep -q '^homelab_firmware_published_timestamp_seconds [0-9]' /var/lib/node-exporter-textfile/firmware-published.prom")
 
+with subtest("a set can hold unchanged vendor files, which README.txt names, and long file names"):
+    long_name = "a" * 196 + ".bin"
+    own = {
+        "name": long_name,
+        "sha256": sha("0123mm6789"),
+        "from": [{"sha256": sha(VENDOR)}],
+        "steps": [["copy", 0, 0, 4], ["data", b"mm".hex()], ["copy", 0, 6, 4]],
+    }
+    # One from the inbox, one out of a package from it.
+    kept = [{"name": "boot.bin", "sha256": sha(VENDOR), "vendor": True}, {"name": "in.bin", "sha256": sha("part\n"), "vendor": True}]
+    release("mixed", "", files=[own, *kept])
+    push()
+    files.succeed("systemctl start firmware-publish.service")
+    assert released("mixed", f"latest/{long_name}") == "0123mm6789"
+    assert released("mixed", "latest/boot.bin") == VENDOR
+    assert released("mixed", "latest/in.bin") == "part\n"
+    readme = released("mixed", "latest/README.txt")
+    assert "Unchanged vendor files, not our build: boot.bin, in.bin\r\n" in readme, readme
+    assert "Unchanged vendor" not in released("good", "latest/README.txt")
+
 with subtest("a wrong entry leaves the old version, and the others go on"):
     files.succeed("rm /var/lib/node-exporter-textfile/firmware-published.prom")
     release("good", "0123cd6789")
@@ -210,6 +230,12 @@ with subtest("a wrong entry leaves the old version, and the others go on"):
     release("steps", "0123tt6789")
     files.succeed(f"sed -i 's/\"7474\"/\"7475\"/' {work}/firmware/releases/steps.json")
     release("vendor", VENDOR)
+    # Our own build called a vendor file, also by a repository that lists it as one, and a name that is too long.
+    release("claimed", "", files=[{"name": "t", "sha256": sha("0123ab6789"), "vendor": True}])
+    listed = json.loads(files.succeed(f"cat {work}/firmware/files.json"))
+    listed["files"]["mine.bin"] = {"sha256": sha("0123ab6789")}
+    write(f"{work}/firmware/files.json", json.dumps(listed))
+    release("long", "", files=[{"name": "a" * 201, "sha256": sha(VENDOR), "vendor": True}])
     files.succeed(f"head -c 200000 /dev/zero | tr '\\0' '[' > {work}/firmware/releases/deep.json")
     release("link", "0123hh6789", files=[{"name": "t", "sha256": sha("root"), "path": "tools/link"}])
     files.succeed(f"mkdir -p {work}/tools; ln -s /etc/passwd {work}/tools/link")
@@ -217,16 +243,16 @@ with subtest("a wrong entry leaves the old version, and the others go on"):
     files.fail("systemctl start firmware-publish.service")
     files.succeed("systemctl is-failed firmware-publish.service")
     lines = files.succeed("journalctl -u firmware-publish.service -o cat")
-    for name in ["good", "untested", "climbs", "other", "steps", "vendor", "deep", "link"]:
+    for name in ["good", "untested", "climbs", "other", "steps", "vendor", "claimed", "long", "deep", "link"]:
         assert f"FAILED {name}.json" in lines, lines
     assert released("good") == "0123ab6789"
     assert released("next") == "0123ef6789"
-    for name in ["ys1/untested", "ys1/steps", "ys1/vendor", "ys2"]:
+    for name in ["ys1/untested", "ys1/steps", "ys1/vendor", "ys1/claimed", "ys1/long", "ys2"]:
         files.fail(f"test -e {share}/released/{name}")
     files.fail("test -e /var/lib/node-exporter-textfile/firmware-published.prom")
 
 with subtest("a new version moves the old one to older, a withdrawn one leaves latest"):
-    files.succeed(f"rm -r {work}/tools {work}/firmware/releases/{{untested,climbs,other,steps,vendor,deep,link}}.json")
+    files.succeed(f"rm -r {work}/tools {work}/firmware/releases/{{untested,climbs,other,steps,vendor,claimed,long,deep,link}}.json")
     release("good", "0123cd6789")
     release("next", "0123ef6789", state="withdrawn", why="it bricks")
     push()

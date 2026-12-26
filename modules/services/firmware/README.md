@@ -50,6 +50,10 @@ Before a version is published, its steps are applied to the vendor files, also w
 file that came through the inbox, or that is in the repository's `firmware/files.json`, is a vendor file and is refused as
 our build. So don't drop our own builds in the inbox.
 
+A drive's set can hold vendor files too. Such an entry has `"vendor": true` and no steps, and README.txt names it as an
+unchanged vendor file. It must have come through the inbox, or be in a package that did. File names have up to 200
+characters.
+
 A wrong checksum, a missing vendor file or a malformed entry fails that release only. Its old version stays, the others go
 on, and the unit ends as failed, which reaches the phone. So do `FirmwarePublishStale` (no run without an error for 24
 hours) and `FirmwareKeyRefused` (many requests without a valid key).

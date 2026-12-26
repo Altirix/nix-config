@@ -21,7 +21,8 @@ from pathlib import Path
 
 import release
 
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,150}(?<![ .])")
+# Up to 200 characters.
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,199}(?<![ .])")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 HASH = re.compile(r"[0-9a-f]{64}")
 # What a malformed entry can raise. Only its own release fails.
@@ -59,10 +60,26 @@ def main(repo, store, share, commit, controllers):
         return failed
     # Vendor files: what came through the inbox, and what the repository says is one.
     book = store / "files.json"
-    vendor = set(json.loads(book.read_text())) if book.exists() else set()
+    inbox = set(json.loads(book.read_text())) if book.exists() else set()
+    vendor, packed = set(inbox), {}
+
+    def unchanged(f):
+        """A file that the release names as the vendor's own. The repository's word is not enough: it came through the
+        inbox, or comes out of a package that did."""
+        sha = f["sha256"]
+        if f.keys() & {"from", "steps", "path"}:
+            raise ValueError(f"{f['name']}: a vendor file has no steps and no path")
+        if sha in inbox:
+            get(sha)
+        elif sha in packed and packed[sha]["sha256"] in inbox:
+            keep(sha, release.load(packed[sha], get))
+        else:
+            raise ValueError(f"{f['name']} is not a vendor file in the store")
+
     try:
         entries = json.loads(plain("firmware/files.json", 20_000_000))["files"]
         vendor.update(e["sha256"] for e in entries.values())
+        packed.update((e["sha256"], e["from"]) for e in entries.values() if "from" in e)
         for name, e in entries.items():
             if "from" in e and not (have / e["sha256"]).exists():
                 keep(e["sha256"], release.load(e["from"], get))
@@ -81,8 +98,11 @@ def main(repo, store, share, commit, controllers):
                 continue
             # A withdrawn one is only moved, whatever else is wrong with it.
             for f in r["files"] if r["state"] != "withdrawn" else []:
+                if f.get("vendor") is True:
+                    unchanged(f)
+                    continue
                 if f["sha256"] in vendor:
-                    raise ValueError(f"{f['name']} is a vendor file, not our build")
+                    raise ValueError(f"{f['name']} is a vendor file, not our build, and has no \"vendor\": true")
                 # In the store already, from a test build or another release: the steps are still tried before the
                 # first publication, or a wrong record would never show.
                 if r["state"] == "test" and (have / f["sha256"]).exists():
@@ -115,6 +135,7 @@ def check(r, stem):
 def note(r, commit):
     t = r["tested"]
     withdrawn = ["WITHDRAWN: " + r.get("why", "don't use this version"), ""] if r["state"] == "withdrawn" else []
+    vendor = [f["name"] for f in r["files"] if f.get("vendor") is True]
     return "\r\n".join(
         [
             r["title"],
@@ -126,6 +147,7 @@ def note(r, commit):
             f"Simulator: {t['simulator']}",
             f"Real drive: {t.get('real_drive') or 'NOT run on a real drive'}",
             f"Tested at commit: {t['commit']}, published from {commit} on {time.strftime('%Y-%m-%d')}",
+            *([f"Unchanged vendor files, not our build: {', '.join(vendor)}"] if vendor else []),
             "",
             *(f"{f['sha256']}  {f['name']}" for f in r["files"]),
             "",
