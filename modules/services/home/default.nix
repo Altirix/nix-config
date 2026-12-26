@@ -195,11 +195,10 @@ in
       (name: s: {
         title = lib.mkDefault (if s.sso != null && s.sso.title != null then s.sso.title else name);
         url = lib.mkDefault "https://${lib.head s.domains}/";
-        # As a visitor. A site with a sign-in or an `allow` list answers this host even when what's behind it is down, so
-        # there the service itself.
+        # As a visitor. A sign-in site answers them even when what's behind it is down, so there the service itself.
         check = lib.mkDefault (
           let to = web.sites.${name}; in
-          if s.sso == null && s.allow == null then "https://${lib.head s.domains}/"
+          if s.sso == null then "https://${lib.head s.domains}/"
           else if to.upstream != null then "${lib.removeSuffix "/" to.upstream}/"
           else to.locations."/" or null
         );

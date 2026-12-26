@@ -6,7 +6,7 @@ Only the data volumes made in the pool `ceph` are on all three. So a lost hyperv
 with it, and neither pool helps against a deleted database, a bad migration or ransomware: these are copies
 somewhere else, with history.
 
-It's imported on every VM (`modules/virtual.nix`) and the edge (`modules/edge.nix`) and **off on every host**: where
+It's imported on every VM (`modules/virtual.nix`), the edge (`modules/edge.nix`) and the printers (`services/klipper`) and **off on every host**: where
 the backups go and who holds the keys is the owner's decision (Turning it on, below).
 
 - **Nightly**, `restic-backups-offsite.service`, at 02:00 plus a random delay of up to 2 hours (`schedule`,
@@ -30,6 +30,7 @@ backups on.
 | `paperless` | database `paperless`, `/var/lib/paperless` (media/: originals and archived PDFs, data/: index and classifier, consume/), not scratch/ | `pg_dump` first, then the files. A document added between the two is a file without a row, never the reverse |
 | `inventree` | database `inventree`, `/var/lib/inventree` (config/ with the secret key, data/: media, plugins) | `pg_dump` first, then the files |
 | `balance` | databases `balance` and `finance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
+| a storage server | the files of each share with `offsite` ([shares README](../shares/README.md)). Immich's photos and database are in one ([immich README](../immich/README.md)), so its VM lists nothing | plain files. A service on a share puts its database dump there first, Immich at 01:00 |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
 | `vault` | `/var/lib/vaultwarden` (Vaultwarden: accounts, encrypted items, attachments, the key that signs sessions) | `db.sqlite3` copied with SQLite's backup API, then the files |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
@@ -37,6 +38,7 @@ backups on.
 | `llm` | `/var/lib/private/open-webui` (Open WebUI: accounts, chats, uploads) | `webui.db` copied with SQLite's backup API, then the files |
 | `mcp-data` | `/var/lib/mcp-memory` (the memory server's graph), `/var/lib/switchboard-relay` (the relay's deploy keys) | small files, rewritten whole on each change |
 | `mcp-sandbox` | `/var/lib/rea/switchboard` (Switchboard's projects, scopes and keys) | listed, but it can't be turned on yet: the router drops all that this VM opens (The router) |
+| `silt`, `loam` | `/var/lib/moonraker/config` (`printer.cfg` with its calibration), Moonraker's database (print history, Mainsail's settings). Not the G-code files | `moonraker-sql.db` copied with SQLite's backup API, then the files |
 | `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
 
 Dumps land in `/var/backup/postgresql/<db>.sql` and `/var/backup/sqlite/<path of the database>`, root's, and stay
@@ -50,15 +52,16 @@ Not backed up, on purpose:
   whoever takes the VM, the one host every other host writes to. Lose it and the lab starts logging afresh.
 - **rea**: it runs untrusted samples and the router drops every connection it opens. Its projects are on their own
   Ceph volume (`rea-data`), snapshot that with Incus if they matter.
-- **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus can export or snapshot the
-  Windows VM.
+- **The Windows VM and contexthole's dashboard**: this module lists nothing for them. Incus snapshots them
+  each night on their own hypervisor ([incus README](../incus/README.md#snapshots)), and can export the Windows VM.
 - **mcp-web**: nothing to keep (browser output kept 7 days, SearXNG's secret is made again).
+- **github-mirror**: its copies are on a share, which the storage server backs up ([shares](../shares/README.md)).
 - **mcp**'s KiCad projects are clones agents push from (the `scratch` project is for trying things), the JLC
   catalog and caches are fetched again.
 - **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new
   tokens. It's under `/var/lib/atticd`, which no host lists.
 - **ACME certificates**, issued again on the next deploy.
-- The hypervisors, storage nodes and SBCs: their config is this repo and their secrets are in sops.
+- The hypervisors, `talus`, and what is not in a share on a storage server: their config is this repo and their secrets are in sops.
 
 ## Consistency
 

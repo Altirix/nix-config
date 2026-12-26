@@ -10,7 +10,7 @@ https site of the host. The site in front signs you in through Kanidm, and signi
 | Lab | with `metricsFrom`, cards read from the collector ([Cards](#cards)) |
 | Tiles | every https site in `homelab.web.sites` but its own, titled by its `sso.title` (else its name), at its first domain (`tiles`) |
 | Links | a tile's `links` add more pages of the same service. The tile and its links get a group of their own |
-| Dots | each tile's `check`, asked from the host: the site as a visitor gets it, or the service itself when a sign-in or an `allow` list is in front. Green up to status 403, red above it or without an answer |
+| Dots | each tile's `check`, asked from the host: the site as a visitor gets it, or the service itself when a sign-in is in front. Green up to status 403, red above it or without an answer |
 | Icons | `/icons/<name>`, the ones in `config/icons.json` (pinned, from dashboard-icons and Material Design Icons), served by the host |
 | Secrets | none. The collector's query port only reads and asks for no credentials |
 | Names | Homepage answers only on loopback, for `domain` (`HOMEPAGE_ALLOWED_HOSTS`) and its own loopback address |

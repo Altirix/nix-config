@@ -54,13 +54,13 @@ board connector, pinout and voltage before attaching a serial adapter.
 
 ## Wi-Fi and secrets
 
-Colluvium imports `modules/sbc.nix`, which enables `homelab.wifi`: Intel AX200
+Talus imports `modules/sbc.nix`, which enables `homelab.wifi`: Intel AX200
 firmware (`homelab.hardware.tomato.wifi`) and `wifi-ssid` / `wifi-psk` from
 `secrets/sbc.yaml` through wpa_supplicant. The live systems use NetworkManager.
 
-Colluvium decrypts them with its SSH host key. Generate that key on your own
+Talus decrypts them with its SSH host key. Generate that key on your own
 machine, outside the repository, so it can be authorised before the installer is
-built and Colluvium decrypts on its first boot:
+built and Talus decrypts on its first boot:
 
 ```sh
 ssh-keygen -t ed25519 -N '' -C talus -f talus_host_key
@@ -90,7 +90,7 @@ ssh -t admin@<installer-ip> 'sudo chromebook-install /dev/mmcblk0 /tmp/host_key 
 ```
 
 The private key never enters the Nix store or the repository; keep your copy
-somewhere safe or delete it. Without a key argument Colluvium gets the installer's
+somewhere safe or delete it. Without a key argument Talus gets the installer's
 own key, whose recipient you would then authorise and deploy with `nixos-rebuild`;
 until then Wi-Fi stays down.
 
@@ -100,7 +100,7 @@ until then Wi-Fi stays down.
 nix build .#checks.x86_64-linux.tomato
 ```
 
-This checks the Tomato and Colluvium configuration (cross-build platforms, DTB list,
+This checks the Tomato and Talus configuration (cross-build platforms, DTB list,
 consoles, mark-good, live systems that never touch the kernel slots), that the
 pinned kernel ships every packed DTB with the right compatibles, and that the early
 storage/USB/display modules resolve. The shared Chromebook checks cover the boot

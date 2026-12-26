@@ -141,9 +141,7 @@ in
               '';
             })
             (s.locations // combinedLimits s));
-          # For the whole https server. ACME's challenge comes over plain HTTP, to a server of its own.
-          extraConfig = lib.optionalString (s.allow != null) (lib.concatMapStrings (a: "allow ${a};\n") s.allow + "deny all;\n")
-            + lib.optionalString s.https (builtins.readFile ./config/hsts.conf)
+          extraConfig = lib.optionalString s.https (builtins.readFile ./config/hsts.conf)
             + lib.optionalString (s.sso != null) "access_log ${accessLog} edge_user;\n"
             + lib.optionalString (s.sso != null) (snippet "sso-server.conf" { proxy = proxyAddress name; })
             + lib.optionalString (s.maxBodySize != null) "client_max_body_size ${s.maxBodySize};\n";

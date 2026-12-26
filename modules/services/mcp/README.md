@@ -522,6 +522,8 @@ The VM serves nothing else (asserted), holds only Switchboard's secrets (the rel
   incus snapshot restore mcp-sandbox clean
   ```
 
+  It gets no daily snapshot (`homelab.vm.snapshots`): ZFS refuses to go back past a newer one.
+
 ## KiCad (Switchboard on mcp-sandbox, 8400)
 
 `homelab.mcp.kicad` (`servers/kicad.nix`) runs KiCad projects behind mcp-sandbox's Switchboard gateway

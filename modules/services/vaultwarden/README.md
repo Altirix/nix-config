@@ -6,36 +6,33 @@
 | Item | Value |
 |---|---|
 | Host | `hosts/virtual/vault`, `10.100.0.13`, shared zone: the router lets it open nothing, not even to the internet |
-| Address | `https://vault.peacocks.me`, through the edge, for the owner's devices only |
+| Address | `https://vault.peacocks.me`, through the edge, open to the internet |
 | Edge site | `vault` in `hosts/edge/ionos-de/services.nix` |
 | Data | `/var/lib/vaultwarden`: `db.sqlite3`, `attachments/`, `rsa_key.pem` |
 | Secrets in sops | None |
 
-## Who gets in
+## What protects it
+
+The login page is on the internet, so the apps work everywhere without a VPN.
 
 | Layer | What it does |
 |---|---|
-| The edge's `allow` list | Only the devices that are peers of the edge's tunnel (`internetOnly` in `hosts/edge/ionos-de/networking.nix`) get an answer. All others get a 403, lab VMs too. WireGuard ties each address to the device's key |
-| The VM's firewall | Only the edge reaches port 8000 |
-| Vaultwarden | The master password, and a second factor for each account that sets one up |
+| Encryption in the app | The server never gets the master password or a readable item |
+| Two-step login | A stolen master password alone does not open the account. Each account turns it on for itself (Set up) |
+| Closed signups | An account needs an invitation, made on the VM |
+| Login limit | About one try a minute for each client address, after a burst of 10 |
+| The VM's firewall and the router | Only the edge reaches port 8000, and the VM can't open a connection to anything |
 
-- The device's tunnel must be on to sign in, to sync and to save. Without it, the apps show their last copy
-  ([When the lab is down](#when-the-lab-is-down)).
-- The tunnel must carry the traffic to the edge's public address: `0.0.0.0/0` in the device's `AllowedIPs`, as for
-  internet access.
-- At home it is the same: without the device's own tunnel the answer is a 403.
+- **The master password must be long**, for example five or more random words. Someone who gets a copy of the database
+  through a bug can guess at it offline, and two-step login does not help there.
+- **Update soon** ([Updates](#updates)). A hole in Vaultwarden is open to the internet until the deploy.
 - There is no Kanidm sign-in. The apps can't pass a sign-in page in front, and the passwords must open when Kanidm is
   down.
-- The name `vault.peacocks.me` is public, it is in the certificate logs.
 
 The edge ends the TLS. It sees what the apps send: items that the app encrypted, and a hash of the master password. It
 also delivers the web vault's JavaScript, so someone who has taken the edge or this VM could change that page to
 steal the master password. The apps bring their own code. Use the apps day to day, and the web vault only for what they
 can't do.
-
-To add a device, give it a peer with `internetOnly = true` on the edge. To let everyone in, for example for a person
-without a tunnel, take `allow` out of the site. Then the login page is on the internet: a second factor on every
-account comes first.
 
 ## What is off
 
@@ -44,7 +41,7 @@ account comes first.
 | Signups | An account needs an invitation from `vaultwarden-invite` |
 | The admin page | It has no token, so it does not exist. The settings are in `default.nix` |
 | Password hints | There is no mail server. A hint would show to anyone who types the address |
-| Sends | They are links for people without an account, who can't reach the site |
+| Sends | They are public downloads for people without an account, one more thing open to the internet |
 | Site icons from the server | The server would ask the internet for the icon of every site in the vault |
 | Mail | No second factor by mail, use an authenticator app or a security key. No mail about a new device |
 | Phone push | It needs an account at Bitwarden. The phone gets changes when it syncs: when the app opens, or by hand |
@@ -62,15 +59,15 @@ account comes first.
    sudo vaultwarden-invite <email address>
    ```
 
-6. On a device with its tunnel on, open `https://vault.peacocks.me/#/signup` and make the account with that address. No
-   mail is sent. The master password can't be reset by anyone: write it down on paper.
+6. Open `https://vault.peacocks.me/#/signup` and make the account with that address. No mail
+   is sent. The master password can't be reset by anyone: write it down on paper.
 7. In the web vault, Settings, Security: turn on two-step login, and write its recovery code on the same paper.
 8. In each app, choose "self-hosted" on the sign-in page and set the server URL to `https://vault.peacocks.me`.
 9. Make the first export ([When the lab is down](#when-the-lab-is-down)).
 
 ## When the lab is down
 
-A signed-in app has a copy of the vault. It unlocks and fills passwords without the lab, the tunnel or Kanidm. It can't
+A signed-in app has a copy of the vault. It unlocks and fills passwords without the lab or Kanidm. It can't
 save changes until it reaches the server again.
 
 A copy is lost when the app signs out, and a new device has none. So:

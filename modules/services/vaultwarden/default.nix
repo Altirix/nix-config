@@ -59,7 +59,7 @@ in
         INVITATIONS_ALLOWED = true;
         # No mail server here, so a hint could only show on the page, to anyone who types the address.
         PASSWORD_HINTS_ALLOWED = false;
-        # A Send is a link for people without an account.
+        # A Send is a public download for people without an account, one more thing open to the internet.
         SENDS_ALLOWED = false;
         # Else the server fetches the icon of every site in the vault from the internet.
         DISABLE_ICON_DOWNLOAD = true;
@@ -74,12 +74,6 @@ in
       maxBodySize = "525m";
     };
 
-    # Its health page, asked on this host: the front door's own check can't get past its `allow` list.
-    homelab.monitoring.probes = {
-      enable = true;
-      targets = [ "http://127.0.0.1:${toString cfg.port}/alive" ];
-    };
-
     # The attachments and the key that signs sessions are files next to the database.
     homelab.backup = {
       paths = [ dataDir ];
@@ -87,7 +81,7 @@ in
       sqlite = [ database ];
     };
 
-    # Not every machine that the router lets reach labs, for the login limit's sake too.
+    # The front door only: X-Real-IP, and with it the login limit, is only as good as who can reach the port.
     networking.nftables.enable = true;
     networking.firewall.extraInputRules = ''
       ip saddr { ${lib.concatStringsSep ", " cfg.trustedProxies} } tcp dport ${toString cfg.port} accept

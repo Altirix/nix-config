@@ -82,6 +82,7 @@ in
 
       profiles = [{
         name = "default";
+        config = labs.snapshots;
         devices.root = {
           path = "/";
           pool = "fast";

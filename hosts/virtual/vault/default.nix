@@ -1,4 +1,4 @@
-# Vaultwarden (modules/services/vaultwarden), at vault.peacocks.me through the edge, for the owner's devices only.
+# Vaultwarden (modules/services/vaultwarden), at vault.peacocks.me through the edge, public like Bitwarden's own server.
 {
   system.stateVersion = "26.11";
 

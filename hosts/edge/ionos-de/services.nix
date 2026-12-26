@@ -1,7 +1,7 @@
 # This host's sites: static ones from the old box (copy /var/www/<site>/public over after install), and the lab's
 # services it fronts (`from`). Each service's README has its secrets and router rules, every domain's A record points
 # here before the first deploy (ACME).
-{ config, lib, nodes, ... }:
+{ config, nodes, ... }:
 
 let
   monitoring = nodes.monitoring.config;
@@ -13,9 +13,6 @@ let
       upstream = "http://${c.homelab.labs.address}:${toString c.homelab.switchboard.gateway.portalPort}";
       maxBodySize = c.homelab.publish.maxBodySize;
     };
-  # The owner's devices, by their addresses in the tunnel: WireGuard ties each to its key. Not the router's address, which
-  # every lab VM has here (the router masquerades).
-  devices = lib.concatMap (p: p.allowedIPs) (lib.filter (p: p.internetOnly) (lib.attrValues config.homelab.wireguard.peers));
 in
 {
   # auth.peacocks.me, and sign-in for the `sso` sites (modules/services/sso).
@@ -96,7 +93,7 @@ in
       switchboard = { description = "Agent projects"; icon = "/icons/mdi-transit-connection-variant.svg"; group = "Tools"; };
       vault = {
         title = "Vault";
-        description = "Passwords, tunnel only";
+        description = "Passwords";
         icon = "/icons/vaultwarden.svg";
       };
       status = {
@@ -261,13 +258,12 @@ in
       sso = { title = "Code"; groups = [ "code_users" ]; };
     };
 
-    # modules/services/vaultwarden. No Kanidm in front, the Bitwarden apps can't pass it. Only the owner's devices, with
-    # their tunnel on.
+    # modules/services/vaultwarden. No Kanidm in front, the Bitwarden apps can't pass it: its own
+    # accounts, by invitation only.
     vault = {
       domains = [ "vault.peacocks.me" ];
       https = true;
       from = [ "vault" ];
-      allow = devices;
     };
 
     # modules/services/partdb

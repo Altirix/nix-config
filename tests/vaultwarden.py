@@ -64,39 +64,14 @@ vault.wait_for_open_port(8000)
 edge.wait_for_unit("nginx.service")
 edge.wait_for_open_port(443)
 device.wait_for_unit("multi-user.target")
-stranger.wait_for_unit("multi-user.target")
 
-status_of = "curl -sk -o /dev/null -w '%{http_code}' "
-
-with subtest("only a device on the list gets in"):
+with subtest("the web vault comes through the edge"):
     page = device.succeed(f"curl -skf https://{site}/")
     assert "Vaultwarden" in page, page
-    for path in ["/", "/alive", "/api/config", "/identity/connect/token"]:
-        answer = stranger.succeed(f"{status_of} https://{site}{path}")
-        assert answer == "403", f"{path}: {answer}"
-    # A header doesn't make it one.
-    answer = stranger.succeed(
-        f"{status_of} -H 'X-Real-IP: 127.0.0.1' -H 'X-Forwarded-For: 127.0.0.1' https://{site}/"
-    )
-    assert answer == "403", answer
-
-with subtest("ACME's challenge is not behind the list"):
-    # No such challenge, but not refused.
-    answer = stranger.succeed(
-        f"{status_of} http://{site}/.well-known/acme-challenge/none"
-    )
-    assert answer == "404", answer
 
 with subtest("only the edge reaches the port"):
     edge.succeed("curl -sf http://vault:8000/alive")
     device.fail("curl -s -m 5 http://vault:8000/alive")
-
-with subtest("the VM checks Vaultwarden itself"):
-    vault.wait_for_unit("prometheus-blackbox-exporter.service")
-    vault.wait_until_succeeds(
-        "curl -sf 'http://127.0.0.1:9115/probe?module=site&target=http://127.0.0.1:8000/alive' | grep -x 'probe_success 1'",
-        timeout=60,
-    )
 
 with subtest("no admin page"):
     # Vaultwarden answers with a page that says it is off, and takes no token.

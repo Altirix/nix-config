@@ -395,6 +395,7 @@ It is as old as the last copy.
 | `mcp-web` | Nothing | |
 | `dls` | The root certificate that the vGPU guests trust | Give each guest the new certificate and a new token ([vgpu README](../modules/services/vgpu/README.md#guest)) |
 | `ci-1`, `ci-2`, `ci-public` | The GitHub token | Put a token on it ([ci-runner README](../modules/services/ci-runner/README.md)) |
+| `github-mirror` | The GitHub token. It is on the storage server, and so are its copies | Put a token on it ([github-mirror README](../modules/services/github-mirror/README.md#set-up)) |
 | `dev` | T3 Code's threads, work that was not pushed, the agents' sign-ins | Set it up again ([code README](../modules/services/code/README.md)) |
 | `contexthole` | What the dashboard stored | Set it up again ([contexthole README](../modules/services/contexthole/README.md)) |
 | `Windows-11` | Everything on it | Install it again ([incus README](../modules/services/incus/README.md#windows-vms)) |
