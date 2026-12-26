@@ -22,6 +22,7 @@ Klipper runs as the `moonraker` user from the Moonraker config directory. Thus M
 | `homelab.klipper.enable` | `false` | Run Klipper, Moonraker and Mainsail. `printer.nix` sets `true`. |
 | `homelab.klipper.printer` | `null` | A printer of klipper-config. See [klipper-config](#klipper-config). |
 | `homelab.klipper.printerConfig` | `null` | The first `printer.cfg`, for a host without `printer` |
+| `homelab.klipper.calibrationRepo` | `null` | Where each saved calibration goes. `printer.nix` sets klipper-config once the host has a `secrets.yaml`. See [Calibration](#calibration). |
 | `homelab.klipper.trustedClients` | `[ ]` | Networks that Moonraker lets in without an API key. `printer.nix` sets the private IPv4 ranges and `fe80::/10`, so a browser on a public or ULA IPv6 address is refused. The board itself is always let in. |
 | `homelab.klipper.webcam.enable` | `false` | A USB webcam in Mainsail. See [Webcam](#webcam). |
 | `homelab.klipper.webcam.device` | none | The camera, `/dev/v4l/by-id/...` |
@@ -40,7 +41,7 @@ homelab.klipper.printer = "v0";
 | File in the config directory | Owner |
 |---|---|
 | `managed/` | The repo's files, read only. A deploy replaces them. |
-| `printer.cfg` | Written once. Then `SAVE_CONFIG` keeps the calibration in it. |
+| `printer.cfg` | Written once. Then the printer keeps its calibration in it. |
 
 To move a printer to another host, swap the `printer` lines in `hosts/sbc/<host>/default.nix`. The calibration is in
 the `printer.cfg` on the board, so copy that too.
@@ -54,6 +55,36 @@ switch, on the printer:
 cd /var/lib/moonraker/config
 sudo mv printer.cfg printer-old.cfg
 sudo systemctl restart klipper
+```
+
+## Calibration
+
+`SAVE_CALIBRATION` and `SAVE_CONFIG` save without a restart of Klipper. The host then commits the values to
+`printers/<printer>/calibration.cfg` in klipper-config, and changes nothing else there. The printer's own values win, and a
+deploy never changes them. klipper-config's README, Calibration, has the details.
+
+A deploy that only brings new `calibration.cfg` files does not restart Klipper.
+
+It is on as soon as the host has a `secrets.yaml` with `klipper-calibration-key`, a deploy key of klipper-config with write
+access. Each printer has its own key, so one can be removed alone. GitHub can't limit a deploy key to one file: who takes
+it from a board can write to all of klipper-config, which the next update and deploy runs on every printer host. So look
+at klipper-config's changes before you deploy an update of it.
+
+For a host, in WSL, from this repo:
+
+```sh
+ssh-keygen -t ed25519 -N "" -C silt-calibration -f ~/silt-calibration
+gh api -X POST repos/Altirix/klipper-config/keys -f title=silt-calibration -f key="$(cat ~/silt-calibration.pub)" -F read_only=false
+(echo 'klipper-calibration-key: |'; sed 's/^/  /' ~/silt-calibration) | sops encrypt --filename-override hosts/sbc/silt/secrets.yaml /dev/stdin > hosts/sbc/silt/secrets.yaml
+rm ~/silt-calibration ~/silt-calibration.pub
+git add hosts/sbc/silt/secrets.yaml
+```
+
+After the deploy, on the host:
+
+```sh
+sudo systemctl start klipper-calibration-sync
+sudo cat /var/lib/moonraker/config/calibration/status.json    # "error": null
 ```
 
 ## printer.cfg

@@ -10,7 +10,7 @@ virtual.nix              incus VMs: their hardware, labs values, the front doors
 edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache, ntfy, status, home and look modules, site checks
 decoy.nix                a ContextHole trap on a rented server: no tunnel, no logs or metrics to the lab, real ssh on 52022
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults
-printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail
+printer.nix              printer SBCs: sbc.nix + klipper, moonraker, mainsail, calibration pushed to klipper-config
 wsl.nix                  NixOS-WSL distros, the deploy box: Windows' hostname, ssh agent, ~/.ssh and .gitconfig, deploy tools
 desktop.nix              desktops: Hyprland, Secure Boot, hibernation, not on labs
 desktop/                 the desktop blocks: login and session, Hyprland config, dual boot with Windows (swap-to-windows,

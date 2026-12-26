@@ -46,6 +46,16 @@ in
       '';
     };
 
+    calibrationRepo = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "git@github.com:me/klipper-config.git";
+      description = ''
+        Where a printer of klipper-config pushes each saved calibration, to its own calibration.cfg. The deploy key is
+        `klipper-calibration-key` in the host's secrets.yaml. Null: it stays on the board.
+      '';
+    };
+
     trustedClients = mkOption {
       type = types.listOf types.str;
       default = [ ];
@@ -88,12 +98,21 @@ in
     services.klipper-config = lib.mkIf (cfg.printer != null) {
       enable = true;
       inherit (cfg) printer;
+      calibrationSync = lib.mkIf (cfg.calibrationRepo != null) {
+        enable = true;
+        url = cfg.calibrationRepo;
+        sshKeyFile = config.sops.secrets.klipper-calibration-key.path;
+      };
     };
 
     assertions = [{
       assertion = (cfg.printer == null) != (cfg.printerConfig == null);
       message = "Set one of homelab.klipper.printer and homelab.klipper.printerConfig.";
-    }];
+    }
+      {
+        assertion = cfg.calibrationRepo == null || cfg.printer != null;
+        message = "homelab.klipper.calibrationRepo needs homelab.klipper.printer.";
+      }];
 
     services.moonraker = {
       enable = true;
@@ -178,6 +197,11 @@ in
         # The collector names a host on DHCP by its address.
         labels.printer = config.networking.hostName;
       };
+    })
+
+    (lib.mkIf (cfg.calibrationRepo != null) {
+      # systemd hands it to the service that pushes, Klipper and Moonraker can't read it.
+      sops.secrets.klipper-calibration-key = { };
     })
 
     (lib.mkIf cfg.webcam.enable {

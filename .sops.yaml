@@ -96,6 +96,27 @@ creation_rules:
         - *admin_laptop
         - *host_balance
 
+  - path_regex: ^hosts[\\/]sbc[\\/]silt[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin_desktop
+        - *admin_laptop
+        - *host_silt
+
+  - path_regex: ^hosts[\\/]sbc[\\/]loam[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin_desktop
+        - *admin_laptop
+        - *host_loam
+
+  - path_regex: ^hosts[\\/]sbc[\\/]talus[\\/]secrets\.yaml$
+    key_groups:
+      - age:
+        - *admin_desktop
+        - *admin_laptop
+        - *host_talus
+
   # Shared Secrets
 
   - path_regex: ^secrets[\\/]compute\.yaml$
