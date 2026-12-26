@@ -246,6 +246,8 @@ in
         # The bootstrap adds the pin to the instance, so it holds even when launched with only `-p default`.
         instanceProfiles = lib.mapAttrs (name: _: [ name ]) labsAddresses;
 
+        oomPriorities = labs.oomPriorities null;
+
         trustedCertificates.desktop = ./compute/incus-ui-desktop.crt;
         trustedCertificates.laptop = ./compute/incus-ui-laptop.crt;
         joinCertificate = ./compute/incus-join.crt;

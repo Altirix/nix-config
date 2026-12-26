@@ -119,6 +119,46 @@ incus config trust list
 incus config trust remove <fingerprint>
 ```
 
+## Memory
+
+The limits of the VMs (`homelab.vm.memory`) may add up to more than the host has: a limit is what a VM can take, not
+what it holds. This works while they don't all need it at once. It is the same on the storage server.
+
+| Part | What it does | Where |
+|---|---|---|
+| VMs give memory back | A VM drops the files in its page cache that nobody read for 10 to 20 minutes (`damon_reclaim`), and its balloon device hands the free memory to the host | `modules/virtual.nix` |
+| Ceph and Incus stay | The kernel stops them last | here, `modules/services/ceph` |
+| Which VM goes first | `homelab.vm.oomPriority`, the highest first | `scripts/incus-oom-priority.sh`, every minute |
+| Alerts | `HypervisorMemoryLow`, `HypervisorMemoryCritical`, `OOMKill` | [monitoring README](../monitoring/README.md#alerts) |
+
+| VM | `oomPriority` | Why |
+|---|---|---|
+| CI runners | 500 | A job can run again |
+| `mcp-sandbox`, `mcp-web` | 200 | A session can start again |
+| the others | 0 | The largest goes first |
+| `auth`, `vault`, `monitoring` | -300 | Sign-in, passwords, and the alerts themselves |
+
+A VM that the kernel stopped stays off: `incus start <vm>`.
+
+- The hypervisors have no swap, so there is no slow phase before the kernel stops a VM: act on the first alert. The VMs
+  have compressed swap of their own (zram, `modules/virtual.nix`).
+- A VM with a vGPU slice (or another passed through device) holds all of its memory from its start. Count its limit as
+  used.
+- Windows gives back what its programs free, not its file cache. So count most of its limit too.
+- `incus list -c nsLmM` counts a VM's page cache as used. What the host really gives to a VM is the size of its QEMU
+  process.
+- KSM, which merges equal memory of VMs, stays off: a VM can find out what another one holds, and `mcp-sandbox` runs
+  unknown code.
+
+What each VM holds, on the hypervisor that runs it:
+
+```sh
+for f in /run/incus/*/qemu.pid; do
+  pid=$(sudo cat "$f"); vm=${f%/qemu.pid}
+  echo "${vm##*/} $(grep VmRSS /proc/$pid/status | tr -s '\t \n' ' ') score $(cat /proc/$pid/oom_score_adj)"
+done
+```
+
 ## Snapshots
 
 Incus takes a snapshot of each running VM's root disk every night at 05:00, to undo a bad update. The settings are in

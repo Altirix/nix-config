@@ -165,6 +165,7 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
     names += ("RouterUnreachable", "GpuHot", "AlertmanagerNotificationsFailing", "VmagentBacklog")
     names += ("McpTargetDown", "McpProbeStale", "PrintFailed", "PrintPaused")
+    names += ("HypervisorMemoryLow", "HypervisorMemoryCritical")
     for name in names:
         assert name in rules, rules
 

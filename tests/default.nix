@@ -27,6 +27,7 @@ in
   balance = vmTest (import ./balance.nix self);
   contexthole = vmTest (import ./contexthole.nix self);
   code = vmTest (import ./code.nix self);
+  memory = vmTest (import ./memory.nix self);
   snapshots = vmTest (import ./snapshots.nix self);
   ci-runner = vmTest ./ci-runner.nix;
   vaultwarden = vmTest (import ./vaultwarden.nix self);

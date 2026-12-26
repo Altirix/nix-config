@@ -185,7 +185,9 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `SystemdUnitFailed` | a unit failed: a service, a backup, an ACME renewal, the journal upload |
 | `HostRebooted` | a host started in the last 10 minutes |
 | `ClockSkew` | a clock is more than 0.5 s off, or not synchronised, for 15 minutes |
-| `MemoryLow` | less than 5% of memory available for 15 minutes |
+| `MemoryLow` | less than 5% of memory available for 15 minutes, on a host that runs no VMs |
+| `HypervisorMemoryLow` | a hypervisor or the storage server has less than 10% of memory available for 5 minutes, ZFS' cache counted as available ([incus README](../incus/README.md#memory)) |
+| `HypervisorMemoryCritical` | the same, less than 5% for a minute: next, the kernel stops a VM |
 | `DiskFull` | a filesystem has less than 5% free |
 | `DiskFillingUp` | a filesystem has less than 15% free and will be full in 3 days |
 | `ZpoolNotOnline` | a zpool is degraded, faulted or offline |

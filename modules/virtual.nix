@@ -51,6 +51,16 @@
       example = "4GiB";
       description = "Memory of the VM. Null keeps the Incus default of 1 GiB. A change applies at the next restart.";
     };
+    oomPriority = lib.mkOption {
+      type = lib.types.ints.between (-1000) 1000;
+      default = if config.homelab.ciRunner.enable then 500 else 0;
+      defaultText = lib.literalExpression "if config.homelab.ciRunner.enable then 500 else 0";
+      description = ''
+        Which VMs the kernel stops first when their hypervisor is out of memory: the highest goes first
+        (modules/services/incus/README.md, Memory). A CI job can run again, so its VM goes before the others. A change
+        applies live.
+      '';
+    };
     disk = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -112,8 +122,24 @@
     # Only on the labs bridge.
     networking.firewall.allowedTCPPorts = [ 22 ];
 
-    # `incus console` attaches to the serial port.
-    boot.kernelParams = [ "console=tty1" "console=ttyS0" ];
+    boot.kernelParams = [
+      # `incus console` attaches to the serial port.
+      "console=tty1"
+      "console=ttyS0"
+      # Files in the page cache that nobody read for 10 to 20 minutes are dropped, and the balloon device hands the free
+      # memory back to the hypervisor (modules/services/incus/README.md, Memory). Without it a VM grows to its limit and
+      # stays there. The watermarks are parts per thousand of free memory: always on, also when the cache fills it all,
+      # which is when it is needed. The quotas are per second, at most a tenth of a CPU and 1 GiB: with the default, a
+      # tenth of that, it never got through the memory. Never the programs' own memory.
+      "damon_reclaim.enabled=Y"
+      "damon_reclaim.min_age=600000000"
+      "damon_reclaim.skip_anon=Y"
+      "damon_reclaim.quota_ms=100"
+      "damon_reclaim.quota_sz=1073741824"
+      "damon_reclaim.wmarks_high=1000"
+      "damon_reclaim.wmarks_mid=999"
+      "damon_reclaim.wmarks_low=0"
+    ];
 
     # Compressed swap in memory, half its size at most: a short peak doesn't end in the OOM killer.
     zramSwap.enable = true;

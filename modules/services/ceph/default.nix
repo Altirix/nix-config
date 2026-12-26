@@ -179,7 +179,12 @@ in
       group = "ceph";
     };
 
-    systemd.services = {
+    # A host that runs its VMs short of memory (incus/README.md, Memory) loses a VM before a daemon: a VM can be
+    # started again, a lost OSD makes the cluster move data.
+    systemd.services = lib.genAttrs
+      ([ "ceph-mon-${host}" "ceph-mgr-${host}" ] ++ map (osd: "ceph-osd-${osd.id}") osds)
+      (_: { serviceConfig = { OOMScoreAdjust = -900; }; })
+    // {
       "ceph-mon-${host}-bootstrap" = bootstrap {
         daemon = "ceph-mon-${host}";
         script = bootstrapScript "ceph-mon-bootstrap" [ ];
