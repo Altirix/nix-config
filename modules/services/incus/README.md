@@ -126,7 +126,7 @@ what it holds. This works while they don't all need it at once. It is the same o
 
 | Part | What it does | Where |
 |---|---|---|
-| VMs give memory back | A VM drops the files in its page cache that nobody read for 10 to 20 minutes (`damon_reclaim`), and its balloon device hands the free memory to the host | `modules/virtual.nix` |
+| VMs give memory back | Every 10 minutes a VM drops the quarter of its page cache that was not read for the longest time, and its balloon device hands the free memory to the host | `modules/virtual/give-back-cache.sh` |
 | Ceph and Incus stay | The kernel stops them last | here, `modules/services/ceph` |
 | Which VM goes first | `homelab.vm.oomPriority`, the highest first | `scripts/incus-oom-priority.sh`, every minute |
 | Alerts | `HypervisorMemoryLow`, `HypervisorMemoryCritical`, `OOMKill` | [monitoring README](../monitoring/README.md#alerts) |
@@ -149,6 +149,13 @@ A VM that the kernel stopped stays off: `incus start <vm>`.
   process.
 - KSM, which merges equal memory of VMs, stays off: a VM can find out what another one holds, and `mcp-sandbox` runs
   unknown code.
+
+The balloon setting is there from the VM's start. A VM that this lists was started by an older Incus and gives nothing
+back until `incus restart <vm>`:
+
+```sh
+sudo sh -c 'grep -L free-page-reporting /run/incus/*/qemu.conf'
+```
 
 What each VM holds, on the hypervisor that runs it:
 

@@ -7,6 +7,7 @@ compute.nix              the three incus + ceph hypervisors: mesh, frr, ceph, in
 compute/                 incus certificates
 storage.nix              storage servers: a big pool, an incus of their own for the VMs that use it, not in the cluster
 virtual.nix              incus VMs: their hardware, labs values, the front doors' addresses
+virtual/                 give-back-cache.sh: a VM hands page cache back to its hypervisor
 edge.nix                 public-facing hosts: wireguard, egress NAT, port forwards, static sites, ssh, the cache, ntfy, status, home and look modules, site checks
 decoy.nix                a ContextHole trap on a rented server: no tunnel, no logs or metrics to the lab, real ssh on 52022
 sbc.nix                  SBCs: shared Wi-Fi secrets, DHCP, SSH, mDNS and storage defaults

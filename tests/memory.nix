@@ -1,8 +1,8 @@
 self:
 { lib, pkgs, ... }:
 
-# More memory for the VMs than the hypervisor has (modules/services/incus/README.md, Memory). `vm` boots with a VM's own
-# kernel parameters and the balloon device as Incus makes it, and the test reads what its QEMU process holds. `host` has
+# More memory for the VMs than the hypervisor has (modules/services/incus/README.md, Memory). `vm` has a VM's own
+# give-back-cache and the balloon device as Incus makes it, and the test reads what its QEMU process holds. `host` has
 # its OOM scores, set on stand-ins for QEMU (real VMs would need nested KVM), and runs out of memory.
 let
   andromeda = self.nixosConfigurations.andromeda.config;
@@ -35,7 +35,12 @@ in
       qemu.options = [ "-device virtio-balloon-pci,free-page-reporting=on" ];
     };
     boot.kernelPackages = balance.boot.kernelPackages;
-    boot.kernelParams = lib.filter (lib.hasPrefix "damon_reclaim.") balance.boot.kernelParams;
+    systemd.services.give-back-cache.serviceConfig = { inherit (balance.systemd.services.give-back-cache.serviceConfig) Type ExecStart; };
+    # A file in use.
+    systemd.services.reader = {
+      path = [ pkgs.coreutils ];
+      script = "while :; do cat /root/hot > /dev/null; touch /run/read; sleep 1; done";
+    };
   };
 
   nodes.host = {

@@ -1,4 +1,4 @@
-{ config, lib, modulesPath, nodes, ... }:
+{ config, lib, modulesPath, nodes, pkgs, ... }:
 
 # Incus VMs running on the compute hosts.
 {
@@ -122,24 +122,32 @@
     # Only on the labs bridge.
     networking.firewall.allowedTCPPorts = [ 22 ];
 
-    boot.kernelParams = [
-      # `incus console` attaches to the serial port.
-      "console=tty1"
-      "console=ttyS0"
-      # Files in the page cache that nobody read for 10 to 20 minutes are dropped, and the balloon device hands the free
-      # memory back to the hypervisor (modules/services/incus/README.md, Memory). Without it a VM grows to its limit and
-      # stays there. The watermarks are parts per thousand of free memory: always on, also when the cache fills it all,
-      # which is when it is needed. The quotas are per second, at most a tenth of a CPU and 1 GiB: with the default, a
-      # tenth of that, it never got through the memory. Never the programs' own memory.
-      "damon_reclaim.enabled=Y"
-      "damon_reclaim.min_age=600000000"
-      "damon_reclaim.skip_anon=Y"
-      "damon_reclaim.quota_ms=100"
-      "damon_reclaim.quota_sz=1073741824"
-      "damon_reclaim.wmarks_high=1000"
-      "damon_reclaim.wmarks_mid=999"
-      "damon_reclaim.wmarks_low=0"
-    ];
+    # `incus console` attaches to the serial port.
+    boot.kernelParams = [ "console=tty1" "console=ttyS0" ];
+
+    # Files nobody reads any more go back to the hypervisor as free memory, slowly: a cache that is left alone halves in
+    # under half an hour. Not all VMs at the same moment.
+    systemd.services.give-back-cache = {
+      description = "Give memory that only caches files back to the hypervisor";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe (pkgs.writeShellApplication {
+          name = "give-back-cache";
+          runtimeInputs = [ pkgs.gawk ];
+          text = builtins.readFile ./virtual/give-back-cache.sh;
+        });
+        # Not its start and end every time.
+        LogLevelMax = "notice";
+      };
+    };
+    systemd.timers.give-back-cache = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "10min";
+        OnUnitActiveSec = "10min";
+        RandomizedDelaySec = "1min";
+      };
+    };
 
     # Compressed swap in memory, half its size at most: a short peak doesn't end in the OOM killer.
     zramSwap.enable = true;

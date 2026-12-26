@@ -5,11 +5,10 @@ What was tested for `modules/services/incus/README.md`, Memory. Last update: 202
 | Tried | Result |
 |---|---|
 | `memory` test without KVM | Passes in about 5 minutes |
-| `damon_reclaim` with its default quota (10 ms per second), without KVM | A 1.2 GB file nobody reads: 200 MB of it dropped in 90 seconds, slower and slower. With 500 ms: 530 MB more in 20 seconds |
-| `damon_reclaim` with 100 ms | About 800 of the 1200 MiB dropped in 90 seconds, the 100 MiB in use all kept |
+| `memory.reclaim` of the root cgroup, a quarter of the cache each time | A 100 MiB file that is read every second stays whole until nothing else is left of 1200 MiB that nobody reads. The same with the multi-generational LRU (the default) and without it |
+| `damon_reclaim` | Given up. In 6.18 `folio_mark_accessed` returns early with the multi-generational LRU, so DAMON does not see `read()` and takes a file in use for an idle one |
 
-`damon_reclaim` looks at a page twice, `min_age` apart: it marks it the first time, and drops it the second time if
-nobody read it. So a file leaves after one to two times `min_age`.
+A `systemd-run` unit in a test VM has no coreutils on its `PATH`: a stand-in for a file in use must show that it reads.
 
 `limits.memory.oom_priority` in a profile needs `restricted.containers.lowlevel` and
 `restricted.virtual-machines.lowlevel` on `allow` (read in Incus 7.8.0, `internal/server/project/permissions.go`), which

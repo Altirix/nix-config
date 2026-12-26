@@ -18,6 +18,11 @@ def held(name):
     raise AssertionError(f"no QEMU process for {name}")
 
 
+def cached(name):
+    """MiB of the file that vm's page cache holds."""
+    return int(vm.succeed(f"fincore --bytes --noheadings --output RES /root/{name}")) >> 20
+
+
 start_all()
 host.wait_for_unit("multi-user.target")
 vm.wait_for_unit("multi-user.target")
@@ -41,28 +46,32 @@ with subtest("each running VM gets its score, nothing else does"):
     host.succeed("journalctl -u incus-oom-priority | grep 'ci: 500'")
     host.fail("journalctl -u incus-oom-priority | grep 'Finished'")
 
-with subtest("a VM hands the page cache nobody reads back to the host, not the files in use"):
-    vm.succeed("grep -qx Y /sys/module/damon_reclaim/parameters/enabled")
-    vm.succeed("grep -qx 600000000 /sys/module/damon_reclaim/parameters/min_age")
-    # 20 seconds for the test, not 10 minutes.
-    vm.succeed("cd /sys/module/damon_reclaim/parameters && echo 20000000 > min_age && echo Y > commit_inputs")
+with subtest("a VM hands its page cache back to the host, the files in use last"):
     vm.succeed("dd if=/dev/zero of=/root/hot bs=1M count=100 && dd if=/dev/zero of=/root/cold bs=1M count=1200 && sync")
     vm.succeed("cat /root/cold /root/hot > /dev/null")
-    vm.succeed("systemd-run --unit=reader sh -c 'while :; do cat /root/hot > /dev/null; sleep 1; done'")
+    vm.succeed("systemctl start reader")
+    vm.wait_until_succeeds("test -e /run/read")
+    vm.succeed("sleep 5")
     full = held("vm")
-    print(f"with the cache full the VM holds {full} MiB")
-    assert full > 1200, full
+    before = cached("cold")
+    print(f"with the cache full the VM holds {full} MiB, {before} MiB of it the file that nobody reads")
+    assert before > 800, before
+    # The timer's next hour.
+    for _ in range(6):
+        vm.succeed("systemctl start give-back-cache", "sleep 3")
+        print(f"still cached: {cached('hot')} MiB in use, {cached('cold')} MiB that nobody reads")
+    assert cached("hot") > 90 and cached("cold") < before / 3, (cached("hot"), cached("cold"))
+    # The balloon device reports free memory every few seconds.
+    retry(lambda _: held("vm") < full - 500, 120)
+    print(f"now the VM holds {held('vm')} MiB")
 
-    def given_back(_):
-        now = held("vm")
-        print(f"the VM holds {now} MiB, cached: {vm.succeed('grep ^Cached: /proc/meminfo').strip()}")
-        return now < full - 500
-
-    retry(given_back, 300)
-    # Not every page: 20 seconds are few looks at each. More of it than of the other file stays.
-    hot, cold = (int(vm.succeed(f"fincore --bytes --noheadings --output RES /root/{name}")) >> 20 for name in ("hot", "cold"))
-    print(f"still cached: {hot} of 100 MiB in use, {cold} of 1200 MiB that nobody reads")
-    assert hot > 30 and hot / 100 > cold / 1200, (hot, cold)
+with subtest("a small cache is left alone"):
+    vm.succeed("systemctl stop reader", "rm /root/hot /root/cold", "sync")
+    small = int(vm.succeed("awk '/^(Active|Inactive)\\(file\\):/ { kib += $2 } END { print kib }' /proc/meminfo"))
+    assert small < 256 * 1024, small
+    scanned = vm.succeed("grep '^pgsteal_proactive' /proc/vmstat")
+    vm.succeed("systemctl start give-back-cache")
+    assert vm.succeed("grep '^pgsteal_proactive' /proc/vmstat") == scanned
 
 with subtest("out of memory, the VM with the highest score goes, and Ceph and the others stay"):
     osd = host.succeed("systemctl show -P MainPID osd").strip()
