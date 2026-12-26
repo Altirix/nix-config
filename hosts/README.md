@@ -24,6 +24,7 @@ edge/ionos-de/             public-facing VPS
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
                            (auth.peacocks.me), mcp.peacocks.me (Kanidm or scope keys), home, monitoring, parts, inventree, docs,
                            chat, code and switchboard (Kanidm sign-in), finance.peacocks.me (its own Kanidm sign-in),
+                           vault.peacocks.me (its own accounts),
                            balance.peacocks.me (its groups' own links), status.peacocks.me (public),
                            cache.peacocks.me (attic, modules/services/cache/README.md), ntfy.peacocks.me (alerts,
                            modules/services/ntfy/README.md)
@@ -47,6 +48,7 @@ virtual/mcp-sandbox/       Switchboard's gateway and portal; REA and KiCad per p
 virtual/mcp-web/           MCP servers that read the open web: searxng, and the browsers (Switchboard's playwright kind) as a remote runner
 virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.peacocks.me, behind Kanidm sign-in)
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
+virtual/vault/             Vaultwarden, passwords (vault.peacocks.me, no sign-in in front, see modules/services/vaultwarden/README.md)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
 storage/baikal/            the storage server, not installed yet: it has no default.nix (see modules/services/shares/README.md)
 desktop/onyx/              the main PC (RTX 3080)
