@@ -25,6 +25,8 @@ in
 {
   name = "klipper";
 
+  node.specialArgs.inputs = self.inputs;
+
   nodes = {
     printer = { config, nodes, pkgs, ... }: {
       imports = [

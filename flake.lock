@@ -132,6 +132,61 @@
         "type": "github"
       }
     },
+    "klipper-config": {
+      "inputs": {
+        "klipper-tmc-autotune": "klipper-tmc-autotune",
+        "klipper-toolchanger-easy": "klipper-toolchanger-easy",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "shaketune": "shaketune"
+      },
+      "locked": {
+        "lastModified": 1798261804,
+        "narHash": "sha256-9sF8CW2UUjeww4cRfz9qys0WpEwNnTdCWKKrTA/fGCY=",
+        "owner": "Altirix",
+        "repo": "klipper-config",
+        "rev": "cd3b4ebcb6217932619b61b16244f46959306a48",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "klipper-config",
+        "type": "github"
+      }
+    },
+    "klipper-tmc-autotune": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796847105,
+        "narHash": "sha256-kNdqFMkubc+O5Md4kimvA5iicdzUixid8EjZ70RpGos=",
+        "owner": "andrewmcgr",
+        "repo": "klipper_tmc_autotune",
+        "rev": "9dfa141dc2e783760d0bcdf803bb3b09701ab063",
+        "type": "github"
+      },
+      "original": {
+        "owner": "andrewmcgr",
+        "repo": "klipper_tmc_autotune",
+        "type": "github"
+      }
+    },
+    "klipper-toolchanger-easy": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1785445855,
+        "narHash": "sha256-BSwhPcD9q0+yBtZw6BpBhPv/gUYOwGEpnloGzgl67+U=",
+        "owner": "jwellman80",
+        "repo": "klipper-toolchanger-easy",
+        "rev": "e881fe40949a3999b0d63f59c22df589474eae9b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "jwellman80",
+        "repo": "klipper-toolchanger-easy",
+        "type": "github"
+      }
+    },
     "lanzaboote": {
       "inputs": {
         "crane": "crane",
@@ -234,6 +289,7 @@
         "agent-config": "agent-config",
         "disko": "disko",
         "fastapi-dls-nixos": "fastapi-dls-nixos",
+        "klipper-config": "klipper-config",
         "lanzaboote": "lanzaboote",
         "nix-packages": "nix-packages",
         "nixos-wsl": "nixos-wsl",
@@ -260,6 +316,22 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "shaketune": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1768571137,
+        "narHash": "sha256-ztgLp8PUJafUBt/PdlGj5x7ER5vxw4uIfh3/3Cbl8Ps=",
+        "owner": "Frix-x",
+        "repo": "klippain-shaketune",
+        "rev": "354ee4be6db218715239f7b9411c2c37fdea23dd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Frix-x",
+        "repo": "klippain-shaketune",
         "type": "github"
       }
     },

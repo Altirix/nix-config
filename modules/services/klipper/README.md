@@ -5,7 +5,7 @@ Klipper, Moonraker and Mainsail on a printer SBC. Mainsail is the web UI. Moonra
 | Item | Value |
 |---|---|
 | Hosts | `silt`, `loam` (`hosts/sbc`, [hosts/sbc/rock5c.md](../../../hosts/sbc/rock5c.md)) |
-| Enabled by | `modules/printer.nix`. Each host imports it and sets `printerConfig`. |
+| Enabled by | `modules/printer.nix`. Each host imports it and sets `printer` or `printerConfig`. |
 | Address | `http://<host>.local`, port 80 |
 | Live config | `/var/lib/moonraker/config/printer.cfg` |
 | G-code files | `/var/lib/moonraker/gcodes` |
@@ -19,14 +19,42 @@ Klipper runs as the `moonraker` user from the Moonraker config directory. Thus M
 | Option | Default | Meaning |
 |---|---|---|
 | `homelab.klipper.enable` | `false` | Run Klipper, Moonraker and Mainsail. `printer.nix` sets `true`. |
-| `homelab.klipper.printerConfig` | none | The first `printer.cfg`. Each host sets `./printer.cfg`. |
+| `homelab.klipper.printer` | `null` | A printer of klipper-config. See [klipper-config](#klipper-config). |
+| `homelab.klipper.printerConfig` | `null` | The first `printer.cfg`, for a host without `printer` |
 | `homelab.klipper.trustedClients` | `[ ]` | Networks that Moonraker lets in without an API key. `printer.nix` sets the private IPv4 ranges and `fe80::/10`, so a browser on a public or ULA IPv6 address is refused. The board itself is always let in. |
 | `homelab.klipper.webcam.enable` | `false` | A USB webcam in Mainsail. See [Webcam](#webcam). |
 | `homelab.klipper.webcam.device` | none | The camera, `/dev/v4l/by-id/...` |
 | `homelab.klipper.webcam.resolution` | `1280x720` | Size of the picture |
 | `homelab.klipper.webcam.fps` | `15` | Frames each second |
 
+## klipper-config
+
+[Altirix/klipper-config](https://github.com/Altirix/klipper-config) is a flake input with the printers' configs, the
+macros they share, and Klipper with TMC Autotune, Shake&Tune and the toolchanger. Its README has how to change them.
+
+```nix
+homelab.klipper.printer = "v0";
+```
+
+| File in the config directory | Owner |
+|---|---|
+| `managed/` | The repo's files, read only. A deploy replaces them. |
+| `printer.cfg` | Written once. Then `SAVE_CONFIG` keeps the calibration in it. |
+
+To deploy a change, push it to `main` of klipper-config, run `nix flake update klipper-config` here, and switch.
+
+A host that already has a `printer.cfg` keeps using it. Copy what you need from it to klipper-config. Then, after the
+switch, on the printer:
+
+```sh
+cd /var/lib/moonraker/config
+sudo mv printer.cfg printer-old.cfg
+sudo systemctl restart klipper
+```
+
 ## printer.cfg
+
+This and the next section are for a host with `printerConfig`.
 
 `printerConfig` only seeds `printer.cfg` on the first start. After that, the copy in the config directory is the
 live one. A change to `hosts/sbc/<host>/printer.cfg` does not change a printer that has started before. Edit the

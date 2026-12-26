@@ -36,6 +36,11 @@
       url = "github:Altirix/web";
       flake = false;
     };
+    # The printers' configs, and Klipper with the plugins they need (modules/services/klipper).
+    klipper-config = {
+      url = "github:Altirix/klipper-config";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Shared agent instructions, skills and the enhance-prompt hook (modules/system/agents).
     # Generic, no secrets: the keys it uses are in this repo's sops files.
     agent-config = {

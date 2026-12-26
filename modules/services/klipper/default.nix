@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 
 # Klipper behind Moonraker and Mainsail. Klipper runs as the moonraker user out of
 # Moonraker's config dir, so the UI can edit printer.cfg and SAVE_CONFIG keeps working. Its metrics go to the
@@ -25,15 +25,23 @@ let
     (builtins.replaceStrings [ "@gcodes@" ] [ "${stateDir}/gcodes" ] (builtins.readFile ./config/mainsail.cfg));
 in
 {
-  imports = [ ../backup ];
+  imports = [ ../backup inputs.klipper-config.nixosModules.default ];
 
   options.homelab.klipper = {
     enable = lib.mkEnableOption "Klipper, Moonraker and Mainsail";
 
+    printer = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "v0";
+      description = "The printer, a directory in printers/ of Altirix/klipper-config. Or set printerConfig.";
+    };
+
     printerConfig = mkOption {
-      type = types.path;
+      type = types.nullOr types.path;
+      default = null;
       description = ''
-        The first printer.cfg. It seeds printer.cfg in the config directory on first start only. After that, the copy
+        The first printer.cfg, for a printer that is not in klipper-config. It seeds printer.cfg in the config directory on first start only. After that, the copy
         there is the live one.
       '';
     };
@@ -71,10 +79,21 @@ in
     services.klipper = {
       enable = true;
       inherit user group configDir;
-      configFile = cfg.printerConfig;
+      # Else klipper-config's module sets it, with a Klipper that has the plugins.
+      configFile = lib.mkIf (cfg.printer == null) cfg.printerConfig;
       mutableConfig = true;
       logFile = "${stateDir}/logs/klippy.log";
     };
+
+    services.klipper-config = lib.mkIf (cfg.printer != null) {
+      enable = true;
+      inherit (cfg) printer;
+    };
+
+    assertions = [{
+      assertion = (cfg.printer == null) != (cfg.printerConfig == null);
+      message = "Set one of homelab.klipper.printer and homelab.klipper.printerConfig.";
+    }];
 
     services.moonraker = {
       enable = true;
@@ -103,6 +122,7 @@ in
       ${configDir}.d = { inherit user group; };
       "${stateDir}/logs".d = { inherit user group; };
       "${stateDir}/gcodes".d = { inherit user group; };
+    } // lib.optionalAttrs (cfg.printer == null) {
       "${configDir}/mainsail.cfg"."L+".argument = "${mainsailCfg}";
     };
 
