@@ -3,13 +3,19 @@
 # modules/services/ci-runner with a stand-in for GitHub's API and for the runner's program, whose job looks at what it
 # can reach. No runner without the token, for a repo of the wrong kind, or for a public one that runs outsiders'
 # code without approval. A job can't read the token, another repo's files or a private address, and the next job finds
-# nothing of the last one. A fork's job is stopped before its first step. Registering with the real GitHub is not
-# covered.
+# nothing of the last one. A fork's job is stopped before its first step. A switch leaves a running job and its Nix build
+# alone, and an idle runner takes the new config at once. Registering with the real GitHub is not covered.
 let
+  # The program that the runner starts for a job. This one's job builds with Nix when the test says so.
+  worker = pkgs.writeShellApplication {
+    name = "Runner.Worker";
+    text = builtins.readFile ./ci-runner-slow-job.sh;
+  };
+
   # What services.github-runners calls. `run` is one job.
   listener = pkgs.writeShellApplication {
     name = "Runner.Listener";
-    runtimeInputs = [ pkgs.curl pkgs.procps pkgs.gnugrep ];
+    runtimeInputs = [ pkgs.curl pkgs.procps pkgs.gnugrep worker ];
     text = builtins.readFile ./ci-runner-job.sh;
   };
 
@@ -52,7 +58,21 @@ in
           one = { repo = "octocat/one"; memory = "300M"; long = "1G"; };
           two.repo = "octocat/two";
           wrong.repo = "octocat/open-mine";
+          idle.repo = "octocat/idle";
+          slow = { repo = "octocat/slow"; memory = "400M"; };
         };
+      };
+
+      # Test VMs leave switch-to-configuration out. They boot the kernel directly, so there is no bootloader to install.
+      system.switch.enable = true;
+      boot.loader.grub.enable = false;
+      # What the test deploys: it changes every runner, and Nix's daemon.
+      specialisation.next.configuration = {
+        homelab.ciRunner = {
+          labels = [ "lab" "next" ];
+          repos.slow.memory = lib.mkForce "500M";
+        };
+        nix.settings.keep-going = true;
       };
     };
 

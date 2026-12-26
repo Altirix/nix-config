@@ -8,6 +8,13 @@ if [ "$1" = configure ]; then
   exit 0
 fi
 
+case $(cat "$RUNNER_ROOT/.runner") in
+  # No job comes.
+  */idle) exec sleep infinity ;;
+  # One job until the test says it may end.
+  */slow) exec Runner.Worker ;;
+esac
+
 # What GitHub sends with a job: one of the repo's own branch, or for octocat/open-fork and open-target of a fork.
 GITHUB_REPOSITORY=$(cat "$RUNNER_ROOT/.runner")
 GITHUB_EVENT_NAME=pull_request
