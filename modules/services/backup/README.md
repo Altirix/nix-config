@@ -37,7 +37,7 @@ backups on.
 | `llm` | `/var/lib/private/open-webui` (Open WebUI: accounts, chats, uploads) | `webui.db` copied with SQLite's backup API, then the files |
 | `mcp-data` | `/var/lib/mcp-memory` (the memory server's graph), `/var/lib/switchboard-relay` (the relay's deploy keys) | small files, rewritten whole on each change |
 | `mcp-sandbox` | `/var/lib/rea/switchboard` (Switchboard's projects, scopes and keys) | listed, but it can't be turned on yet: the router drops all that this VM opens (The router) |
-| `silt`, `loam` | `/var/lib/moonraker/config` (`printer.cfg` with its calibration), Moonraker's database (print history, Mainsail's settings). Not the G-code files | `moonraker-sql.db` copied with SQLite's backup API, then the files |
+| `silt`, `loam`, `talus` | `/var/lib/moonraker/config` (`printer.cfg` with its calibration), Moonraker's database (print history, Mainsail's settings). Not the G-code files | `moonraker-sql.db` copied with SQLite's backup API, then the files |
 | `ionos-de` | `/var/www` (the static sites, copied over by hand) | static files |
 
 Dumps land in `/var/backup/postgresql/<db>.sql` and `/var/backup/sqlite/<path of the database>`, root's, and stay
@@ -60,7 +60,7 @@ Not backed up, on purpose:
 - **The cache** on ionos-de (`modules/services/cache`): disposable, CI refills it, and a lost token key only means new
   tokens. It's under `/var/lib/atticd`, which no host lists.
 - **ACME certificates**, issued again on the next deploy.
-- The hypervisors, `talus`, and what is not in a share on a storage server: their config is this repo and their secrets are in sops.
+- The hypervisors, and what is not in a share on a storage server: their config is this repo and their secrets are in sops.
 
 ## Consistency
 

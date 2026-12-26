@@ -13,5 +13,5 @@
     wifi = true;
   };
 
-  homelab.klipper.printerConfig = ./printer.cfg;
+  homelab.klipper.printer = "v0";
 }

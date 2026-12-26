@@ -4,7 +4,7 @@ Klipper, Moonraker and Mainsail on a printer SBC. Mainsail is the web UI. Moonra
 
 | Item | Value |
 |---|---|
-| Hosts | `silt`, `loam` (`hosts/sbc`, [hosts/sbc/rock5c.md](../../../hosts/sbc/rock5c.md)) |
+| Hosts | `silt` (Voron V0.2, `v0`), `loam` (Voron 2.4 with six tools, `v2-4`), `talus` (VIRTU E3, `virtu-e3`), all in [hosts/sbc](../../../hosts/sbc/README.md) |
 | Enabled by | `modules/printer.nix`. Each host imports it and sets `printer` or `printerConfig`. |
 | Address | `http://<host>.local`, port 80 |
 | Live config | `/var/lib/moonraker/config/printer.cfg` |
@@ -40,6 +40,9 @@ homelab.klipper.printer = "v0";
 |---|---|
 | `managed/` | The repo's files, read only. A deploy replaces them. |
 | `printer.cfg` | Written once. Then `SAVE_CONFIG` keeps the calibration in it. |
+
+To move a printer to another host, swap the `printer` lines in `hosts/sbc/<host>/default.nix`. The calibration is in
+the `printer.cfg` on the board, so copy that too.
 
 To deploy a change, push it to `main` of klipper-config, run `nix flake update klipper-config` here, and switch.
 

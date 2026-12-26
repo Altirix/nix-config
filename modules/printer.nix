@@ -1,7 +1,7 @@
 { ... }:
 
 # Printer SBCs add Klipper, Moonraker and Mainsail to the shared SBC defaults.
-# Hosts select their board hardware and printer.cfg.
+# Hosts select their board hardware and their printer.
 {
   imports = [
     ./sbc.nix

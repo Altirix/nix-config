@@ -28,8 +28,8 @@ edge/ionos-de/             public-facing VPS
                            cache.peacocks.me (attic, modules/services/cache/README.md), ntfy.peacocks.me (alerts,
                            modules/services/ntfy/README.md)
   secrets.yaml             its own secrets (auth, balance, llm, mcp-data and monitoring have one too, the hypervisors and SBCs share secrets/)
-sbc/{silt,loam}/           Klipper on ROCK 5C Lites, see sbc/rock5c.md
-sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
+sbc/{silt,loam}/           Klipper on ROCK 5C Lites (V0.2, Voron 2.4), see sbc/rock5c.md
+sbc/talus/                 Klipper (VIRTU E3) on a headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md), and
                            Finance, investments (finance.peacocks.me, its own Kanidm sign-in, see modules/services/finance/README.md)

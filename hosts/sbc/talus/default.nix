@@ -1,4 +1,6 @@
 {
+  imports = [ ../../../modules/printer.nix ];
+
   homelab.hardware.tomato = {
     enable = true;
     wifi = true;
@@ -10,4 +12,6 @@
   # AX200 firmware is selected by the Tomato hardware module. Wi-Fi SSID
   # and PSK are decrypted from secrets/sbc.yaml with the preserved host key.
   system.stateVersion = "26.05";
+
+  homelab.klipper.printer = "virtu-e3";
 }
