@@ -15,7 +15,7 @@ let
     runtimeInputs = [ pkgs.python3 config.systemd.package ];
     text = ''
       export AGENT_RUN_MEMORY=${cfg.runs.memory} AGENT_RUN_RESERVE=${cfg.runs.shortReserve}
-      export AGENT_RUN_LONG_RUNS=${toString cfg.runs.long} AGENT_RUN_SHORT_SECONDS=${toString cfg.runs.shortSeconds}
+      export AGENT_RUN_LONG_CORES=${toString cfg.runs.longCores} AGENT_RUN_SHORT_SECONDS=${toString cfg.runs.shortSeconds}
       export AGENT_RUN_MAX_SECONDS=${toString cfg.runs.maxSeconds}
       export XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
       exec python3 ${./scripts/agent-run.py} "$@"
@@ -28,11 +28,13 @@ let
   };
 
   notes = pkgs.writeText "agent-host-notes" (''
-    This machine is shared by several agent sessions. Run every simulation, test suite and big build through agent-run:
+    This machine is shared by several agent sessions. Run everything heavy through agent-run: builds, test suites, simulations, data jobs.
       agent-run --mem 4G -- <command>          under ${toString (cfg.runs.shortSeconds / 60)} minutes, goes before long runs
       agent-run --long --mem 12G -- <command>  anything longer
+      agent-run --long --cores 4 --mem 8G -- <command>  a long run that keeps 4 cores busy
       agent-run --list                         what runs now
     A run over its --mem is killed. Runs that do not fit wait for their turn.
+    Short or not, a run that uses several cores says how many with --cores.
     Work on your own branch, merge origin's default branch into it often, and push it: only pushed work is safe.
   '' + cfg.notes);
   sessionStart = pkgs.writeShellApplication {
@@ -100,9 +102,10 @@ in
         default = "4G";
         description = "The part of `runs.memory` that long runs never take, also the most one short run can have.";
       };
-      long = mkOption {
-        type = types.ints.positive;
-        description = "Long runs at the same time. One per core at most.";
+      longCores = mkOption {
+        # Below 50, agent-run tells long runs from short ones by their CPU weight.
+        type = types.ints.between 1 49;
+        description = "Cores for all long runs together. A run takes one, or as many as its --cores says.";
       };
       shortSeconds = mkOption {
         type = types.ints.positive;

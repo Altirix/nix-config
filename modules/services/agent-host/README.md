@@ -1,8 +1,9 @@
 # agent-host
 
 Agent sessions that run on a VM here and are steered from claude.ai, with Claude Code's
-[Remote Control](https://code.claude.com/docs/en/remote-control). `hosts/virtual/fw-ig5236` (`10.100.1.15`, agents zone)
-uses it for the IG5236 firmware. The VM only connects out, so nothing is published.
+[Remote Control](https://code.claude.com/docs/en/remote-control). It fits any repo and any command. The first user is
+`hosts/virtual/fw-ig5236` (`10.100.1.15`, agents zone), for the IG5236 firmware. The VM only connects out, so nothing is
+published.
 
 | Fact | Value |
 | --- | --- |
@@ -26,11 +27,13 @@ Nobody clones or switches branches. `agent-tidy-<repo>.timer` runs every 10 minu
 
 ## Runs
 
-Sessions start simulations, test suites and big builds with `agent-run`. Each session is told so when it starts.
+Sessions start everything heavy with `agent-run`: builds, test suites, simulations, data jobs. It takes any command, and
+needs nothing from the repo. Each session is told so when it starts.
 
 ```sh
 agent-run --mem 4G -- make test
 agent-run --long --mem 12G -- python3 soak.py
+agent-run --long --cores 4 --mem 8G -- make -j4
 agent-run --list
 ```
 
@@ -40,7 +43,8 @@ agent-run --list
 | A short run goes before long ones | 50 times the CPU share |
 | A short run that takes longer than `shortSeconds` goes on with a long run's share | 10 minutes |
 | Long runs never take the last `shortReserve` of the memory | 6G of 22G |
-| Long runs at the same time | 7 |
+| Cores for all long runs together. A run counts as one core, or as its `--cores` | 7 of 8 |
+| A long run's CPU share grows with its `--cores` | It may still use more while the VM is idle |
 | What does not fit waits, first come first served | |
 | What a session runs without `agent-run` shares the server's memory | 8G |
 
@@ -48,7 +52,17 @@ A short run that became long keeps its memory, so it can hold a part of the rese
 
 Files for other sessions go on the share: [agent-share](../agent-share/README.md).
 
+## Another project
+
+- On a VM of its own: copy `hosts/virtual/fw-ig5236`, and change the repo, `packages`, `sharedDirs`, the sizes and the
+  address. `packages` holds what the project's commands need, nothing else is made for one kind of job.
+- On a VM that exists: add the repo to `homelab.agentHost.repos` there, then do Set up from step 2. Its sessions share
+  the memory for runs, the user and the sign-ins with the other repos of that VM.
+- For a part of the share: [agent-share](../agent-share/README.md#another-project).
+
 ## Set up
+
+The example is fw-ig5236. The last two lines before `exit` are for its repo only.
 
 1. Install the VM ([hosts/README.md](../../../hosts/README.md#add-a-vm)), then run `homelab-router apply`. It has no sops
    secrets, so leave out `--extra-files`.

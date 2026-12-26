@@ -2,7 +2,8 @@
 
 Each run is a systemd scope of the user. A short run gets nearly all the CPU it asks for. After SHORT_SECONDS it is
 treated as a long run: it goes on, with a small share. A long run (--long) starts with the small share, and leaves
-RESERVE of the memory free for short ones. A run waits until its memory fits, first come first served per kind.
+RESERVE of the memory free for short ones. A run that keeps several cores busy says so with --cores, and gets a share
+for each. A run waits until its memory and cores fit, first come first served per kind.
 """
 import argparse
 import ctypes
@@ -14,7 +15,9 @@ import subprocess
 import sys
 import time
 
-WEIGHT = {"short": 1000, "long": 20}
+SHORT_WEIGHT = 1000
+# For each core of a long run, so the weight also tells how many cores it has.
+CORE_WEIGHT = 20
 UNITS = {"": 1, "K": 1 << 10, "M": 1 << 20, "G": 1 << 30}
 
 
@@ -31,7 +34,7 @@ def gib(n):
 
 TOTAL = size(os.environ["AGENT_RUN_MEMORY"])
 RESERVE = size(os.environ["AGENT_RUN_RESERVE"])
-LONG_RUNS = int(os.environ["AGENT_RUN_LONG_RUNS"])
+LONG_CORES = int(os.environ["AGENT_RUN_LONG_CORES"])
 SHORT_SECONDS = int(os.environ["AGENT_RUN_SHORT_SECONDS"])
 MAX_SECONDS = int(os.environ["AGENT_RUN_MAX_SECONDS"])
 
@@ -40,29 +43,34 @@ def say(text):
     print(f"agent-run: {text}", file=sys.stderr, flush=True)
 
 
+def weight(kind, cores):
+    return SHORT_WEIGHT if kind == "short" else CORE_WEIGHT * cores
+
+
 def systemctl(*args):
     return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)  # noqa: S603, S607
 
 
 def running():
-    """The runs that hold memory now: unit, kind, limit and command. A short run past its time counts as long."""
+    """The runs that hold memory now: unit, kind, limit, cores and command. A short run past its time counts as long."""
     out = systemctl("show", "agent-*.scope", "-p", "Id,ActiveState,MemoryMax,CPUWeight,Description").stdout
     runs = []
     for block in out.strip().split("\n\n"):
         p = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
         if p.get("ActiveState") in ("active", "activating", "deactivating") and p.get("MemoryMax", "").isdigit():
-            kind = "long" if p.get("CPUWeight") == str(WEIGHT["long"]) else "short"
-            runs.append((p["Id"], kind, int(p["MemoryMax"]), p.get("Description", "")))
+            share = int(p["CPUWeight"])
+            kind, cores = ("short", 0) if share == SHORT_WEIGHT else ("long", share // CORE_WEIGHT)
+            runs.append((p["Id"], kind, int(p["MemoryMax"]), cores, p.get("Description", "")))
     return runs
 
 
-def fits(kind, memory, runs):
+def fits(kind, memory, cores, runs):
     if sum(r[2] for r in runs) + memory > TOTAL:
         return False
     if kind == "short":
         return True
-    longs = [r[2] for r in runs if r[1] == "long"]
-    return len(longs) < LONG_RUNS and sum(longs) + memory <= TOTAL - RESERVE
+    longs = [r for r in runs if r[1] == "long"]
+    return sum(r[3] for r in longs) + cores <= LONG_CORES and sum(r[2] for r in longs) + memory <= TOTAL - RESERVE
 
 
 def first_in_line(tickets, mine, kind):
@@ -82,7 +90,7 @@ def die_with_parent():
     ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG: a killed agent-run leaves no run behind
 
 
-def start(kind, memory, command):
+def start(kind, memory, cores, command):
     base = os.path.join(os.environ["XDG_RUNTIME_DIR"], "agent-run")
     tickets = os.path.join(base, "waiting")
     os.makedirs(tickets, exist_ok=True)
@@ -94,12 +102,12 @@ def start(kind, memory, command):
         with open(os.path.join(base, "lock"), "w") as lock:
             while True:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                if first_in_line(tickets, ticket, kind) and fits(kind, memory, running()):
+                if first_in_line(tickets, ticket, kind) and fits(kind, memory, cores, running()):
                     child = subprocess.Popen(  # noqa: S603
                         ["systemd-run", "--user", "--scope", "--quiet",  # noqa: S607
                          "--collect", f"--unit={unit}",
                          f"--description={' '.join(command)[:200]}",
-                         "-p", f"MemoryMax={memory}", "-p", "MemorySwapMax=0", "-p", f"CPUWeight={WEIGHT[kind]}",
+                         "-p", f"MemoryMax={memory}", "-p", "MemorySwapMax=0", "-p", f"CPUWeight={weight(kind, cores)}",
                          "-p", f"RuntimeMaxSec={MAX_SECONDS}", "--", *command],
                         preexec_fn=die_with_parent)
                     # Hold the lock until the scope counts, so the next run sees its memory as taken.
@@ -108,7 +116,8 @@ def start(kind, memory, command):
                     return unit, child
                 fcntl.flock(lock, fcntl.LOCK_UN)
                 if not told:
-                    say(f"waiting for {gib(memory)} of memory ({kind}); `agent-run --list` shows what runs")
+                    need = "" if kind == "short" else f" and {cores} of {LONG_CORES} cores"
+                    say(f"waiting for {gib(memory)} of memory{need} ({kind}); `agent-run --list` shows what runs")
                     told = True
                 time.sleep(1)
     finally:
@@ -119,12 +128,13 @@ def main():
     p = argparse.ArgumentParser(prog="agent-run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--long", action="store_true", help=f"expected to take more than {SHORT_SECONDS // 60} minutes")
     p.add_argument("--mem", type=size, default=size("4G"), help="memory limit of the run, it is killed above it (default 4G)")
+    p.add_argument("--cores", type=int, default=1, help="cores that the run keeps busy, counted once it is long (default 1)")
     p.add_argument("--list", action="store_true", help="show what runs now")
     p.add_argument("command", nargs=argparse.REMAINDER)
     a = p.parse_args()
     if a.list:
-        for _, kind, memory, what in running():
-            print(f"{kind:5}  {gib(memory):>6}  {what}")
+        for _, kind, memory, cores, what in running():
+            print(f"{kind:5}  {gib(memory):>6}  {cores or '-':>2}  {what}")
         return 0
     command = a.command[1:] if a.command[:1] == ["--"] else a.command
     if not command:
@@ -134,14 +144,17 @@ def main():
     if a.mem > limit:
         p.error(f"a {kind} run can have at most {gib(limit)}" + ("" if a.long else ", use --long for more"))
 
+    if not 1 <= a.cores <= LONG_CORES:
+        p.error(f"--cores can be 1 to {LONG_CORES}")
+
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    unit, child = start(kind, a.mem, command)
+    unit, child = start(kind, a.mem, a.cores, command)
     try:
         if kind == "short":
             try:
                 child.wait(SHORT_SECONDS)
             except subprocess.TimeoutExpired:
-                systemctl("set-property", "--runtime", unit, f"CPUWeight={WEIGHT['long']}")
+                systemctl("set-property", "--runtime", unit, f"CPUWeight={weight('long', a.cores)}")
                 say(f"over {SHORT_SECONDS} s, goes on as a long run")
         code = child.wait()
     except KeyboardInterrupt:

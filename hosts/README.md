@@ -39,7 +39,7 @@ virtual/contexthole/       the dashboard of the ContextHole trap, closed in both
 virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/fw-ig5236/         agent sessions for the IG5236 firmware, steered from claude.ai (see modules/services/agent-host/README.md)
-virtual/fw-store/          the share for what the firmware VMs generate (see modules/services/agent-share/README.md)
+virtual/agent-store/       the share for what the agent VMs generate (see modules/services/agent-share/README.md)
 virtual/github-mirror/     a copy of the GitHub repos, on the storage server (see modules/services/github-mirror/README.md)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
 virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)

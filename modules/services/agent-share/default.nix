@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 
 # A share for big generated files between the agent VMs, over NFSv4. Every client reads all of it and writes only into
-# its project's incoming directory. The keeper on the server takes files from there, read-only for everyone from then
+# the incoming directories of its projects. The keeper on the server takes files from there, read-only for everyone from then
 # on, and removes old ones. Setting it up: README.md.
 let
   cfg = config.homelab.agentShare;
@@ -18,9 +18,9 @@ let
 
   agentShare = pkgs.writeShellApplication {
     name = "agent-share";
-    runtimeInputs = with pkgs; [ python3 gnutar zstd ];
+    runtimeInputs = with pkgs; [ python3 git gnutar zstd ];
     text = ''
-      export AGENT_SHARE_PROJECT=${client.project}
+      export AGENT_SHARE_PROJECTS=${lib.escapeShellArg (lib.concatStringsSep " " client.projects)}
       exec python3 ${./scripts/agent-share.py} "$@"
     '';
   };
@@ -50,7 +50,7 @@ in
           options = {
             address = mkOption {
               type = types.str;
-              description = "Address of the one VM that adds files for this project.";
+              description = "Address of the one VM that adds files for this project. Several projects can be on one VM.";
             };
             limit = mkOption {
               type = types.strMatching "[1-9][0-9]*[MG]";
@@ -79,9 +79,10 @@ in
         type = types.str;
         description = "Address of the server.";
       };
-      project = mkOption {
-        type = types.strMatching "[a-z0-9-]+";
-        description = "The project whose part this VM adds files to.";
+      projects = mkOption {
+        type = types.nonEmptyListOf (types.strMatching "[a-z0-9-]+");
+        example = [ "site" "docs" ];
+        description = "Projects whose parts this VM adds files to. With several, each has the name of its clone.";
       };
     };
   };
@@ -152,11 +153,10 @@ in
       boot.supportedFilesystems.nfs = true;
       systemd.mounts = [
         (mount "/mnt/share/files" "${root}/files" [ "ro" ])
-        (mount "/mnt/share/incoming" "${root}/incoming/${client.project}" [ ])
-      ];
+      ] ++ map (name: mount "/mnt/share/incoming/${name}" "${root}/incoming/${name}" [ ]) client.projects;
       # Mounted at first use, so the VM boots and works without the server.
       systemd.automounts = map (where: { inherit where; wantedBy = [ "multi-user.target" ]; })
-        [ "/mnt/share/files" "/mnt/share/incoming" ];
+        ([ "/mnt/share/files" ] ++ map (name: "/mnt/share/incoming/${name}") client.projects);
     })
   ];
 }
