@@ -5,6 +5,6 @@
   fileSystems."/srv/files" = {
     device = "/dev/disk/by-label/files-data";
     fsType = "ext4";
-    options = [ "nofail" "nodev" "nosuid" "noexec" ];
+    options = [ "nofail" "prjquota" "nodev" "nosuid" "noexec" ];
   };
 }

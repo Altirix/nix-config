@@ -3,6 +3,9 @@
 # One set of files, reached two ways (README.md): SMB from home, and the web through a front door, with two servers.
 # `private` (dufs, everything, read and write) goes behind the front door's sign-in, `public` (dufs, the public folder,
 # read only) goes to anyone. The public one can't see the rest: its root holds only that folder.
+#
+# Sections are further folders in the share, each with a group, a size limit and rules of its own. They are on SMB and
+# nowhere else. A service that works in one (modules/services/firmware) declares its section itself.
 let
   cfg = config.homelab.files;
   inherit (lib) mkOption types;
@@ -54,6 +57,33 @@ let
   };
 
   set = lib.concatStringsSep ", ";
+
+  sectionDir = name: "${cfg.directory}/${name}";
+  sectionDirs = map sectionDir (lib.attrNames cfg.sections);
+  ids = lib.mapAttrsToList (_: s: s.id) cfg.sections;
+
+  # Mode of a section's folder. setgid: what is made in it keeps the folder's group, which is what lets a service take
+  # a file that came over SMB.
+  modes = { write = "2770"; read = "2750"; none = "2770"; };
+
+  limit = pkgs.writeShellApplication {
+    name = "files-limit";
+    runtimeInputs = [ pkgs.coreutils pkgs.e2fsprogs pkgs.findutils pkgs.gawk pkgs.linuxquota ];
+    text = builtins.readFile ./scripts/limit.sh;
+  };
+  # The project ID of `private` and `public` together, below every section's.
+  ownProject = 1;
+  setUpSection = name: s: ''
+    ${lib.getExe limit} ${cfg.directory} ${toString s.id} ${toString s.size} ${sectionDir name}
+  '' + (if s.folders == { } then ''
+    install -d -m 2770 -o ${owner} -g ${name} ${sectionDir name}
+  '' else ''
+    install -d -m 0751 -o root -g ${name} ${sectionDir name}
+  '' + lib.concatStrings (lib.mapAttrsToList
+    (folder: f: ''
+      install -d -m ${modes.${f.smb}} -o ${f.owner} -g ${f.group} ${sectionDir name}/${folder}
+    '')
+    s.folders));
 in
 {
   imports = [ ../web/publish.nix ../backup ];
@@ -66,8 +96,71 @@ in
       default = "/srv/files";
       description = ''
         Where the files are, a volume of its own. It holds the folders `private` and `public`, which cannot be renamed
-        or deleted through the share.
+        or deleted through the share, and one more for each section.
       '';
+    };
+    size = mkOption {
+      type = types.nullOr types.ints.positive;
+      default = null;
+      example = 80;
+      description = ''
+        The most that `private` and `public` hold together, in GiB. Null is no limit: they can then fill the volume, and
+        the sections with it.
+      '';
+    };
+
+    sections = mkOption {
+      default = { };
+      description = ''
+        More folders in the share, by name. Only SMB shows them: never the web, never the public folder. With just an `id`
+        and a `size` a section is one folder that everyone on SMB can write to. A limit needs ext4 with project quotas
+        (README.md, Set up).
+      '';
+      example = lib.literalExpression "{ manuals = { id = 971; size = 20; }; }";
+      type = types.attrsOf (types.submodule ({ name, ... }: {
+        options = {
+          id = mkOption {
+            type = types.ints.between 900 999;
+            description = ''
+              Number of the section's group, and of its quota. The files carry it, so it never changes and is never used
+              again. Take one that no other user or group here has.
+            '';
+          };
+          size = mkOption {
+            type = types.ints.positive;
+            description = "The most that the section holds, in GiB. A full section does not fill the others.";
+          };
+          folders = mkOption {
+            default = { };
+            description = "Folders in the section, which nobody can rename or delete through the share. None: the section is one.";
+            type = types.attrsOf (types.submodule {
+              options = {
+                smb = mkOption {
+                  type = types.enum [ "write" "read" "none" ];
+                  default = "write";
+                  description = "What SMB may do. `none` does not show the folder.";
+                };
+                owner = mkOption {
+                  type = types.str;
+                  default = owner;
+                  description = "User that owns the folder. A folder that SMB may only read needs another one than `files`.";
+                };
+                group = mkOption {
+                  type = types.str;
+                  default = name;
+                  defaultText = lib.literalMD "the section's";
+                  description = "Group of the folder. A folder that SMB may not see needs another one than the section's.";
+                };
+              };
+            });
+          };
+          backup = mkOption {
+            type = types.bool;
+            default = true;
+            description = "The section goes into the host's backup (homelab.backup).";
+          };
+        };
+      }));
     };
     trustedProxies = mkOption {
       type = types.listOf types.str;
@@ -108,7 +201,25 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    users.groups.${owner} = { };
+    assertions = [
+      {
+        assertion = !(cfg.sections ? private || cfg.sections ? public);
+        message = "homelab.files.sections: `private` and `public` are the share's own folders.";
+      }
+      {
+        assertion = lib.allUnique ids;
+        message = "homelab.files.sections: two sections have the same id.";
+      }
+    ] ++ lib.concatLists (lib.mapAttrsToList
+      (name: s: lib.mapAttrsToList
+        (folder: f: {
+          assertion = (f.smb == "write") == (f.owner == owner) && (f.smb == "none") == (f.group != name);
+          message = "homelab.files.sections.${name}.folders.${folder}: `smb = \"${f.smb}\"` does not fit its owner and group.";
+        })
+        s.folders)
+      cfg.sections);
+
+    users.groups = { ${owner} = { }; } // lib.mapAttrs (_: s: { gid = s.id; members = [ owner ]; }) cfg.sections;
     users.users = {
       ${owner} = {
         isSystemUser = true;
@@ -134,7 +245,9 @@ in
           install -d -m 0755 -o root -g root ${cfg.directory}
           install -d -m 0700 -o ${owner} -g ${owner} ${privateDir}
           install -d -m 0755 -o ${owner} -g ${owner} ${publicDir}
-        '';
+        '' + lib.optionalString (cfg.size != null) ''
+          ${lib.getExe limit} ${cfg.directory} ${toString ownProject} ${toString cfg.size} ${privateDir} ${publicDir}
+        '' + lib.concatStrings (lib.mapAttrsToList setUpSection cfg.sections);
       };
 
       files-private = dufs "Web server for all files"
@@ -143,6 +256,8 @@ in
           User = owner;
           Group = owner;
           ReadWritePaths = [ privateDir publicDir ];
+          # `files` is in their groups, for SMB.
+          InaccessiblePaths = sectionDirs;
         };
 
       files-public = dufs "Web server for the public folder"
@@ -191,17 +306,20 @@ in
         };
         files = {
           path = cfg.directory;
-          comment = "private, and public: anyone can read it on the web";
+          comment = "public: anyone can read it on the web";
           "read only" = "no";
           "guest ok" = "no";
           "valid users" = lib.concatStringsSep " " cfg.smb.users;
           "force user" = owner;
           "force group" = owner;
           # Readable by the public web server, which runs as a user of its own.
-          "create mask" = "0644";
-          "force create mode" = "0644";
-          "directory mask" = "0755";
-          "force directory mode" = "0755";
+          # Changeable by a section's group: a service may take the file. In the other folders the group is `files`.
+          "create mask" = "0664";
+          "force create mode" = "0664";
+          "directory mask" = "2775";
+          "force directory mode" = "0775";
+          # A section's inner folders.
+          "hide unreadable" = "yes";
           # Windows' own marks as an attribute, not as the executable bits.
           "map archive" = "no";
           "store dos attributes" = "yes";
@@ -215,7 +333,8 @@ in
       maxBodySize = "0";
     };
 
-    homelab.backup.paths = [ privateDir publicDir ];
+    homelab.backup.paths = [ privateDir publicDir ]
+      ++ map sectionDir (lib.attrNames (lib.filterAttrs (_: s: s.backup) cfg.sections));
 
     # None of these ports is open to everyone on labs: the web servers trust whoever reaches them.
     networking.nftables.enable = true;

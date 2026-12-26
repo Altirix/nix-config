@@ -26,6 +26,7 @@ in
   vulnerabilities = vmTest (import ./vulnerabilities.nix self);
   balance = vmTest (import ./balance.nix self);
   files = vmTest (import ./files.nix self);
+  firmware = vmTest (import ./firmware.nix self);
   contexthole = vmTest (import ./contexthole.nix self);
   code = vmTest (import ./code.nix self);
   snapshots = vmTest (import ./snapshots.nix self);

@@ -263,6 +263,26 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: no prune and check of the backups for {{ $value | humanizeDuration }}"
 
+  # services/firmware. A failed run is SystemdUnitFailed.
+  - name: firmware
+    interval: 5m
+    rules:
+      # Every 15 minutes.
+      - alert: FirmwarePublishStale
+        expr: time() - homelab_firmware_published_timestamp_seconds > 24 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: no firmware published without an error for {{ $value | humanizeDuration }}"
+
+      # Someone tries keys, or an agent has an old one.
+      - alert: FirmwareKeyRefused
+        expr: increase(homelab_firmware_refused_total[1h]) > 200
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanize }} requests without a valid firmware key in an hour"
+
   # services/incus: the daily snapshots of the VMs, and the space they share with the VMs' disks.
   - name: incus
     interval: 5m

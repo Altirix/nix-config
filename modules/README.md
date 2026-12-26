@@ -43,6 +43,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          contexthole/ (the dashboard of the trap: Altirix/nix-packages' module, locked down),
                          files/ (the file share: Samba, and dufs for the web, one behind sign-in and one public),
+                         firmware/ (a section of it: files by checksum for agents, our releases from recorded differences),
                          finance/ (Finance, investments over time: the same, on Balance's VM),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
                          code/ (T3 Code and the coding agents),
@@ -64,7 +65,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
 Details: [networking/README.md](networking/README.md), [system/agents/README.md](system/agents/README.md), [disks/README.md](disks/README.md),
 [desktop/README.md](desktop/README.md),
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
-[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [ci-runner](services/ci-runner/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [files](services/files/README.md), [finance](services/finance/README.md),
+[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [ci-runner](services/ci-runner/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [files](services/files/README.md), [finance](services/finance/README.md), [firmware](services/firmware/README.md),
 [github-mirror](services/github-mirror/README.md), [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [klipper](services/klipper/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
 [ntfy](services/ntfy/README.md), [vulnerabilities](services/vulnerabilities/README.md), [status](services/status/README.md), [home](services/home/README.md), [immich](services/immich/README.md), [paperless](services/paperless/README.md), [shares](services/shares/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md).

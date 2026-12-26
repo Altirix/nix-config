@@ -112,6 +112,7 @@ in
       };
       # Bearer tokens only, nothing for a browser.
       mcp.enable = false;
+      firmware.enable = false;
       cache.enable = false;
     };
   };
@@ -271,6 +272,14 @@ in
       domains = [ "share.peacocks.me" ];
       https = true;
       upstream = "http://${files.labs.address}:${toString files.files.publicPort}";
+    };
+
+    # modules/services/firmware: files by checksum, for agents. The VM checks the read key itself and answers 401 or 404
+    # to all else, the edge has neither the key nor a file. A name of its own, as a cloud environment adds a key by name.
+    firmware = {
+      domains = [ "firmware.peacocks.me" ];
+      https = true;
+      upstream = "http://${files.labs.address}:${toString files.firmware.port}";
     };
 
     # modules/services/partdb

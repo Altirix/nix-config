@@ -33,6 +33,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | When each running VM last got its daily snapshot | a file in node_exporter's textfile collector every hour (`services/incus`) | VictoriaMetrics |
 | PostgreSQL on every host that runs it (partdb, paperless, inventree, balance with finance): connections, transactions, rows, locks, deadlocks, database sizes, cache hits | postgres_exporter on loopback as the role `postgres-exporter` (`pg_monitor`: statistics, never a table), vmagent (`postgres.nix`) | VictoriaMetrics |
 | Backups: when each restic job last succeeded (`restic-backups-offsite`, `-maintenance`) | a line in node_exporter's textfile collector after each success (services/backup) | VictoriaMetrics |
+| The firmware section: when it last published, how many requests its address refused (`services/firmware`) | files in node_exporter's textfile collector | VictoriaMetrics |
 | The vGPU host's card: use, memory, temperature, power, clocks (`services/vgpu`) | nvidia_gpu_exporter on loopback, vmagent | VictoriaMetrics |
 | The router: interface traffic and errors, CPU, uptime, health gauges (temperatures, voltages, fans), DHCP leases, tracked connections | snmp_exporter on the VM, SNMPv3 to `10.100.0.1` ([Router](#router-mikrotik)) | VictoriaMetrics |
 | The edge's https sites: up or down, HTTP status, certificate end, response time | blackbox exporter on the edge, vmagent ([Site checks](#site-checks)) | VictoriaMetrics |
@@ -203,6 +204,7 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago |
 | `BackupNever` | backups are on and none has succeeded for 36 hours |
 | `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |
+| `FirmwarePublishStale`, `FirmwareKeyRefused` | the firmware jobs had no run without an error for 24 hours, more than 200 requests in an hour came without a valid key ([firmware README](../firmware/README.md)) |
 | `SnapshotStale` | a running VM got no daily snapshot for 50 hours ([incus README](../incus/README.md#snapshots)) |
 | `IncusPoolFilling`, `IncusPoolFull` | an Incus pool on ZFS is more than 80%, 90% full |
 | `OOMKill` | the kernel killed a process for lack of memory in the last 10 minutes |
