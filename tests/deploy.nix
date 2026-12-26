@@ -4,7 +4,7 @@
 # with the test, the way the tool deploys a real host once its closure is built. A good one is confirmed, one with a
 # unit that fails is switched back by the deployer, and one that moves sshd off port 22 cuts the deployer off, so the
 # target has to switch back on its own. The deployer has never seen the target: its host key is kept on the first
-# deploy, and a key that changes later is refused. Building and the flake's host list need the real flake and are not
+# deploy, and a key that changes later is refused. A host that somebody else has locked is left alone. Building and the flake's host list need the real flake and are not
 # covered.
 let
   keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
@@ -95,6 +95,11 @@ in
           print(out)
           return rc, out
 
+      with subtest("a host that is not known is refused when only known ones may be"):
+          rc, out = deployer.execute("HOMELAB_DEPLOY_STRICT=1 homelab-deploy activate ${timing} admin@target ${g.good} 2>&1")
+          assert rc == 1 and "verification failed" in out, out
+          deployer.fail("ssh-keygen -F target")
+
       with subtest("a healthy generation is switched to and confirmed, on a host not in known_hosts yet"):
           rc, out = deploy("${g.good}")
           assert rc == 0, f"exit {rc}"
@@ -102,6 +107,26 @@ in
           assert current() == "${g.good}"
           target.succeed("grep -x good /etc/generation")
           target.fail("systemctl is-active homelab-deploy-rollback.timer")
+          target.fail("test -e /run/homelab-deploy.lock")
+
+      with subtest("a host that another deploy has locked is left alone"):
+          deployer.succeed("HOMELAB_DEPLOY_WHO='the page, for it' homelab-deploy lock --lock-id one --for 600 target")
+          rc, out = deploy("${g.broken}")
+          assert rc == 1 and "the page, for it, until" in out, out
+          assert current() == "${g.good}"
+          deployer.fail("homelab-deploy lock --lock-id two --for 600 target")
+          # Its owner goes on, and still has it after.
+          rc, out = deployer.execute("homelab-deploy activate ${timing} --lock-id one admin@target ${g.good} 2>&1")
+          assert rc == 0, out
+          target.succeed("grep -x one /run/homelab-deploy.lock")
+          deployer.succeed("homelab-deploy unlock --lock-id two target")
+          target.succeed("grep -x one /run/homelab-deploy.lock")
+          deployer.succeed("homelab-deploy unlock target")
+          target.fail("test -e /run/homelab-deploy.lock")
+
+      with subtest("a lock ends by itself, and a host that does not answer does not hold up one that may be down"):
+          deployer.succeed("homelab-deploy lock --lock-id one --for 0 target")
+          deployer.succeed("homelab-deploy lock --lock-id two --for 600 --also nowhere target", "homelab-deploy unlock --lock-id two target")
 
       with subtest("a unit failing after the switch rolls the target back"):
           rc, out = deploy("${g.broken}")
