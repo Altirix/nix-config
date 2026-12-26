@@ -125,6 +125,14 @@ in
         locations."/assets/".extraConfig = ''
           add_header Cache-Control "public, max-age=31536000, immutable";
         '';
+        # A page of our own that opens faster than Mainsail (README.md).
+        locations."= /lite".return = "301 /lite/";
+        locations."/lite/" = {
+          alias = "${./lite}/";
+          extraConfig = ''
+            add_header Cache-Control "no-cache";
+          '';
+        };
       };
     };
     # Without the visitor's address, Moonraker takes every request for one of the board's own.

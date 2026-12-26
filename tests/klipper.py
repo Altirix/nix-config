@@ -136,6 +136,12 @@ with subtest("Mainsail's files are compressed, and a browser keeps the ones with
     headers = desk.succeed("curl -sf -o /dev/null -D - http://printer/").lower()
     assert "no-store" in headers, headers
 
+with subtest("the small page is there"):
+    desk.succeed(
+        "curl -sfL http://printer/lite | grep -q 'src=\"lite.js\"'",
+        "curl -sf http://printer/lite/lite.js | grep -q printer.objects.subscribe",
+    )
+
 with subtest("the webcam starts when someone looks, and Mainsail knows it"):
     code = desk.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' --interface {STRANGER} http://printer/webcam/")
     assert code == "403", code

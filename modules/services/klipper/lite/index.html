@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121212">
+<title>Printer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121212;color:#fff;font:16px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:1;display:flex;gap:8px;align-items:center;padding:8px 12px;background:#272727}
+header b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{display:grid;gap:12px;padding:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start}
+section{background:#1e1e1e;border-radius:4px;padding:12px;min-width:0}
+h2{margin:0 0 10px;font-size:18px;font-weight:500}
+button,a.b{min-height:40px;padding:0 12px;border:0;border-radius:4px;background:#2196f3;color:#fff;font:inherit;font-size:14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:disabled{opacity:.4}
+.b.grey,.grey{background:#424242}.red{background:#d32f2f}
+#macros{display:flex;flex-wrap:wrap;gap:8px}
+#macros span{display:inline-flex;gap:1px}
+#cam{display:block;width:100%;border-radius:4px;background:#000;aspect-ratio:4/3;object-fit:contain}
+table{width:100%;border-collapse:collapse}td,th{padding:7px 4px;border-top:1px solid #333;text-align:right}
+th{font-size:13px;color:#aaa;border:0}td:first-child,th:first-child{text-align:left}
+i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:8px}
+input{width:100%;min-height:40px;margin:4px 0 12px;padding:0 8px;background:#121212;color:#fff;border:1px solid #555;border-radius:4px;font:inherit}
+td input{width:70px;min-height:32px;margin:0;text-align:right}
+svg{display:block;width:100%;height:200px;margin-top:10px}
+progress{width:100%}
+dialog{background:#1e1e1e;color:#fff;border:0;border-radius:4px;min-width:280px}dialog::backdrop{background:#000a}
+#log{margin:0;max-height:120px;overflow:auto;white-space:pre-wrap;font:13px monospace;color:#bbb}
+</style>
+</head>
+<body>
+<header><b id="name">Printer</b><a class="b grey" href="/">Mainsail</a><button class="red" id="stop">Emergency stop</button></header>
+<main>
+<section><h2 id="state">Connecting</h2><div id="job" hidden><p id="file"></p><progress id="bar" max="1"></progress>
+<p><button id="pause">Pause</button> <button id="resume">Resume</button> <button class="red" id="cancel">Cancel</button></p></div><pre id="log"></pre></section>
+<section id="camera" hidden><h2>Webcam</h2><img id="cam" alt="Webcam"></section>
+<section><h2>Macros</h2><div id="macros"></div></section>
+<section><h2>Temperatures</h2><table><thead><tr><th>Name<th>Current<th>Target</thead><tbody id="temps"></tbody></table>
+<svg id="chart"></svg></section>
+</main>
+<dialog id="ask"><form method="dialog"><h2 id="askTitle"></h2><div id="askBody"></div><button value="ok" id="askOk">Send</button> <button value="" class="grey" formnovalidate>Close</button></form></dialog>
+<script type="module" src="lite.js"></script>
+</body>
+</html>

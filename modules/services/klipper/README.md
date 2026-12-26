@@ -7,6 +7,7 @@ Klipper, Moonraker and Mainsail on a printer SBC. Mainsail is the web UI. Moonra
 | Hosts | `silt` (Voron V0.2, `v0`), `loam` (Voron 2.4 with six tools, `v2-4`), `talus` (VIRTU E3, `virtu-e3`), all in [hosts/sbc](../../../hosts/sbc/README.md) |
 | Enabled by | `modules/printer.nix`. Each host imports it and sets `printer` or `printerConfig`. |
 | Address | `http://<host>.local`, port 80 |
+| Small page | `http://<host>.local/lite/`. See [Small page](#small-page). |
 | Live config | `/var/lib/moonraker/config/printer.cfg` |
 | G-code files | `/var/lib/moonraker/gcodes` |
 | Klipper log | `/var/lib/moonraker/logs/klippy.log` |
@@ -103,6 +104,16 @@ host's name.
 | `PrintPaused` | a print is paused for 5 minutes |
 
 A printer that is switched off is no alert, also not right after a finished or cancelled print.
+
+## Small page
+
+`lite/` is a page of our own at `/lite/`, for a quick look from a phone. Mainsail builds its whole dashboard in the
+browser on each visit, which takes a phone seconds. This page is two small files and talks to Moonraker itself, so a
+Mainsail update does not touch it.
+
+It shows the status, the macros with their parameters, the temperatures with a chart, and the first webcam. It can
+pause, resume and cancel a print, set heater targets, and stop the printer. For all else, it links to Mainsail. Macros
+whose name starts with `_` are left out, as in Mainsail. The webcam must be MJPEG, as ustreamer's is.
 
 ## Webcam
 
