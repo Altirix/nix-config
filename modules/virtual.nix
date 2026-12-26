@@ -1,4 +1,4 @@
-{ config, lib, modulesPath, nodes, ... }:
+{ config, lib, modulesPath, nodes, pkgs, ... }:
 
 # Incus VMs running on the compute hosts.
 {
@@ -50,6 +50,16 @@
       default = null;
       example = "4GiB";
       description = "Memory of the VM. Null keeps the Incus default of 1 GiB. A change applies at the next restart.";
+    };
+    oomPriority = lib.mkOption {
+      type = lib.types.ints.between (-1000) 1000;
+      default = if config.homelab.ciRunner.enable then 500 else 0;
+      defaultText = lib.literalExpression "if config.homelab.ciRunner.enable then 500 else 0";
+      description = ''
+        Which VMs the kernel stops first when their hypervisor is out of memory: the highest goes first
+        (modules/services/incus/README.md, Memory). A CI job can run again, so its VM goes before the others. A change
+        applies live.
+      '';
     };
     disk = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -114,6 +124,30 @@
 
     # `incus console` attaches to the serial port.
     boot.kernelParams = [ "console=tty1" "console=ttyS0" ];
+
+    # Files nobody reads any more go back to the hypervisor as free memory, slowly: a cache that is left alone halves in
+    # under half an hour. Not all VMs at the same moment.
+    systemd.services.give-back-cache = {
+      description = "Give memory that only caches files back to the hypervisor";
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe (pkgs.writeShellApplication {
+          name = "give-back-cache";
+          runtimeInputs = [ pkgs.gawk ];
+          text = builtins.readFile ./virtual/give-back-cache.sh;
+        });
+        # Not its start and end every time.
+        LogLevelMax = "notice";
+      };
+    };
+    systemd.timers.give-back-cache = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "10min";
+        OnUnitActiveSec = "10min";
+        RandomizedDelaySec = "1min";
+      };
+    };
 
     # Compressed swap in memory, half its size at most: a short peak doesn't end in the OOM killer.
     zramSwap.enable = true;

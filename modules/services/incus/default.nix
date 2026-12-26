@@ -105,6 +105,12 @@ let
     text = builtins.readFile ./scripts/incus-snapshot-metric.sh;
   };
 
+  oomPriorityScript = pkgs.writeShellApplication {
+    name = "incus-oom-priority";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = builtins.readFile ./scripts/incus-oom-priority.sh;
+  };
+
   # Other members reach this member's VMs through the relay, see incus-ssh-proxy.sh.
   relayPort = 2222;
   peers = lib.optionalAttrs clustered (lib.filterAttrs (name: _: name != host) cfg.cluster.members);
@@ -250,6 +256,16 @@ in
       '';
     };
 
+    oomPriorities = mkOption {
+      type = types.attrsOf (types.ints.between (-1000) 1000);
+      default = { };
+      example = { build = 500; };
+      description = ''
+        VM name to its OOM score adjustment: when the host is out of memory, the kernel stops the VM with the highest
+        score first. A VM's score is its share of the host's memory in thousandths, plus this. Not named here: 0.
+      '';
+    };
+
     snapshotPrefix = mkOption {
       type = types.str;
       default = "daily-";
@@ -338,6 +354,26 @@ in
         RestartSec = 15;
       };
       script = lib.getExe bootstrapScript;
+    };
+
+    # The VMs may be given more memory than the host has (README.md, Memory). When it runs out, the daemon is not what
+    # goes: without it, no VM can be stopped or started. It gives its VMs a score of their own.
+    systemd.services.incus.serviceConfig.OOMScoreAdjust = -900;
+
+    systemd.services.incus-oom-priority = lib.mkIf (cfg.oomPriorities != { }) {
+      description = "Which VMs the kernel stops first when memory runs out";
+      after = [ "incus.service" ];
+      startAt = "minutely";
+      environment = {
+        PRIORITIES = toString (lib.mapAttrsToList (name: score: "${name}=${toString score}") cfg.oomPriorities);
+        RUN_DIR = "/run/incus";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe oomPriorityScript;
+        # Not its start and end every minute, only a VM that got its score.
+        LogLevelMax = "notice";
+      };
     };
 
     # The metrics client certificate, before the bootstrap trusts it and vmagent loads it.

@@ -26,6 +26,8 @@ _:
 
   # REA's sessions at 3G and KiCad's at 6G, a few of each at once.
   homelab.vm.memory = "32GiB";
+  # Its sessions can start again.
+  homelab.vm.oomPriority = 200;
 
   # Its reset goes back to the `clean` snapshot, which ZFS refuses once there is a newer one.
   homelab.vm.snapshots = false;

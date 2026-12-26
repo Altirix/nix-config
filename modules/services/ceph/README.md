@@ -32,6 +32,8 @@ hypervisor (`modules/compute.nix`).
 
 Each host must be in `monitors`. An assertion stops the build if it is not.
 
+The kernel stops the VMs before a daemon when memory runs out ([incus/README.md, Memory](../incus/README.md#memory)).
+
 ## OSD ids
 
 An OSD id is `osdIdBase` plus the position of its disk in the list.
