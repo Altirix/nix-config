@@ -47,6 +47,17 @@ with subtest("long runs leave room for a short one, and the next long one waits"
     machine.succeed("pkill -u agent -f 'sleep 1001'")
     machine.wait_until_succeeds("test -e /home/agent/third")
 
+with subtest("a long run waits until its cores are free"):
+    machine.fail(agent("agent-run --long --cores 3 --mem 50M -- true"))
+    machine.succeed(agent("agent-run --long --cores 2 --mem 50M -- touch wide >/dev/null 2>&1 &"))
+    machine.sleep(5)
+    machine.succeed("test ! -e /home/agent/wide")
+    machine.succeed("pkill -u agent -f 'sleep 1002'")
+    machine.wait_until_succeeds("test -e /home/agent/wide")
+    machine.succeed(agent("agent-run --long --cores 2 --mem 50M -- sleep 1004 >/dev/null 2>&1 &"))
+    machine.wait_until_succeeds(agent("agent-run --list") + " | grep -q 'long.* 2  sleep 1004'")
+    machine.succeed("pkill -u agent -f 'sleep 1004'")
+
 with subtest("a short run past its time becomes a long one and goes on"):
     machine.succeed(agent("agent-run --mem 100M -- sleep 1003 >/dev/null 2>&1 &"))
     machine.wait_until_succeeds(agent("agent-run --list") + " | grep -q 'short.*sleep 1003'")

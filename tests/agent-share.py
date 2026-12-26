@@ -29,18 +29,31 @@ with subtest("nobody changes a file or takes its name"):
             # Root on a client can't either.
             machine.fail(command.format(path))
     one.fail(agent("agent-share put image a.bin"))
-    one.succeed(agent("echo other > /mnt/share/incoming/a.bin"))
-    one.wait_until_fails("test -e /mnt/share/incoming/a.bin")
+    one.succeed(agent("echo other > /mnt/share/incoming/one/a.bin"))
+    one.wait_until_fails("test -e /mnt/share/incoming/one/a.bin")
     assert store.succeed(f"sha256sum < {FILES}/one/a.bin") == want
 
 with subtest("a VM can't add to another's project, a link on the way in is not followed"):
     two.succeed("mkdir /mnt/x")
     address = one.succeed("getent ahostsv4 store").split()[0]
     two.fail(f"mount -t nfs -o nfsvers=4.2,soft,timeo=50,retry=0 {address}:/srv/share/incoming/one /mnt/x")
-    two.succeed(agent("mkdir /mnt/share/incoming/folder; ln -s /etc/passwd /mnt/share/incoming/link"))
-    two.wait_until_fails("test -L /mnt/share/incoming/link")
+    two.succeed(agent("mkdir /mnt/share/incoming/two/folder; ln -s /etc/passwd /mnt/share/incoming/two/link"))
+    two.wait_until_fails("test -L /mnt/share/incoming/two/link")
     store.fail(f"test -e {FILES}/two/link")
     store.succeed("systemctl is-active agent-store.service")
+
+with subtest("with two projects on a VM, the clone decides whose part a file goes to"):
+    two.succeed(agent("""
+      set -e
+      git config --global user.name a; git config --global user.email a@b
+      echo note > note
+      for p in two three; do git init -q $p; git -C $p commit -q --allow-empty -m one; done
+      git -C three worktree add -q -b work .claude/worktrees/work
+    """))
+    assert two.succeed(agent("cd two && agent-share put ~/note")).strip() == "/mnt/share/files/two/note"
+    assert two.succeed(agent("cd three/.claude/worktrees/work && agent-share put ~/note")).strip() == "/mnt/share/files/three/note"
+    out = two.fail(agent("agent-share put note 2>&1"))
+    assert "clone or worktree of two or three" in out, out
 
 with subtest("at the limit the least recently used file goes, never one in use"):
     one.succeed(agent("agent-share put image b.bin"), agent("agent-share put image c.bin"))

@@ -1,4 +1,4 @@
-# The share for what the firmware VMs generate: drive images, save points, long logs (modules/services/agent-share).
+# The share for what the agent VMs generate: disk images, save points, long logs (modules/services/agent-share).
 { nodes, ... }:
 
 {

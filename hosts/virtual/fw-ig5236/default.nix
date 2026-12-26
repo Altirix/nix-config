@@ -23,7 +23,7 @@
     runs = {
       memory = "22G";
       shortReserve = "6G";
-      long = 7;
+      longCores = 7;
     };
     packages = with pkgs; [
       gcc
@@ -39,9 +39,9 @@
 
   homelab.agentShare.client = {
     enable = true;
-    server = "fw-store";
-    inherit (nodes.fw-store.config.homelab.labs) address;
-    project = "ig5236";
+    server = "agent-store";
+    inherit (nodes.agent-store.config.homelab.labs) address;
+    projects = [ "ig5236" ];
   };
   homelab.agentHost.notes = ''
     Big generated files that other sessions can use (drive images, save points, long logs) go on the share:

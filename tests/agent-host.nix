@@ -20,7 +20,7 @@
         repos.site.repo = "octocat/site";
         sharedDirs = [ ".cache/toolchains" ];
         sessionsMemory = "300M";
-        runs = { memory = "600M"; shortReserve = "200M"; long = 2; shortSeconds = 8; };
+        runs = { memory = "600M"; shortReserve = "200M"; longCores = 2; shortSeconds = 8; };
       };
       # The test framework panics on any OOM kill, here one is the point.
       boot.kernel.sysctl."vm.panic_on_oom" = lib.mkForce 0;
