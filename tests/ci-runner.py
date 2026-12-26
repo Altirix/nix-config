@@ -24,7 +24,7 @@ def journal(machine, name):
 
 def wait_for_line(machine, name, line, count=1):
     machine.wait_until_succeeds(
-        f"test $(journalctl -u github-runner-{name} -o cat | grep -cF '{line}') -ge {count}", timeout=600
+        f"test $(journalctl -u github-runner-{name} -o cat | grep -cF -e '{line}') -ge {count}", timeout=600
     )
 
 
