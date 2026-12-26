@@ -142,8 +142,22 @@ with subtest("the small page is there"):
         "curl -sf http://printer/lite/lite.js | grep -q printer.objects.subscribe",
     )
 
+with subtest("Planar has its own port, and Moonraker lets in the page of each printer and no other"):
+    desk.succeed("curl -sf http://printer:4410/ | grep -q 'http://other.local:4410'")
+    desk.succeed("curl -sf http://printer:4410/server/info | jq -e .result.klippy_connected")
+    code = desk.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' --interface {STRANGER} http://printer:4410/server/info")
+    assert code == "401", code
+    for origin, allowed in {
+        "http://printer:4410": True, "http://other:4410": True, "http://other.local:4410": True,
+        "http://other:4411": False, "http://stranger:4410": False,
+    }.items():
+        headers = desk.succeed(f"curl -s -o /dev/null -D - -H 'Origin: {origin}' http://printer:4410/server/info").lower()
+        assert (f"access-control-allow-origin: {origin}" in headers) == allowed, (origin, headers)
+
 with subtest("the webcam starts when someone looks, and Mainsail knows it"):
     code = desk.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' --interface {STRANGER} http://printer/webcam/")
+    assert code == "403", code
+    code = desk.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' --interface {STRANGER} http://printer:4410/webcam/")
     assert code == "403", code
     printer.fail("systemctl is-active ustreamer.service")
     desk.succeed(
@@ -157,6 +171,10 @@ with subtest("the webcam starts when someone looks, and Mainsail knows it"):
         timeout=120,
     )
     printer.succeed("systemctl is-active ustreamer.service")
+    desk.succeed(
+        "curl -sf -m 20 'http://printer:4410/webcam/?action=snapshot' -o /tmp/snapshot-planar"
+        " && head -c 2 /tmp/snapshot-planar | od -An -tx1 | grep -q 'ff d8'"
+    )
 
 with subtest("what the backup lists is there"):
     printer.succeed("test -f /var/lib/moonraker/config/printer.cfg", "test -f /var/lib/moonraker/database/moonraker-sql.db")
