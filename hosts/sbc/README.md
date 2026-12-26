@@ -4,8 +4,7 @@
 - [Google Tomato](tomato.md): `talus` runs Klipper for the VIRTU E3 on a headless MT8195 Chromebook board on stock firmware; installing, A/B updates and recovery are in [modules/hardware/chromebook](../../modules/hardware/chromebook/README.md).
 
 The host group describes the board form factor. Common defaults and shared Wi-Fi
-secrets live in `modules/sbc.nix` and `secrets/sbc.yaml`. A host's own `secrets.yaml` has the key that pushes its
-printer's calibration ([klipper README](../../modules/services/klipper/README.md#calibration)).
+secrets live in `modules/sbc.nix` and `secrets/sbc.yaml`.
 `modules/printer.nix` imports the SBC defaults and enables Klipper, Moonraker
 and Mainsail. All three hosts import this role and pick their printer with
 `homelab.klipper.printer`.

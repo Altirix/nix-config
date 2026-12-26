@@ -142,11 +142,11 @@
         "shaketune": "shaketune"
       },
       "locked": {
-        "lastModified": 1798310701,
-        "narHash": "sha256-qu8J37B55SwVXiYyFPMNh1daxD2IpaGR2VR1Y+12+3w=",
+        "lastModified": 1798312487,
+        "narHash": "sha256-TkeQXoH3ADSD5BQrQDvJ/wXVJIIO8yvDKgtevW1iDZs=",
         "owner": "Altirix",
         "repo": "klipper-config",
-        "rev": "b798104583ed97e0111d46d940140e670076f1a0",
+        "rev": "7298bb08794fccf836f788576204a96d743374c8",
         "type": "github"
       },
       "original": {

@@ -13,6 +13,13 @@ let
 
   webcamAddress = "127.0.0.1:8080";
 
+  # Another printer.cfg has no place in klipper-config.
+  calibrationSync = cfg.printer != null && cfg.calibrationRepo != null;
+
+  # Moonraker's rules don't reach what nginx serves itself, so the same networks there.
+  onlyTrusted = lib.concatMapStrings (net: "allow ${net};\n") cfg.trustedClients + "deny all;";
+  originRegex = origin: lib.concatMapStringsSep ".*" lib.escapeRegex (lib.splitString "*" origin);
+
   notPrinting = pkgs.writeShellApplication {
     name = "klipper-not-printing";
     runtimeInputs = [ pkgs.coreutils pkgs.jq pkgs.socat ];
@@ -51,8 +58,8 @@ in
       default = null;
       example = "git@github.com:me/klipper-config.git";
       description = ''
-        Where a printer of klipper-config pushes each saved calibration, to its own calibration.cfg. The deploy key is
-        `klipper-calibration-key` in the host's secrets.yaml. Null: it stays on the board.
+        Where a printer of klipper-config pushes each saved calibration, to its own calibration.cfg. The host makes the
+        key for it (README.md, Calibration). Null: the calibration stays on the board.
       '';
     };
 
@@ -98,10 +105,9 @@ in
     services.klipper-config = lib.mkIf (cfg.printer != null) {
       enable = true;
       inherit (cfg) printer;
-      calibrationSync = lib.mkIf (cfg.calibrationRepo != null) {
+      calibrationSync = lib.mkIf calibrationSync {
         enable = true;
         url = cfg.calibrationRepo;
-        sshKeyFile = config.sops.secrets.klipper-calibration-key.path;
       };
     };
 
@@ -199,9 +205,26 @@ in
       };
     })
 
-    (lib.mkIf (cfg.calibrationRepo != null) {
-      # systemd hands it to the service that pushes, Klipper and Moonraker can't read it.
-      sops.secrets.klipper-calibration-key = { };
+    (lib.mkIf calibrationSync {
+      # The key to add to the repo, for the web interface. From the service itself and not from Moonraker, whose clients
+      # could put another key there.
+      services.mainsail.nginx.locations."/calibration/" = {
+        alias = "/run/klipper-calibration/";
+        extraConfig = ''
+          add_header Cache-Control "no-store";
+          # The interface of one printer shows the others too: the origins that Moonraker accepts.
+          add_header Access-Control-Allow-Origin $klipper_origin;
+          add_header Vary Origin;
+          ${onlyTrusted}
+        '';
+      };
+      services.nginx.appendHttpConfig = ''
+        map $http_origin $klipper_origin {
+          default "";
+          ${lib.concatMapStringsSep "\n  " (origin: ''"~^${originRegex origin}$" $http_origin;'')
+            config.services.moonraker.settings.authorization.cors_domains}
+        }
+      '';
     })
 
     (lib.mkIf cfg.webcam.enable {
@@ -221,11 +244,9 @@ in
 
       services.mainsail.nginx.locations."/webcam/" = {
         proxyPass = "http://${webcamAddress}/";
-        # Moonraker's rules don't reach this path, so the same networks here.
         extraConfig = ''
           proxy_buffering off;
-          ${lib.concatMapStrings (net: "allow ${net};\n") cfg.trustedClients}
-          deny all;
+          ${onlyTrusted}
         '';
       };
 

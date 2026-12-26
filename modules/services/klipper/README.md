@@ -22,7 +22,7 @@ Klipper runs as the `moonraker` user from the Moonraker config directory. Thus M
 | `homelab.klipper.enable` | `false` | Run Klipper, Moonraker and Mainsail. `printer.nix` sets `true`. |
 | `homelab.klipper.printer` | `null` | A printer of klipper-config. See [klipper-config](#klipper-config). |
 | `homelab.klipper.printerConfig` | `null` | The first `printer.cfg`, for a host without `printer` |
-| `homelab.klipper.calibrationRepo` | `null` | Where each saved calibration goes. `printer.nix` sets klipper-config once the host has a `secrets.yaml`. See [Calibration](#calibration). |
+| `homelab.klipper.calibrationRepo` | `null` | Where each saved calibration goes. `printer.nix` sets klipper-config. See [Calibration](#calibration). |
 | `homelab.klipper.trustedClients` | `[ ]` | Networks that Moonraker lets in without an API key. `printer.nix` sets the private IPv4 ranges and `fe80::/10`, so a browser on a public or ULA IPv6 address is refused. The board itself is always let in. |
 | `homelab.klipper.webcam.enable` | `false` | A USB webcam in Mainsail. See [Webcam](#webcam). |
 | `homelab.klipper.webcam.device` | none | The camera, `/dev/v4l/by-id/...` |
@@ -65,26 +65,27 @@ deploy never changes them. klipper-config's README, Calibration, has the details
 
 A deploy that only brings new `calibration.cfg` files does not restart Klipper.
 
-It is on as soon as the host has a `secrets.yaml` with `klipper-calibration-key`, a deploy key of klipper-config with write
-access. Each printer has its own key, so one can be removed alone. GitHub can't limit a deploy key to one file: who takes
-it from a board can write to all of klipper-config, which the next update and deploy runs on every printer host. So look
-at klipper-config's changes before you deploy an update of it.
+The host makes its own key on the first start, and the private half never leaves it. Until its public half is a deploy key
+of klipper-config, the saves wait on the board. A host with a new disk has a new key.
 
-For a host, in WSL, from this repo:
+Planar shows the key and the steps, and tests the connection. By hand, for each printer:
 
 ```sh
-ssh-keygen -t ed25519 -N "" -C silt-calibration -f ~/silt-calibration
-gh api -X POST repos/Altirix/klipper-config/keys -f title=silt-calibration -f key="$(cat ~/silt-calibration.pub)" -F read_only=false
-(echo 'klipper-calibration-key: |'; sed 's/^/  /' ~/silt-calibration) | sops encrypt --filename-override hosts/sbc/silt/secrets.yaml /dev/stdin > hosts/sbc/silt/secrets.yaml
-rm ~/silt-calibration ~/silt-calibration.pub
-git add hosts/sbc/silt/secrets.yaml
+curl http://silt.local/calibration/connection.json    # key.public, and the state
+gh api -X POST repos/Altirix/klipper-config/keys -f title="silt calibration" -f key="<key.public>" -F read_only=false
 ```
 
-After the deploy, on the host:
+Take the key only from this address. nginx serves it from the service's own directory, to `trustedClients`. Who can
+upload to Moonraker's config directory can't change it. Pages on Moonraker's `cors_domains` can read it too.
+
+GitHub can't limit a deploy key to one file: who takes it from a board can write to all of klipper-config, which the next
+update and deploy runs on every printer host. So look at klipper-config's changes before you deploy an update of it.
+
+To test now, on the host:
 
 ```sh
 sudo systemctl start klipper-calibration-sync
-sudo cat /var/lib/moonraker/config/calibration/status.json    # "error": null
+cat /run/klipper-calibration/connection.json    # "state": "connected"
 ```
 
 ## printer.cfg
