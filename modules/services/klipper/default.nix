@@ -114,8 +114,9 @@ in
     services.mainsail = {
       enable = true;
       # Compressed once in the build, so the board spends nothing on it while it prints. Only gzip: browsers ask for
-      # brotli over HTTPS alone. buildPackages, because the Tomato's installer is cross-built.
-      package = pkgs.compressDrvWeb pkgs.mainsail {
+      # brotli over HTTPS alone. buildPackages, because these files fit every board, and the Tomato's installer would
+      # else cross-compile Node.js to make them.
+      package = pkgs.buildPackages.compressDrvWeb pkgs.buildPackages.mainsail {
         compressors.gz = "${lib.getExe pkgs.buildPackages.zopfli} --keep {}";
       };
       nginx = {
