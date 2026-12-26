@@ -12,6 +12,7 @@
     ./system/ssh.nix
     ./system/secrets.nix
     ./services/monitoring
+    ./services/vulnerabilities
     ./disks/disko.nix
     ./system/boot.nix
     ./system/secure-boot.nix
@@ -53,6 +54,8 @@
     automatic = true;
     dates = "weekly";
     options = "--delete-older-than 14d";
+    # The VMs share the hypervisors' disks, so not all at midnight. Kept short for WSL, which may not run for long.
+    randomizedDelaySec = "1h";
   };
 
   # --- Users ---

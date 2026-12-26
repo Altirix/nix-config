@@ -92,6 +92,70 @@ with subtest("a sender can write, never read"):
         status = sender.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' 'http://collector:9428{path}'")
         assert status == "404", (path, status)
 
+with subtest("the collector names a sender by its address, whatever name it claims"):
+    def labels_of(name):
+        """The labels of each series with this name."""
+        out = collector.succeed(f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={name}")
+        return [r["metric"] for r in json.loads(out)["data"]["result"]]
+
+    def logs(query):
+        """The lines this query finds."""
+        out = collector.succeed(
+            f"curl -sf http://127.0.0.1:9427/select/logsql/query --data-urlencode {shlex.quote('query=' + query)}"
+        )
+        return [json.loads(line) for line in out.splitlines()]
+
+    # An address no host has.
+    unknown = "192.168.1.77"
+    sender.succeed(f"ip addr add {unknown}/24 dev eth1")
+
+    # A journal that says it is the collector's, and the router's. The arguments and headers ask for the same.
+    upload = "http://collector:9428/insert/journald/upload"
+    header = "-H 'Content-Type: application/vnd.fdo.journal'"
+    claim = "-H 'VL-Extra-Fields: _HOSTNAME=collector'"
+    for name, args in (
+        ("forged-body", upload),
+        ("forged-args", f"{claim} '{upload}?extra_fields=_HOSTNAME=collector&ignore_fields=none'"),
+        ("forged-unknown", f"--interface {unknown} {upload}"),
+    ):
+        entry = f"__REALTIME_TIMESTAMP=$(date +%s)000000\\n_HOSTNAME=collector\\nhostname=MikroTik\\nMESSAGE={name}\\n\\n"
+        sender.succeed(f"printf \"{entry}\" | curl -sf {header} --data-binary @- {args}")
+        want = unknown if name == "forged-unknown" else "sender"
+        collector.wait_until_succeeds(
+            f"curl -sf http://127.0.0.1:9427/select/logsql/query --data-urlencode 'query=_msg:={name}' | grep -q {name}",
+            timeout=60,
+        )
+        lines = logs(f"_msg:={name}")
+        assert [(line["_HOSTNAME"], line.get("hostname")) for line in lines] == [(want, None)], lines
+        assert "collector" not in lines[0]["_stream"], lines
+
+    # Its own vmagent passes on what it is given. The odd label is what config/relabel.yml drops.
+    forged = {"__name__": "forged_metric", "instance": "collector", "\0\1\0": "x"}
+    sample = json.dumps({"metric": forged, "values": [1], "timestamps": [0]}).replace("[0]", "[$(date +%s)000]")
+    sample = sample.replace("\\", "\\\\").replace('"', '\\"')
+    sender.succeed(f'echo "{sample}" | curl -sf --data-binary @- http://127.0.0.1:8429/api/v1/import')
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query=forged_metric | grep -q forged_metric",
+        timeout=120,
+    )
+    assert labels_of("forged_metric") == [{"__name__": "forged_metric", "instance": "sender"}], labels_of("forged_metric")
+    assert labels_of("'forged_metric{instance=\"collector\"}'") == [], labels_of("forged_metric")
+
+    # The collector's own vmagent names what it polls: the router, the honeypot.
+    collector.succeed(
+        "curl -sf http://127.0.0.1:8429/api/v1/import/prometheus --data-binary 'polled_metric{instance=\"router\"} 1'"
+    )
+    collector.wait_until_succeeds(
+        "curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query=polled_metric | grep -q '\"router\"'",
+        timeout=120,
+    )
+
+    # The databases' other protocols are closed.
+    for path in ("/insert/jsonline", "/insert/loki/api/v1/push", "/insert/native", "/insert/elasticsearch/_bulk"):
+        status = sender.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -d '{{}}' 'http://collector:9428{path}'")
+        assert status == "404", (path, status)
+    sender.succeed(f"ip addr del {unknown}/24 dev eth1")
+
 with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     rules = collector.succeed(
         "curl -sf http://127.0.0.1:8428/api/v1/rules | jq -r '.data.groups[].rules[].name' | sort"
@@ -100,7 +164,7 @@ with subtest("vmalert has the rules, and VictoriaMetrics passes them on"):
     names = ("Watchdog", "HostNotReporting", "SystemdUnitFailed", "DiskFull", "ClockSkew", "OOMKill", "BackupStale")
     names += ("SiteDown", "CertificateExpiring", "PostgresDown", "CephHealthError", "CephOSDDown")
     names += ("RouterUnreachable", "GpuHot", "AlertmanagerNotificationsFailing", "VmagentBacklog")
-    names += ("McpTargetDown", "McpProbeStale")
+    names += ("McpTargetDown", "McpProbeStale", "PrintFailed", "PrintPaused")
     for name in names:
         assert name in rules, rules
 
@@ -248,7 +312,7 @@ with subtest("Grafana: the provisioned datasources and dashboards"):
     assert status == 200 and '"uid":"victoriametrics"' in body and '"uid":"victorialogs"' in body, (status, body)
     status, body = grafana("/api/search?type=dash-db", user="alice")
     uids = ("homelab-hosts", "homelab-logs", "homelab-sites", "homelab-router", "homelab-edge")
-    uids += ("homelab-mcp", "homelab-llm")
+    uids += ("homelab-mcp", "homelab-llm", "homelab-printers")
     for uid in (*uids, "rYdddlPWk"):  # rYdddlPWk: Node Exporter Full
         assert f'"uid":"{uid}"' in body, (uid, status, body)
     for folder in ("Homelab", "Ceph", "Monitoring"):
@@ -348,7 +412,7 @@ with subtest("MCP and LLM: each panel's query and each MCP alert reads what the 
         recorded.write("\n".join(lines) + "\n")
     collector.copy_from_host(recorded.name, "/root/recorded.prom")
     collector.succeed("curl -sf --data-binary @/root/recorded.prom http://127.0.0.1:8428/api/v1/import/prometheus")
-    collector.succeed("curl -sf http://127.0.0.1:8428/internal/force_flush")
+    collector.succeed("curl -sf -X POST http://127.0.0.1:8428/internal/force_flush")
 
     def promql(expr):
         """The query with the dashboard's ranges filled in, quoted for curl."""

@@ -1,4 +1,4 @@
-{ config, lib, pkgs, nodes, homelabPackages, ... }:
+{ config, lib, nodes, homelabPackages, ... }:
 
 # Paperless-ngx over MCP (nix-packages mcp/paperless-mcp.nix): search, read and file documents on `host`
 # (modules/services/paperless), through its token-only API port, with the token that host makes its view-only mcp

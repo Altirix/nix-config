@@ -1,0 +1,4 @@
+# VictoriaMetrics' -relabelConfig, on every sample it takes. It sorts a few labels, instance among them, under short keys
+# of its own that start with a NUL byte. A label with such a name would end up between two instance labels and keep both.
+- action: labeldrop
+  regex: "\0(?s:.*)"

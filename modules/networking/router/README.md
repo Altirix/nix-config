@@ -104,7 +104,7 @@ Run `snapshot` after a patch from Altirix/Mikrotik, so agents see the new config
 
 ## Set up
 
-Do this once. The router needs these items:
+The router in the lab has this since December 2026. Do it again only for a new router. It needs these items:
 
 | Item | Value |
 |---|---|
@@ -117,7 +117,7 @@ Do this once. The router needs these items:
 The group has no `sensitive` and no `policy`. So the user cannot read keys or passwords, and cannot change users.
 It has no `ssh` also, so an ssh login as this user fails. The tool uses ssh as `admin`, for the export only.
 
-These commands were not run on the router yet. Run them one at a time, and look at the answer of each.
+Run the commands one at a time, and look at the answer of each.
 
 1. Make a password on the deploy box:
 
@@ -170,13 +170,7 @@ These commands were not run on the router yet. Run them one at a time, and look 
    homelab-router apply
    ```
 
-7. Remove `labs: edge reads logs` on the router. The rule `nix-config: labs: edge to logs` replaces it:
-
-   ```routeros
-   /ip firewall filter remove [find comment="labs: edge reads logs"]
-   ```
-
-8. Make the first backup ([The backup in Altirix/Mikrotik](#the-backup-in-altirixmikrotik)).
+7. Make the first backup ([The backup in Altirix/Mikrotik](#the-backup-in-altirixmikrotik)).
 
 ## The export for agents
 

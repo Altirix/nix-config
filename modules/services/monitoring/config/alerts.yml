@@ -135,7 +135,36 @@ groups:
         annotations:
           summary: "{{ $labels.target }}'s certificate ends in {{ $value | humanize }} days"
 
-  # postgres.nix, on every host that runs PostgreSQL.
+  # The printers (modules/services/klipper), printer=<hostname>. A printer that is switched off, also right after a
+  # print, is no alert.
+  - name: printers
+    interval: 1m
+    rules:
+      # Klipper shut down (a heater fault, a lost board, an emergency stop) or a file that could not go on.
+      - alert: PrintFailed
+        expr: |
+          (
+            (
+              klipper_klippy_state_info{state=~"shutdown|error|disconnected"}
+                unless on (printer) last_over_time(klipper_print_state_info{state=~"complete|cancelled"}[15m])
+            ) or klipper_print_state_info{state="error"}
+          ) and on (printer) (max_over_time(klipper_printing[15m]) == 1)
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.printer }}: the print failed, Klipper's state is {{ $labels.state }}"
+
+      # Filament ran out, or a macro or a person paused it.
+      - alert: PrintPaused
+        # After an emergency stop the state stays paused, PrintFailed has that one.
+        expr: |
+          klipper_print_state_info{state="paused"} and on (printer) klipper_klippy_state_info{state="ready"}
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.printer }}: the print is paused"
+
   # The MCP probe on the edge (modules/services/web/probe.nix) opens a session on each audited endpoint every 5 minutes,
   # through agentgateway, asks each hub's scope check, and writes the result to node_exporter's textfile directory.
   - name: mcp
@@ -167,6 +196,7 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: the MCP probe last ran {{ $value | humanizeDuration }} ago"
 
+  # postgres.nix, on every host that runs PostgreSQL.
   - name: postgres
     interval: 1m
     rules:
@@ -232,6 +262,35 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.instance }}: no prune and check of the backups for {{ $value | humanizeDuration }}"
+
+  # services/incus: the daily snapshots of the VMs, and the space they share with the VMs' disks.
+  - name: incus
+    interval: 5m
+    rules:
+      # Nightly at 05:00. Two missed nights: one is a hypervisor that was off at that minute.
+      - alert: SnapshotStale
+        expr: time() - homelab_incus_snapshot_timestamp_seconds > 50 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} on {{ $labels.instance }}: no snapshot for {{ $value | humanizeDuration }}"
+
+      # Nothing on the hypervisor mounts these pools, so DiskFull doesn't see them. A full one stops every VM on it.
+      - alert: IncusPoolFilling
+        expr: incus_storage_pool_used_bytes{driver="zfs"} / incus_storage_pool_size_bytes > 0.8
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: Incus pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
+
+      - alert: IncusPoolFull
+        expr: incus_storage_pool_used_bytes{driver="zfs"} / incus_storage_pool_size_bytes > 0.9
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: Incus pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
 
   - name: kernel
     interval: 1m

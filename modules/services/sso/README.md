@@ -37,6 +37,14 @@ Access tokens are ES256 JWTs (`iss`
 Switchboard's hub on `mcp-sandbox` asks Kanidm about each one (`/oauth2/token/introspect`).
 How the MCP servers check them: [modules/services/mcp/README.md](../../../modules/services/mcp/README.md#from-outside).
 
+Each person has an email address in Kanidm for the apps that ask for one, `<name>@<domain>` unless `people.<name>.mail`
+says another. An app can also have more callbacks, such as its phone app's (`extraRedirects`), and claims by group, such
+as who its admins are (`claims`).
+
+Only the groups that the config names may sign in to a client. Provisioning adds groups and never takes one away, so
+`scripts/scope-maps.sh` does after each start of `kanidm.service`. Its unit is `kanidm-scope-maps.service`: when it
+fails, a group that was taken out of the config may still sign in.
+
 Kanidm's "Consent to Proceed" page is off for the sites and `apps`: signed in to Kanidm, a browser goes straight through
 to them. Provisioning can't set that, so `scripts/no-consent.sh` does after each start of `kanidm.service`. `mcp` still
 asks, Kanidm does not let a public client skip it.
@@ -115,11 +123,11 @@ of it, for anything without its own login: no session, the browser goes to Kanid
 made, add people to it). Add its client's secret to `secrets/sso.yaml` (Set up, step 3), then deploy `auth` (it makes
 the site's client from the edge's config) and `ionos-de`. Only the session cookie counts
 there, an MCP client's token doesn't open it, the upstream gets `X-Forwarded-User`, and the access log names the
-user. Sessions are renewed every 15 minutes, so removing someone from `web_users` signs them out at the next renewal.
+user. Sessions are renewed every 15 minutes, so removing someone from the site's group signs them out at the next renewal.
 
 ## People
 
-Add one to `people` in `hosts/virtual/auth/default.nix` (groups: `web_users` for the sso sites, `mcp_users` for MCP, then add their id to a scope in Switchboard's portal), deploy `auth`, and send them a reset link (step 4). Removing them deletes them on the next deploy. Their tokens stop at the latest 15 minutes later; end their
+Add one to `people` in `hosts/virtual/auth/default.nix` (groups: `web_users` for the sso sites without a group of their own, `monitoring_users` for Grafana and the logs, `code_users` for T3 Code, `mcp_users` for MCP, then add their id to a scope in Switchboard's portal), deploy `auth`, and send them a reset link (step 4). Removing them deletes them on the next deploy. Their tokens stop at the latest 15 minutes later; end their
 sessions at once with `kanidm person session list <name>` / `destroy`.
 
 ## Upgrades
@@ -135,5 +143,5 @@ A rollback does not undo the migration. To go back, restore the last backup (Bac
 
 ## Backups
 
-Nightly to `/var/lib/kanidm/backups`, 7 kept. Restore on a fresh VM with
-`kanidmd database restore -c /etc/kanidm/server.toml <file>` before the first start.
+Nightly to `/var/lib/kanidm/backups`, 7 kept. [backup/README.md](../backup/README.md#restoring) has the steps to restore
+one, on this VM or a fresh one.

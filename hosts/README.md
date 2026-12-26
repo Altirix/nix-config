@@ -7,7 +7,7 @@ Every `hosts/<group>/<name>/default.nix` is a host. A host with an empty `defaul
 | Module | From |
 |---|---|
 | `modules/default.nix` | every host |
-| `modules/<group>.nix` | the group directory: `compute`, `decoy`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
+| `modules/<group>.nix` | the group directory: `compute`, `storage`, `decoy`, `edge`, `virtual`, `sbc`, `wsl`, `desktop` |
 | `hardware-configuration.nix`, `storage.nix`, `networking.nix` | the host directory, if the file exists |
 | `secrets.yaml` | the host directory, if the file exists (`sops.defaultSopsFile`) |
 
@@ -22,21 +22,25 @@ compute/<name>/            the three incus + ceph hypervisors
 edge/ionos-de/             public-facing VPS
   networking.nix           wireguard interface + peers, port forwards
   services.nix             web sites: static ones, and the lab services it fronts (`from`): the SSO gateway
-                           (auth.peacocks.me), mcp.peacocks.me (Kanidm or scope keys), monitoring, parts, inventree, docs, ha, chat
-                           and browser (Kanidm sign-in), balance.peacocks.me (its groups' own links),
+                           (auth.peacocks.me), mcp.peacocks.me (Kanidm or scope keys), home, monitoring, parts, inventree, docs,
+                           chat, code and switchboard (Kanidm sign-in), finance.peacocks.me (its own Kanidm sign-in),
+                           balance.peacocks.me (its groups' own links), status.peacocks.me (public),
                            cache.peacocks.me (attic, modules/services/cache/README.md), ntfy.peacocks.me (alerts,
                            modules/services/ntfy/README.md)
-  secrets.yaml             its own secrets (auth, mcp and monitoring have one too, the hypervisors and SBCs share secrets/)
+  secrets.yaml             its own secrets (auth, balance, llm, mcp-data and monitoring have one too, the hypervisors and SBCs share secrets/)
 sbc/{silt,loam}/           Klipper on ROCK 5C Lites, see sbc/rock5c.md
 sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)
 virtual/balance/           Balance, bill splitting without accounts (balance.peacocks.me, no sign-in in front, see modules/services/balance/README.md), and
                            Finance, investments (finance.peacocks.me, its own Kanidm sign-in, see modules/services/finance/README.md)
+virtual/{ci-1,ci-2}/       GitHub Actions runners for private repos, on two hypervisors (see modules/services/ci-runner/README.md)
+virtual/ci-public/         the same for the public repos, their own branches only
 virtual/contexthole/       the dashboard of the ContextHole trap, closed in both directions (see modules/services/contexthole/README.md)
 virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/files/             the file share: SMB from home, files.peacocks.me (behind Kanidm sign-in), share.peacocks.me (its public folder,
                            for anyone), see modules/services/files/README.md
+virtual/github-mirror/     a copy of the GitHub repos, on the storage server (see modules/services/github-mirror/README.md)
 virtual/inventree/         InvenTree, parts inventory next to Part-DB to compare (inventree.peacocks.me, behind Kanidm sign-in)
 virtual/llm/               Bifrost gateway for Claude Code and other clients (labs only), Open WebUI chat (chat.peacocks.me, behind Kanidm sign-in)
 virtual/monitoring/        logs, metrics, Grafana and alerts of every host (monitoring.peacocks.me, see modules/services/monitoring/README.md)
@@ -46,6 +50,7 @@ virtual/mcp-web/           MCP servers that read the open web: searxng, and the 
 virtual/paperless/         Paperless-ngx, documents for people and LLMs (docs.peacocks.me, behind Kanidm sign-in)
 virtual/partdb/            Part-DB, electronic parts inventory (parts.peacocks.me, behind Kanidm sign-in)
 wsl/wsl/                   NixOS-WSL distro on Windows (modules/wsl.nix), see Install a WSL distro below
+storage/baikal/            the storage server, not installed yet: it has no default.nix (see modules/services/shares/README.md)
 desktop/onyx/              the main PC (RTX 3080)
 desktop/quartz/            the second PC (RTX 4060)
 desktop/ruby/              the laptop (Ryzen 5 4600H)
@@ -60,7 +65,8 @@ desktop/ruby/              the laptop (Ryzen 5 4600H)
 |---|---|---|
 | `compute` | galaxies | andromeda, bode, centaurus |
 | `sbc` | soil | silt, loam, talus |
-| `virtual` | the service they run | auth, logs, mcp ... |
+| `storage` | lakes | baikal |
+| `virtual` | the service they run | auth, monitoring, mcp-web ... |
 | `desktop` | stones and minerals, one for each letter | onyx (RTX 3080 PC), quartz (RTX 4060 PC), ruby (Ryzen 5 4600H laptop) |
 
 Free stone names for new clients: agate, beryl, cobalt, diamond, emerald, flint, garnet, halite, iolite, jade, kyanite,
@@ -121,6 +127,8 @@ From then on it deploys like every VM, at `<name>.labs.internal` (README.md, Ins
 ```sh
 homelab-deploy switch <name>
 ```
+
+A VM lost with its hypervisor: [docs/dead-hypervisor.md](../docs/dead-hypervisor.md).
 
 ## Install a WSL distro
 

@@ -13,6 +13,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | Router | `router.nix`, `config/snmp-auth.yml` | The VM polls the MikroTik router over SNMPv3 each minute. |
 | Honeypot | `honeypot.nix` | The VM asks the honeypot's dashboard VM for a few numbers each minute ([contexthole README](../contexthole/README.md#alerts)). |
 | Logs for agents | `../mcp/servers/victorialogs.nix` | An MCP server that only reads, at `mcp.peacocks.me/victorialogs/mcp` ([MCP README](../mcp/README.md#logs-victorialogs-8119)). |
+| Vulnerability scan | `../vulnerabilities/` | Every Monday, each host's packages against the known vulnerabilities ([its README](../vulnerabilities/README.md)). |
 | Alerts | `alerts.nix`, `config/alerts.yml` | vmalert checks the rules each minute. Grafana shows what fires. |
 
 `homelab.monitoring.shipTo` names the collector's host. `modules/default.nix` sets it to `monitoring` on every host,
@@ -28,6 +29,8 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
 | Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
 | Incus instances on each hypervisor: CPU, memory, disk, network, processes (`homelab.incus.metrics`) | Incus's `/1.0/metrics` with a metrics-only certificate, vmagent ([incus README](../incus/README.md#metrics)) | VictoriaMetrics |
+| The printers: Klipper's and the print's state, temperatures, progress, errors on the link to the board, print history (`services/klipper`) | klipper_exporter on loopback, asking Moonraker, vmagent. The label `printer` is the host's name | VictoriaMetrics |
+| When each running VM last got its daily snapshot | a file in node_exporter's textfile collector every hour (`services/incus`) | VictoriaMetrics |
 | PostgreSQL on every host that runs it (partdb, paperless, inventree, balance with finance): connections, transactions, rows, locks, deadlocks, database sizes, cache hits | postgres_exporter on loopback as the role `postgres-exporter` (`pg_monitor`: statistics, never a table), vmagent (`postgres.nix`) | VictoriaMetrics |
 | Backups: when each restic job last succeeded (`restic-backups-offsite`, `-maintenance`) | a line in node_exporter's textfile collector after each success (services/backup) | VictoriaMetrics |
 | The vGPU host's card: use, memory, temperature, power, clocks (`services/vgpu`) | nvidia_gpu_exporter on loopback, vmagent | VictoriaMetrics |
@@ -42,7 +45,8 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | The router's log | syslog, UDP `5514`, only from `10.100.0.1` (Altirix/Mikrotik, `victorialogs` logging action) | VictoriaLogs |
 
 A service module adds its own exporter with `homelab.monitoring.metrics.scrape.<job> = { port = <port>; };`. vmagent
-scrapes `127.0.0.1:<port>/metrics` and labels the series `instance=<hostname>`.
+scrapes `127.0.0.1:<port>/metrics` (`path` and `params` change the query) and labels the series `instance=<hostname>`, which the collector checks
+([Names](#names)).
 
 ## Site checks
 
@@ -68,21 +72,47 @@ Everything but the MCP server and syslog listens on loopback. nginx on the VM pu
 
 | Port | Paths | For |
 |---|---|---|
-| `9428` | `/insert/` (VictoriaLogs), `/api/v1/write` and `/opentelemetry/v1/metrics` (VictoriaMetrics) | every sender. It can add lines and samples, never read or delete them |
+| `9428` | `/insert/journald/upload` and `/insert/opentelemetry/v1/logs` (VictoriaLogs), `/api/v1/write` and `/opentelemetry/v1/metrics` (VictoriaMetrics) | every sender. It can add lines and samples, never read or delete them |
 | `9427` | `/` (Grafana), `/select/` (VictoriaLogs), `/metrics/` (VictoriaMetrics and vmalert, reads only), `/alertmanager/` (reads; silences from a front door's user only). The UIs are in the table below | the edge's front door, home |
 | `8119` | `/mcp` | the edge's MCP site, for agents. It reads logs through `9427` |
 | `5514` UDP | syslog | the router only |
 
-A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can still flood or
-forge its own lines and samples. `mcp-sandbox` sends too, which the router lets it do (`labs: mcp-sandbox
-ships logs`): a sample that runs there can reach the insert port and nothing more.
+A sender can't read, delete or manage data, so a taken host can't clean up after itself. It can't write under another
+host's name either ([Names](#names)). It can still flood or forge its own lines and samples.
+`mcp-sandbox` sends too, which the router lets it do (`labs: mcp-sandbox ships logs`): a sample that runs there can
+reach the insert port and nothing more.
+
+### Names
+
+The collector names a sender by its address. nginx on `9428` looks the address up in every host's
+`homelab.monitoring.address`, and has the databases put that name in place of the one that was sent:
+
+| Sender | `_HOSTNAME` (logs) | `instance` (metrics) |
+|---|---|---|
+| A host with a fixed address: labs, mgmt, the edge's end of the tunnel | its name | its name |
+| Any other address: the `sbc` hosts and home's machines, on DHCP | the address, such as `10.10.0.20` | the address |
+| The monitoring VM itself | `monitoring` | as sent: its vmagent also reports `router` and `contexthole` |
+
+To give a host on DHCP its name, make its lease static on the router and set the address in the host's config:
+
+```nix
+homelab.monitoring.address = "10.10.0.20";
+```
+
+Deploy `monitoring` after a host gets an address or a new one. A `hostname` field is dropped from what senders send:
+only the router's syslog has one. Other labels, `job` among them, are the sender's own.
+
+### Limits
+
+VictoriaLogs' and VictoriaMetrics' caches may each take 25% of the VM's memory (`collector.memoryPercent`), the rest is
+for their other work, Grafana, vmalert and the disk cache.
 
 There's no disk-usage limit on purpose, so a flood can't push old data out. A full volume stops new data instead.
 The `DiskFull` and `DiskFillingUp` alerts watch both volumes.
 
 ## Grafana
 
-Open `https://monitoring.peacocks.me` (members of `web_users`, the `monitoring` site in
+Open `https://monitoring.peacocks.me` (members of `monitoring_users`, the `monitoring` site in
 `hosts/edge/ionos-de/services.nix`). The edge signs you in and names you in `X-Forwarded-User`. nginx on the VM
 passes that name to Grafana only from the edge's address (`grafana.proxies`), and Grafana makes the user at the
 first visit with the role `grafana.role` (Editor). Grafana has no login form and no admin user of its own.
@@ -96,6 +126,7 @@ From home, `http://10.100.0.11:9427/` gets no user: use the site.
 | Homelab | Incus | instances by project: top CPU, memory, disk and network users, then one instance in detail | Incus's source (`grafana/incus.json`), its Loki log panels left out (`grafana.nix`) |
 | Homelab | Postgres Overview | one host's PostgreSQL: QPS, rows fetched and changed, connections, conflicts and deadlocks, cache hits, buffers | postgres_exporter's source (`postgres_mixin`), so it matches the exporter in nixpkgs |
 | Homelab | NVIDIA GPU | the vGPU card: use, memory, temperature, power, clocks | nvidia_gpu_exporter's source (`docs/grafana`) |
+| Homelab | Printers | each printer: Klipper's state, the print and its progress, hotend and bed temperatures, heater power, bytes lost on the link to the board, totals | `config/dashboards/printers.json` |
 | Homelab | Router | up, uptime, DHCP leases, connections, traffic and errors per interface, CPU, health gauges | `config/dashboards/router.json` |
 | Homelab | Edge traffic | every request through the edge: requests, clients, refused and failed per site, top clients, the most refused clients, failing and slowest paths, user agents, the 5xx lines. Filter by site and client | `config/dashboards/edge.json` |
 | Homelab | MCP | tool calls per target, tool and client, failed calls by outcome, latency per route, rate-limited and refused clients, and the probe: each endpoint up, its tools, the probe's time and last run. The probe's own calls are left out of the use panels | `config/dashboards/mcp.json` |
@@ -167,9 +198,13 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `McpTargetDown` | the MCP probe finds an endpoint down 3 runs in a row (15 minutes) |
 | `McpHubDown` | the hub's scope check of an `mcpAuth` site does not answer 401 for 10 minutes: every request to the site fails |
 | `McpProbeStale` | the MCP probe last ran more than 15 minutes ago: timer off, unit failing or hung |
+| `PrintFailed` | Klipper stopped, or the print ended with an error, within 15 minutes of printing |
+| `PrintPaused` | a print is paused for 5 minutes, for example because the filament ran out |
 | `BackupStale` | the nightly offsite backup last succeeded more than 36 hours ago |
 | `BackupNever` | backups are on and none has succeeded for 36 hours |
 | `BackupMaintenanceStale` | the weekly prune and check last succeeded more than 8 days ago |
+| `SnapshotStale` | a running VM got no daily snapshot for 50 hours ([incus README](../incus/README.md#snapshots)) |
+| `IncusPoolFilling`, `IncusPoolFull` | an Incus pool on ZFS is more than 80%, 90% full |
 | `OOMKill` | the kernel killed a process for lack of memory in the last 10 minutes |
 | `GpuHot` | the GPU is above 85 °C for 10 minutes |
 | `RouterUnreachable` | the router gives no SNMP answer for 5 minutes |

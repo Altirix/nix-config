@@ -51,4 +51,5 @@ It's at `https://mcp.peacocks.me/paperless/mcp` through agentgateway, where ever
 ## Backups
 
 Documents and their archive versions are in `/var/lib/paperless/media`, the database is PostgreSQL. Paperless'
-own export (`services.paperless.exporter`) writes both to one directory.
+own export (`services.paperless.exporter`) writes both to one directory. `homelab.backup` takes both once the host turns it
+on, [backup/README.md](../backup/README.md#restoring) has the steps to restore them.

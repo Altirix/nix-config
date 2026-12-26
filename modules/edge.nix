@@ -8,6 +8,7 @@ let
   internetOnly = lib.optional homelab.cache.enable "atticd"
     ++ lib.optional homelab.ntfy.enable "ntfy-sh"
     ++ lib.optional (homelab.ntfy.enable && homelab.ntfy.watchdog.enable) "ntfy-watchdog"
+    ++ lib.optional homelab.vulnerabilities.feeds.enable "vulnerability-data"
     ++ lib.optional homelab.status.enable "gatus"
     ++ lib.optionals homelab.blog.enable [ "caddy" "blog-sync" ]
     ++ lib.optional homelab.monitoring.probes.enable "prometheus-blackbox-exporter"
@@ -22,6 +23,7 @@ in
     ./services/sso/gateway.nix
     ./services/cache
     ./services/ntfy
+    ./services/vulnerabilities/feeds.nix
     ./services/status
     ./services/home
     ./services/look
@@ -42,6 +44,9 @@ in
   systemd.services = lib.genAttrs internetOnly (_: {
     serviceConfig.IPAddressDeny = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7" ];
   });
+
+  # Compressed swap in memory, as on the VMs (virtual.nix).
+  zramSwap.enable = true;
 
   networking.nftables.enable = true;
   networking.firewall.enable = true;

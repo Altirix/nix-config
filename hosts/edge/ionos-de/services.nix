@@ -46,6 +46,14 @@ in
     watchdog.enable = true;
   };
 
+  # modules/services/vulnerabilities: the public data for the monitoring VM's weekly scan, on the site that VM reaches for
+  # its alerts. The router masquerades what it sends into the tunnel, so the VM comes from the router's end of it.
+  homelab.vulnerabilities.feeds = {
+    enable = true;
+    site = "ntfy";
+    allow = config.homelab.wireguard.peers.router.allowedIPs;
+  };
+
   # modules/services/status, the site below: every https site's up or down, for anyone.
   homelab.status = {
     enable = true;
@@ -210,7 +218,8 @@ in
       domains = [ "monitoring.peacocks.me" ];
       https = true;
       from = [ "monitoring" ];
-      sso.title = "Monitoring";
+      # Every host's logs, and Grafana as an editor.
+      sso = { title = "Monitoring"; groups = [ "monitoring_users" ]; };
     };
 
     # modules/services/inventree, next to Part-DB to compare.
@@ -243,7 +252,8 @@ in
       domains = [ "code.peacocks.me" ];
       https = true;
       from = [ "dev" ];
-      sso.title = "Code";
+      # A shell on dev, with the agents' accounts.
+      sso = { title = "Code"; groups = [ "code_users" ]; };
     };
 
     # modules/services/files: every file, to read, upload and delete. The server behind it asks for no sign-in itself,

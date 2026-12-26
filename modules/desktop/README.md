@@ -93,7 +93,7 @@ Do this on the deploy box (WSL), before the install.
    nixos-generate-config --no-filesystems --show-hardware-config
    ```
 
-3. Put the id in `hosts/desktop/<host>/storage.nix`. Replace `hardware-configuration.nix` with the output. Check that `swapSize` is at least the size of RAM.
+3. Put the id in `hosts/desktop/<host>/storage.nix`. Replace `hardware-configuration.nix` with the output. Remove the arguments on its first line that it does not use, the lint check reports them. Check that `swapSize` is at least the size of RAM.
 4. Set a root password on the installer (`sudo passwd root`), then install from the deploy box:
 
    ```sh

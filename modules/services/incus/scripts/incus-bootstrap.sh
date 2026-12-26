@@ -1,10 +1,11 @@
 # Joins the cluster through any member, or creates it on the seed, then applies the cluster-wide preseed.
-# Env: SERVER_NAME, SEED, PEERS ("ip ..."), SEED_PRESEED, JOIN_PRESEED, PRESEED,
+# Without SEED it is a server on its own: only the preseed and what follows it.
+# Env: SERVER_NAME, SEED (or empty), PEERS ("ip ..."), SEED_PRESEED, JOIN_PRESEED, PRESEED,
 #      CERTIFICATES ("name=path ..."), JOIN_CERT, JOIN_KEY, INSTANCE_PROFILES ("instance=profile,... ..."),
 #      WINDOWS_UNATTEND ("pool volume iso", or empty), METRICS_CERT (path, or empty), METRICS_NAME
 incus admin waitready --timeout 60
 
-if ! incus cluster list > /dev/null 2>&1; then
+if [[ -n $SEED ]] && ! incus cluster list > /dev/null 2>&1; then
   # Separate client config so the join cert never touches root's incus remotes.
   conf=$(mktemp -d)
   trap 'rm -rf "$conf"' EXIT
@@ -13,7 +14,12 @@ if ! incus cluster list > /dev/null 2>&1; then
 
   # The seed tries peers first too, so a reinstalled seed rejoins instead of forking a second cluster.
   token=""
+  member=""
   for peer in $PEERS; do
+    # Incus only listens there once it is in the cluster.
+    if timeout 5 bash -c "exec 3<> /dev/tcp/$peer/8443" 2> /dev/null; then
+      member=$peer
+    fi
     INCUS_CONF=$conf incus remote add peer "https://$peer:8443" --accept-certificate --auth-type tls < /dev/null > /dev/null 2>&1 || continue
     INCUS_CONF=$conf incus cluster revoke-token "peer:$SERVER_NAME" > /dev/null 2>&1 || true
     if token=$(INCUS_CONF=$conf incus cluster add "peer:$SERVER_NAME" --quiet 2> /dev/null); then
@@ -25,6 +31,10 @@ if ! incus cluster list > /dev/null 2>&1; then
 
   if [[ -n $token ]]; then
     jq --arg token "$token" '.cluster.cluster_token = $token' "$JOIN_PRESEED" | incus admin init --preseed
+  elif [[ -n $member ]]; then
+    # Never the seed preseed here: it would leave half-made pools behind that stop a later join.
+    echo "$member is in a cluster but gave no join token: is $SERVER_NAME still in its 'incus cluster list'?" >&2
+    exit 1
   elif [[ $SERVER_NAME == "$SEED" ]]; then
     incus admin init --preseed < "$SEED_PRESEED"
   else

@@ -8,7 +8,7 @@ Use it from:
 
 | Where | Address | Sign-in |
 | --- | --- | --- |
-| A browser, anywhere | `https://code.peacocks.me` (the `code` site in `hosts/edge/ionos-de/services.nix`) | Kanidm (members of `web_users`), then T3 Code pairing |
+| A browser, anywhere | `https://code.peacocks.me` (the `code` site in `hosts/edge/ionos-de/services.nix`) | Kanidm (members of `code_users`), then T3 Code pairing |
 | The T3 Code app on the PC, at home | `http://dev.labs.internal` | T3 Code pairing |
 
 The agents delegate work to Bifrost on llm (`modules/system/agents`, delegate-mcp) with this host's gateway key,

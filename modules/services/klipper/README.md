@@ -20,7 +20,11 @@ Klipper runs as the `moonraker` user from the Moonraker config directory. Thus M
 |---|---|---|
 | `homelab.klipper.enable` | `false` | Run Klipper, Moonraker and Mainsail. `printer.nix` sets `true`. |
 | `homelab.klipper.printerConfig` | none | The first `printer.cfg`. Each host sets `./printer.cfg`. |
-| `homelab.klipper.trustedClients` | `[ ]` | Networks that Moonraker lets in without an API key. `printer.nix` sets the private IPv4 ranges and `fe80::/10`. |
+| `homelab.klipper.trustedClients` | `[ ]` | Networks that Moonraker lets in without an API key. `printer.nix` sets the private IPv4 ranges and `fe80::/10`, so a browser on a public or ULA IPv6 address is refused. The board itself is always let in. |
+| `homelab.klipper.webcam.enable` | `false` | A USB webcam in Mainsail. See [Webcam](#webcam). |
+| `homelab.klipper.webcam.device` | none | The camera, `/dev/v4l/by-id/...` |
+| `homelab.klipper.webcam.resolution` | `1280x720` | Size of the picture |
+| `homelab.klipper.webcam.fps` | `15` | Frames each second |
 
 ## printer.cfg
 
@@ -44,11 +48,63 @@ live copy from Mainsail.
 | `[pause_resume]`, `[display_status]`, `[respond]`, `[exclude_object]` | What Mainsail expects from Klipper |
 | `CANCEL_PRINT`, `PAUSE`, `RESUME` | Macros. To change one, define it again in `printer.cfg`. |
 
+## Deploy
+
+The printers have no name in `homelab-deploy`. Use `nixos-rebuild`:
+
+```sh
+nixos-rebuild switch --flake .#loam --target-host admin@loam.local --build-host admin@loam.local --sudo
+```
+
+A switch can restart Klipper, which ends a print. So `switch` and `test` are refused while a print runs or is paused
+(`scripts/not-printing.sh`, which asks Klipper itself). `boot` is not refused: the new system starts at the next boot.
+To switch anyway, put `NIXOS_NO_CHECK=1` before `nixos-rebuild`.
+
+## Metrics and alerts
+
+prometheus-klipper-exporter asks Moonraker on loopback, and vmagent sends the metrics to the collector each minute
+([monitoring README](../monitoring/README.md)). In Grafana, the dashboard is Printers. The label `printer` is the
+host's name.
+
+| Alert | When |
+|---|---|
+| `PrintFailed` | Klipper stopped, or the print ended with an error, within 15 minutes of printing |
+| `PrintPaused` | a print is paused for 5 minutes |
+
+A printer that is switched off is no alert, also not right after a finished or cancelled print.
+
+## Webcam
+
+Find the camera and the sizes it offers as MJPEG:
+
+```sh
+ls /dev/v4l/by-id/
+nix shell nixpkgs#v4l-utils -c v4l2-ctl -d /dev/v4l/by-id/<camera> --list-formats-ext
+```
+
+```nix
+homelab.klipper.webcam = {
+  enable = true;
+  device = "/dev/v4l/by-id/<camera>";
+};
+```
+
+Mainsail then shows it without more settings. ustreamer passes on the camera's own JPEGs, so the board does not encode.
+It starts when someone looks and stops 5 minutes after the last one. nginx serves it at `/webcam/`, only to
+`trustedClients`.
+
+## Backups
+
+The module lists the config directory and Moonraker's database for `homelab.backup`, which is off until the host has a
+repository ([backup README](../backup/README.md#turning-it-on)). Until then the only copy of the live `printer.cfg` is
+on the board. The G-code files are not in it.
+
 ## Other settings
 
 | Setting | Value |
 |---|---|
 | Upload limit | 1 GB (nginx), for G-code files |
 | Reboot and restart buttons | On (`allowSystemControl`) |
+| nginx | Passes on the browser's address, which Moonraker checks against `trustedClients` |
 | Moonraker CORS | `<host>` and `<host>.local` |
 | Moonraker extras | Print history and the OctoPrint API (for slicers that upload to OctoPrint) |

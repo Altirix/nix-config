@@ -6,14 +6,9 @@
 { lib, nodes, settings }:
 let
   configs = lib.mapAttrs (_: node: node.config) nodes;
-  bare = address: lib.head (lib.splitString "/" address);
 
-  # The address a host's deploy name stands for: on labs, on mgmt, or its end of the tunnel.
-  addressOf = c:
-    if c.homelab.labs.address or null != null then c.homelab.labs.address
-    else if c.homelab.lan.vlans.mgmt.address or null != null then bare c.homelab.lan.vlans.mgmt.address
-    else if c.homelab.wireguard.enable or false then bare (lib.head c.homelab.wireguard.address)
-    else null;
+  # The address a host's deploy name stands for.
+  addressOf = import ../address.nix { inherit lib; };
 
   dns = settings.dns.extra // lib.listToAttrs (lib.concatMap
     (c: lib.optional (c.homelab.deploy.host or null != null && addressOf c != null)
