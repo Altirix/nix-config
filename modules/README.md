@@ -40,6 +40,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          VictoriaMetrics, Grafana, vmalert; probes.nix: site checks; postgres.nix: PostgreSQL metrics;
                          router.nix: the router over SNMP), partdb/ (Part-DB),
                          inventree/ (InvenTree), paperless/ (Paperless-ngx), immich/ (Immich, phone photos on a share),
+                         vaultwarden/ (Vaultwarden, passwords),
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          contexthole/ (the dashboard of the trap: Altirix/nix-packages' module, locked down),
                          finance/ (Finance, investments over time: the same, on Balance's VM),
@@ -66,4 +67,4 @@ Details: [networking/README.md](networking/README.md), [system/agents/README.md]
 [backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [ci-runner](services/ci-runner/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
 [github-mirror](services/github-mirror/README.md), [incus](services/incus/README.md),
 [inventree](services/inventree/README.md), [klipper](services/klipper/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
-[ntfy](services/ntfy/README.md), [vulnerabilities](services/vulnerabilities/README.md), [status](services/status/README.md), [home](services/home/README.md), [immich](services/immich/README.md), [paperless](services/paperless/README.md), [shares](services/shares/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md).
+[ntfy](services/ntfy/README.md), [vulnerabilities](services/vulnerabilities/README.md), [status](services/status/README.md), [home](services/home/README.md), [immich](services/immich/README.md), [paperless](services/paperless/README.md), [shares](services/shares/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md), [vaultwarden](services/vaultwarden/README.md).
