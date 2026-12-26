@@ -37,7 +37,7 @@ rec {
 
   # For homelab.incus.oomPriorities, of the same VMs.
   oomPriorities = server: lib.filterAttrs (_: score: score != 0)
-    (lib.mapAttrs (name: _: nodes.${name}.config.homelab.vm.oomPriority) (addresses server));
+    (lib.mapAttrs (name: _: nodes.${name}.config.homelab.vm.oomPriority or 0) (addresses server));
 
   # Named after its instance. Its size is from its own config (homelab.vm), instances that aren't hosts here keep theirs.
   profile = pool: name: address:
