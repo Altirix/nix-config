@@ -180,7 +180,7 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | Alert | When |
 |---|---|
 | `Watchdog` | always. It is not an alert: Alertmanager sends it to the `heartbeat` topic every 5 minutes, and ntfy tells the phone when it stops ([ntfy README](../ntfy/README.md#watchdog)). Grafana and the Hosts dashboard leave it out |
-| `HostNotReporting` | a host sent no metrics for 5 minutes (it fires for a day, then the host is out of the window) |
+| `HostNotReporting` | a host sent no metrics for 5 minutes (it fires for a week, then the host is out of the window). A host that never reported does not fire |
 | `ExporterDown` | vmagent can't scrape an exporter on its host for 5 minutes (the router has `RouterUnreachable`) |
 | `SystemdUnitFailed` | a unit failed: a service, a backup, an ACME renewal |
 | `SystemdUnitRestarting` | systemd had to start a service again in three separate 10-minute windows within 6 hours, such as a journal upload that crashes. Consoles and CI runners are left out |

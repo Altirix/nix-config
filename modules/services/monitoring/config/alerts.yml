@@ -14,9 +14,10 @@ groups:
           summary: "Monitoring is working"
 
       # Hosts push their metrics: a host that is off or cut off goes quiet, it doesn't report up == 0. Stays
-      # firing for a day after the last sample, then the host is gone from the window.
+      # firing for a week after the last sample, then the host is gone from the window. A host that never reported is
+      # not seen here.
       - alert: HostNotReporting
-        expr: lag(up{job="node"}[1d]) > 300
+        expr: lag(up{job="node"}[7d]) > 300
         labels:
           severity: critical
         annotations:
