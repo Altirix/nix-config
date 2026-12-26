@@ -22,6 +22,12 @@ Last update: 2026-12-26.
 | `ingest.py` takes a file by its mtime | By its ctime | Windows keeps a file's old mtime while it copies |
 | A daily copy on a second host | The volume's daily snapshot, and `homelab.backup.paths` | Waits for the backup machine. Snapshots are in the same Ceph cluster |
 
+The controller project's Claude ran the scripts of this section outside NixOS with real files: 1,088 vendor files found
+again by hash, 126 builds published with the right bytes. Its five findings are fixed: a repository without
+`firmware/files.json`, two repositories for one controller, steps not tried when the result was in the store, a vendor
+file as our build, and an entry nested too deep. The agents' client `fw` is not in this repo, only the part of it that
+applies steps (`scripts/release.py`).
+
 `ingest.py` also stores a file again when its record exists and the file is gone, and flushes the copy to disk before it
 deletes the one in the inbox. The prototype deleted the inbox file in the first case.
 

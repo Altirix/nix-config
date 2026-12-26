@@ -1,5 +1,5 @@
 # Usage: firmware-fetch <git url>. Gets the default branch of every repository in the credential `repositories`, one
-# <owner>/<name> per line, to $STATE_DIRECTORY/copies/<name>/{commit,tree}. Only the files: `git archive` runs no hook
+# "<owner>/<name> <controller>..." per line, to $STATE_DIRECTORY/copies/<name>/{commit,controllers,tree}. Only the files: `git archive` runs no hook
 # and no script of a repository. One that fails keeps its last copy, the others go on, and the run fails at its end.
 git_url=$1
 cd "$STATE_DIRECTORY" || exit
@@ -35,7 +35,7 @@ get() {
 
 failed=0
 declare -A wanted
-while read -r repo; do
+while read -r repo controllers; do
   [[ -n $repo && $repo != \#* ]] || continue
   name=${repo#*/}
   # It becomes a directory here.
@@ -44,11 +44,22 @@ while read -r repo; do
     failed=1
     continue
   fi
+  if [[ ! $controllers =~ ^[a-z0-9][a-z0-9-]*(\ +[a-z0-9][a-z0-9-]*)*$ ]]; then
+    echo "$repo: no controller after it, in small letters" >&2
+    failed=1
+    continue
+  fi
+  if [[ -n ${wanted[$name]:-} ]]; then
+    echo "$repo: a second repository named $name" >&2
+    failed=1
+    continue
+  fi
   wanted[$name]=1
   if ! get "$repo" "$name" < /dev/null; then
     echo "$repo: not fetched" >&2
     failed=1
   fi
+  if [[ -d copies/$name ]]; then echo "$controllers" > "copies/$name/controllers"; fi
 done < <(
   tr -d '\r' < "$CREDENTIALS_DIRECTORY/repositories"
   echo

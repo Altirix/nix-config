@@ -46,6 +46,10 @@ does depends on the `state` in there:
 | `released` | also in `released/.../latest`, the version before it goes to `older`. Refused while the changes or the test evidence are empty |
 | `withdrawn` | `latest` moves to `older/WITHDRAWN-...`, with the reason in its README.txt |
 
+Before a version is published, its steps are applied to the vendor files, also when the result is in the store already. A
+file that came through the inbox, or that is in the repository's `firmware/files.json`, is a vendor file and is refused as
+our build. So don't drop our own builds in the inbox.
+
 A wrong checksum, a missing vendor file or a malformed entry fails that release only. Its old version stays, the others go
 on, and the unit ends as failed, which reaches the phone. So do `FirmwarePublishStale` (no run without an error for 24
 hours) and `FirmwareKeyRefused` (many requests without a valid key).
@@ -60,10 +64,14 @@ First the [file share](../files/README.md#set-up). The section needs its volume 
 
    ```sh
    sudo install -m 600 /dev/stdin /var/lib/firmware-config/token          # paste the token, Enter, Ctrl+D
-   sudo install -m 600 /dev/stdin /var/lib/firmware-config/repositories   # one <owner>/<name> per line, Ctrl+D
+   sudo install -m 600 /dev/stdin /var/lib/firmware-config/repositories   # one "<owner>/<name> <controller>" per line, Ctrl+D
    sudo systemctl start firmware-publish
    journalctl -u firmware-fetch -u firmware-publish -n 30
    ```
+
+   A repository publishes only for the controllers after its name, in small letters. A controller belongs to one
+   repository: two would replace each other's releases. A repository can be on the list before it has a
+   `firmware/files.json`, nothing happens with it until then.
 
 3. Make a key (below) and copy vendor files into the inbox. Files that belong to no controller go into `inbox/other`.
 

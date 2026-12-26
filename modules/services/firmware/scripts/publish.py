@@ -2,7 +2,8 @@
 
   publish.py COPIES STORE RELEASED
 
-COPIES/<name>/{commit,tree}: what fetch.sh got of each repository. Reads firmware/files.json and
+COPIES/<name>/{commit,controllers,tree}: what fetch.sh got of each repository, and the controllers that it may publish
+for. Reads firmware/files.json and
 firmware/releases/*.json in it as data and runs no code of the repository. Every file is made in memory and checked. A
 release is only replaced when all its files have the recorded checksum. Prints one line per change, ends with 1 if a
 release failed (the version in the share then stays as it is).
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import release
@@ -23,10 +25,10 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,150}(?<![ .])")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 HASH = re.compile(r"[0-9a-f]{64}")
 # What a malformed entry can raise. Only its own release fails.
-BAD = (OSError, ValueError, LookupError, TypeError, AttributeError, subprocess.TimeoutExpired, release.Fail)
+BAD = (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError, subprocess.TimeoutExpired, release.Fail)
 
 
-def main(repo, store, share, commit):
+def main(repo, store, share, commit, controllers):
     have = store / "sha256"
 
     def get(sha):
@@ -51,28 +53,45 @@ def main(repo, store, share, commit):
         return q.read_bytes()
 
     failed = 0
-    if not (repo / "firmware").is_dir():
+    releases = sorted((repo / "firmware/releases").glob("*.json"))
+    if not releases and not (repo / "firmware/files.json").exists():
+        print("no firmware/files.json yet, nothing to do")
         return failed
+    # Vendor files: what came through the inbox, and what the repository says is one.
+    book = store / "files.json"
+    vendor = set(json.loads(book.read_text())) if book.exists() else set()
     try:
-        for name, e in json.loads(plain("firmware/files.json", 20_000_000))["files"].items():
+        entries = json.loads(plain("firmware/files.json", 20_000_000))["files"]
+        vendor.update(e["sha256"] for e in entries.values())
+        for name, e in entries.items():
             if "from" in e and not (have / e["sha256"]).exists():
                 keep(e["sha256"], release.load(e["from"], get))
                 print(f"added {name}")
     except BAD as x:
         failed = 1
         print(f"FAILED files.json: {x}")
-    for p in sorted((repo / "firmware/releases").glob("*.json")):
+    for p in releases:
         try:
             r = json.loads(plain(p.relative_to(repo), 20_000_000))
             check(r, p.stem)
-            for f in r["files"]:
-                if (have / f["sha256"]).exists():
+            if r["controller"] not in controllers:
+                raise ValueError(f"this repository may not publish for {r['controller']}")
+            at = share / r["controller"] / r["id"]
+            if current(at) == mark(r):
+                continue
+            # A withdrawn one is only moved, whatever else is wrong with it.
+            for f in r["files"] if r["state"] != "withdrawn" else []:
+                if f["sha256"] in vendor:
+                    raise ValueError(f"{f['name']} is a vendor file, not our build")
+                # In the store already, from a test build or another release: the steps are still tried before the
+                # first publication, or a wrong record would never show.
+                if r["state"] == "test" and (have / f["sha256"]).exists():
                     continue
                 if "path" in f:  # our own file, such as a recovery tool
                     keep(f["sha256"], plain(f["path"], 1 << 28))
                 else:
                     keep(f["sha256"], release.patch([release.load(s, get) for s in f["from"]], f["steps"], f["sha256"]))
-            place(r, have, share / r["controller"], commit)
+            place(r, have, at, commit)
         except BAD as x:
             failed = 1
             print(f"FAILED {p.name}: {x}")
@@ -114,17 +133,24 @@ def note(r, commit):
     )
 
 
-def place(r, have, folder, commit):
-    """latest/ is swapped as a whole; the version before it moves to older/."""
-    at = folder / r["id"]
-    now = at / "latest"
+def mark(r):
+    """What a published release is compared by: all of it but how its files are made."""
     files = [[f["name"], f["sha256"]] for f in r["files"]]
-    mark = json.dumps({k: v for k, v in r.items() if k != "files"} | {"files": files}, sort_keys=True)
-    old = (now / ".release").read_text() if (now / ".release").exists() else None
-    if r["state"] == "test" or old == mark:
+    return json.dumps({k: v for k, v in r.items() if k != "files"} | {"files": files}, sort_keys=True)
+
+
+def current(at):
+    p = at / "latest/.release"
+    return p.read_text() if p.exists() else None
+
+
+def place(r, have, at, commit):
+    """latest/ is swapped as a whole; the version before it moves to older/."""
+    now = at / "latest"
+    if r["state"] == "test":
         return
     if r["state"] == "withdrawn":
-        if old is None:
+        if current(at) is None:
             return
         text = note(r, commit)
         to = aside(at, "WITHDRAWN-")
@@ -135,12 +161,12 @@ def place(r, have, folder, commit):
     new = at / ".new"
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(parents=True)
-    for name, sha in files:
+    for name, sha in ((f["name"], f["sha256"]) for f in r["files"]):
         shutil.copyfile(have / sha, new / name)
         if hashlib.sha256((new / name).read_bytes()).hexdigest() != sha:
             raise ValueError(f"copy of {name} differs")
     (new / "README.txt").write_text(note(r, commit), encoding="utf-8", newline="")
-    (new / ".release").write_text(mark)
+    (new / ".release").write_text(mark(r))
     if now.exists():
         now.rename(aside(at, ""))
     new.rename(now)
@@ -158,7 +184,14 @@ def aside(at, word):
 if __name__ == "__main__":
     copies, to_store, to_share = map(Path, sys.argv[1:4])
     results = []
-    for copy in sorted(copies.glob("*/commit")):
-        print(f"{copy.parent.name}:")
-        results.append(main(copy.parent / "tree", to_store, to_share, copy.read_text().strip()[:12]))
+    bound = {p.parent: set((p.parent / "controllers").read_text().split()) for p in sorted(copies.glob("*/commit"))}
+    times = Counter(c for names in bound.values() for c in names)
+    for copy, names in bound.items():
+        print(f"{copy.name}:")
+        # Two repositories would replace each other's releases at every run. Neither gets it.
+        for c in sorted(c for c in names if times[c] > 1):
+            print(f"FAILED {c}: more than one repository is listed for it")
+            results.append(1)
+        once = {c for c in names if times[c] == 1}
+        results.append(main(copy / "tree", to_store, to_share, (copy / "commit").read_text().strip()[:12], once))
     sys.exit(max(results, default=0))

@@ -170,7 +170,7 @@ files.succeed(
     "mkdir -p /srv/github/octocat && git init -q --bare -b main /srv/github/octocat/one.git"
     f" && git init -q -b main {work}"
     " && install -m 600 /dev/stdin /var/lib/firmware-config/token <<< github_pat_test"
-    " && install -m 600 /dev/stdin /var/lib/firmware-config/repositories <<< octocat/one"
+    " && install -m 600 /dev/stdin /var/lib/firmware-config/repositories <<< 'octocat/one ys1'"
 )
 write(
     f"{work}/firmware/files.json",
@@ -205,21 +205,28 @@ with subtest("a wrong entry leaves the old version, and the others go on"):
     release("next", "0123ef6789")
     release("untested", "0123uu6789", tested={"simulator": "", "commit": "", "real_drive": ""})
     release("climbs", "0123gg6789", controller="../../inbox")
+    release("other", "0123kk6789", controller="ys2")
+    # Our build by its bytes, which are in the store, but the steps give others.
+    release("steps", "0123tt6789")
+    files.succeed(f"sed -i 's/\"7474\"/\"7475\"/' {work}/firmware/releases/steps.json")
+    release("vendor", VENDOR)
+    files.succeed(f"head -c 200000 /dev/zero | tr '\\0' '[' > {work}/firmware/releases/deep.json")
     release("link", "0123hh6789", files=[{"name": "t", "sha256": sha("root"), "path": "tools/link"}])
     files.succeed(f"mkdir -p {work}/tools; ln -s /etc/passwd {work}/tools/link")
     push()
     files.fail("systemctl start firmware-publish.service")
     files.succeed("systemctl is-failed firmware-publish.service")
     lines = files.succeed("journalctl -u firmware-publish.service -o cat")
-    for name in ["good", "untested", "climbs", "link"]:
+    for name in ["good", "untested", "climbs", "other", "steps", "vendor", "deep", "link"]:
         assert f"FAILED {name}.json" in lines, lines
     assert released("good") == "0123ab6789"
     assert released("next") == "0123ef6789"
-    files.fail(f"test -e {share}/released/ys1/untested")
+    for name in ["ys1/untested", "ys1/steps", "ys1/vendor", "ys2"]:
+        files.fail(f"test -e {share}/released/{name}")
     files.fail("test -e /var/lib/node-exporter-textfile/firmware-published.prom")
 
 with subtest("a new version moves the old one to older, a withdrawn one leaves latest"):
-    files.succeed(f"rm -r {work}/tools {work}/firmware/releases/{{untested,climbs,link}}.json")
+    files.succeed(f"rm -r {work}/tools {work}/firmware/releases/{{untested,climbs,other,steps,vendor,deep,link}}.json")
     release("good", "0123cd6789")
     release("next", "0123ef6789", state="withdrawn", why="it bricks")
     push()
@@ -230,12 +237,28 @@ with subtest("a new version moves the old one to older, a withdrawn one leaves l
     assert "WITHDRAWN: it bricks" in files.succeed(f"cat {share}/released/ys1/next/older/WITHDRAWN-*/README.txt")
 
 with subtest("a repository that can't be fetched fails the fetch and stops no other"):
-    files.succeed("printf 'octocat/gone\\noctocat/one\\n' > /var/lib/firmware-config/repositories")
+    files.succeed("printf 'octocat/gone ys9\\noctocat/one ys1\\n' > /var/lib/firmware-config/repositories")
     release("more", "0123ij6789")
     push()
     files.succeed("systemctl start firmware-publish.service")
     files.succeed("systemctl is-failed firmware-fetch.service")
     assert released("more") == "0123ij6789"
+
+with subtest("a repository without firmware yet is fine, two for one controller are not"):
+    files.succeed(
+        "git init -q --bare -b main /srv/github/octocat/two.git && git init -q -b main /root/two && cd /root/two"
+        " && mkdir -p firmware && touch firmware/notes && git add -A && git -c user.name=t -c user.email=t commit -qm x"
+        " && git push -q /srv/github/octocat/two.git HEAD:main"
+        " && printf 'octocat/one ys1\\noctocat/two ys2\\n' > /var/lib/firmware-config/repositories"
+        " && systemctl start firmware-publish.service && ! systemctl is-failed firmware-fetch.service"
+        f" && cp -r {work}/firmware /root/two/ && git add -A && git -c user.name=t -c user.email=t commit -qm y"
+        " && git push -q /srv/github/octocat/two.git HEAD:main"
+        " && printf 'octocat/one ys1\\noctocat/two ys1\\n' > /var/lib/firmware-config/repositories"
+    )
+    before = files.succeed(f"find {share}/released | sort")
+    for _ in range(2):
+        files.fail("systemctl start firmware-publish.service")
+    assert files.succeed(f"find {share}/released | sort") == before
 
 with subtest("the weekly check finds a damaged file"):
     files.succeed("systemctl start firmware-verify.service")
