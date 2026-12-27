@@ -509,7 +509,7 @@ The VM serves nothing else (asserted), holds only Switchboard's secrets (the rel
 
   ```sh
   incus storage volume create ceph rea-data --type=block size=100GiB
-  incus config device add mcp-sandbox data disk pool=ceph source=rea-data
+  incus config device add --project agents mcp-sandbox data disk pool=ceph source=rea-data
   ssh admin@mcp-sandbox.labs.internal lsblk                           # the new, empty disk, e.g. sdb
   ssh admin@mcp-sandbox.labs.internal 'sudo mkfs.ext4 -L rea-data /dev/sdb'
   ```
@@ -518,6 +518,7 @@ The VM serves nothing else (asserted), holds only Switchboard's secrets (the rel
   session is running. It restarts every session, the volume (and whatever samples wrote to it) stays:
 
   ```sh
+  incus project switch agents
   incus stop mcp-sandbox && incus snapshot create mcp-sandbox clean --reuse && incus start mcp-sandbox
   incus snapshot restore mcp-sandbox clean
   ```

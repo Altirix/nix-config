@@ -4,7 +4,8 @@ What to do when andromeda, bode or centaurus is gone, and how to get its VMs bac
 to end. **Untested** marks the steps that come only from reading the code and the tools' own documentation.
 
 The examples have `bode` dead and `centaurus` alive. "On a survivor" means as `admin` on a hypervisor that still runs.
-"On the WSL box" means in an up to date checkout of this repo.
+"On the WSL box" means in an up to date checkout of this repo. `auth` is in the Incus project `internal`, the
+[incus README](../modules/services/incus/README.md#projects) has the others.
 
 ## What is lost
 
@@ -14,7 +15,7 @@ The examples have `bode` dead and `centaurus` alive. "On a survivor" means as `a
 | Pool `nvme`: the disk of every VM on that hypervisor | Lost with its disks. No other machine has a copy. |
 | Pool `bulk` | The same |
 | Snapshots of a VM, and dumps in its `/var/backup` | Lost too. They are on the same disks. |
-| Incus' cluster, networks, profiles and address pins | Safe. Each hypervisor has the cluster database, and this repo makes them again. |
+| Incus' cluster, projects, networks, profiles and address pins | Safe. Each hypervisor has the cluster database, and this repo makes them again. |
 | The host key, which opens the host's sops files | Lost. An admin device opens the files too, so a new key can be added. |
 
 **Off-site backups are off on every host.** Until they are on ([backup README](../modules/services/backup/README.md)), a VM
@@ -36,7 +37,7 @@ with the rest of the machine fine.
    sudo ceph -s                     # 2 of 3 mons in quorum, 4 of 6 OSDs up
    sudo ceph osd pool ls detail     # size 3 and min_size 2: data stays available on two hosts
    incus cluster list               # the dead one is OFFLINE
-   incus list -c nsL                # its VMs, state ERROR. Save this list.
+   incus list --all-projects -c ensL                # its VMs, state ERROR. Save this list.
    ```
 
    `degraded` in `ceph -s` is normal until the third host is back.
@@ -121,10 +122,10 @@ VMs' too.
 
    ```sh
    sudo zfs list -r -o name nvme-zfs-mirror2/vm-old/virtual-machines
-   sudo zfs rename nvme-zfs-mirror2/vm-old/virtual-machines/auth nvme-zfs-mirror2/vm/virtual-machines/auth
-   sudo zfs rename nvme-zfs-mirror2/vm-old/virtual-machines/auth.block nvme-zfs-mirror2/vm/virtual-machines/auth.block
+   sudo zfs rename nvme-zfs-mirror2/vm-old/virtual-machines/internal_auth nvme-zfs-mirror2/vm/virtual-machines/internal_auth
+   sudo zfs rename nvme-zfs-mirror2/vm-old/virtual-machines/internal_auth.block nvme-zfs-mirror2/vm/virtual-machines/internal_auth.block
    incus admin recover       # no other pool to add, scan: yes, recover: yes
-   incus start auth
+   incus start --project internal auth
    ```
 
    A VM that you already made again elsewhere under that name has to go first, or stays as it is.
@@ -141,9 +142,9 @@ sudo zpool status
 - `DEGRADED`: nothing is lost yet. Move the VMs away one at a time, then replace the disk:
 
   ```sh
-  incus stop auth
-  incus move auth --target centaurus
-  incus start auth
+  incus stop --project internal auth
+  incus move --project internal auth --target centaurus
+  incus start --project internal auth
   ```
 
 - Gone or `SUSPENDED`: the VMs on it are lost. The host's OSDs and mon still run, but it will not start again without the
@@ -327,8 +328,8 @@ If there is a copy ([Before it happens](#before-it-happens)), use it. It has the
 [Remove the dead host](#remove-the-dead-host), on a survivor (**untested**):
 
 ```sh
-incus rename auth-standby auth
-incus start auth
+incus rename --project internal auth-standby auth
+incus start --project internal auth
 ```
 
 It is as old as the last copy.
@@ -357,20 +358,20 @@ It is as old as the last copy.
 3. Install it as in [Add a VM](../hosts/README.md#add-a-vm), from `incus init` on, and name the survivor:
 
    ```sh
-   incus init auth --empty --vm -p default -p auth --target centaurus
+   incus init auth --project internal --empty --vm -p default -p auth --target centaurus
    ```
 
    Its profile and address pin are still there, so no hypervisor needs a deploy. The router still has its name and rules, so
    `homelab-router apply` is not needed either. If the installer stops at `Access Denied`, turn Secure Boot off for this VM:
-   `incus config set auth security.secureboot=false`.
+   `incus config set --project internal auth security.secureboot=false`.
 
 4. Attach its volume from `ceph`, if it has one. **Do not format it.** Leave out the `mkfs.ext4` of the other READMEs, the
    data is still on it:
 
    ```sh
-   incus config device add monitoring data disk pool=ceph source=logs-data
-   incus config device add monitoring metrics disk pool=ceph source=metrics-data
-   incus config device add mcp-sandbox data disk pool=ceph source=rea-data
+   incus config device add --project internal monitoring data disk pool=ceph source=logs-data
+   incus config device add --project internal monitoring metrics disk pool=ceph source=metrics-data
+   incus config device add --project agents mcp-sandbox data disk pool=ceph source=rea-data
    ```
 
    If Incus says that a volume is in use, check that the dead host is off. Its lock ends after about a minute.
@@ -405,9 +406,9 @@ It is as old as the last copy.
 When Ceph is healthy again. The VM is off for as long as its disk takes to copy:
 
 ```sh
-incus stop auth
-incus move auth --target bode
-incus start auth
+incus stop --project internal auth
+incus move --project internal auth --target bode
+incus start --project internal auth
 ```
 
 Keep `ci-1` on bode, `ci-2` on centaurus and `ci-3` on andromeda: each has the size that fits there. A guest with a vGPU slice only runs on andromeda.
@@ -419,7 +420,7 @@ Do these now, while all three run.
 1. Save where each VM runs, outside the lab. This repo does not know it. On a hypervisor:
 
    ```sh
-   incus list -c nsL
+   incus list --all-projects -c ensL
    ```
 
 2. Keep a copy of the vGPU zip outside andromeda.
@@ -429,13 +430,13 @@ Do these now, while all three run.
    `nvme` pool. The VM keeps running (**untested**). For a VM that is not on centaurus:
 
    ```sh
-   incus copy auth auth-standby --target centaurus --stateless --instance-only
+   incus copy --project internal auth auth-standby --target centaurus --stateless --instance-only
    ```
 
    To bring the copy up to date later:
 
    ```sh
-   incus copy auth auth-standby --target centaurus --stateless --instance-only --refresh
+   incus copy --project internal auth auth-standby --target centaurus --stateless --instance-only --refresh
    ```
 
    Never start the copy while the VM runs. The copy is what the disk held at that moment, as after a power cut. It helps

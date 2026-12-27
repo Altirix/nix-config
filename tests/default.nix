@@ -29,6 +29,7 @@ in
   code = vmTest (import ./code.nix self);
   memory = vmTest (import ./memory.nix self);
   snapshots = vmTest (import ./snapshots.nix self);
+  projects = vmTest (import ./projects.nix self);
   ci-runner = vmTest ./ci-runner.nix;
   agent-host = vmTest ./agent-host.nix;
   agent-share = vmTest ./agent-share.nix;

@@ -60,17 +60,27 @@ fi
 incus admin init --preseed < "$PRESEED"
 
 # Added after the preseed so the profiles exist. Instances that don't exist yet get them on a later start.
+# In whichever project each instance is: the paths in the list carry it, and `incus query` takes them as they are.
+instances=$(incus query "/1.0/instances?all-projects=true" | jq -r '.[]')
 profiles_of() {
-  incus query "/1.0/instances/$1" 2> /dev/null | jq -r '.profiles | join(" ")'
+  incus query "$1" 2> /dev/null | jq -r '.profiles | join(" ")'
 }
 for entry in $INSTANCE_PROFILES; do
   instance=${entry%%=*}
   profiles=${entry#*=}
-  current=$(profiles_of "$instance") || continue
+  path=$(grep -m 1 -E "^/1.0/instances/$instance(\?|$)" <<< "$instances") || continue
+  project=default
+  [[ $path != *"?project="* ]] || project=${path#*"?project="}
+  current=$(profiles_of "$path") || continue
   for profile in ${profiles//,/ }; do
+    # In a project that it doesn't belong in. It has no network, but that must not stop the rest.
+    if ! incus query "/1.0/profiles/$profile?project=$project" > /dev/null 2>&1; then
+      echo "$instance: its project $project has no profile $profile (README.md, Projects)" >&2
+      continue
+    fi
     # Every member runs this, another may have added it in the meantime.
-    [[ " $current " == *" $profile "* ]] || incus profile add "$instance" "$profile" \
-      || [[ " $(profiles_of "$instance") " == *" $profile "* ]]
+    [[ " $current " == *" $profile "* ]] || incus profile add --project "$project" "$instance" "$profile" \
+      || [[ " $(profiles_of "$path") " == *" $profile "* ]]
   done
 done
 

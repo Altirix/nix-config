@@ -53,7 +53,7 @@ To give a VM a slice:
 2. Add the slice to the VM:
 
    ```sh
-   incus config device add <vm> gpu gpu gputype=mdev mdev=nvidia-<id>
+   incus config device add --project work <vm> gpu gpu gputype=mdev mdev=nvidia-<id>
    ```
 
 ### Metrics

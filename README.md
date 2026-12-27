@@ -37,7 +37,7 @@ claude/        their working notes, not for humans
 | [modules/README.md](modules/README.md) | what each module does |
 | [modules/networking/README.md](modules/networking/README.md) | labs (VLAN 100), address pinning, labs-mesh, where the router's config lives |
 | [modules/networking/router/README.md](modules/networking/router/README.md) | `homelab-router`: the hosts' names and rules on the router, its export for agents |
-| [modules/services/incus/README.md](modules/services/incus/README.md) | ssh into VMs, Windows VMs, vGPU |
+| [modules/services/incus/README.md](modules/services/incus/README.md) | projects, ssh into VMs, Windows VMs, vGPU |
 | [modules/services/mcp/README.md](modules/services/mcp/README.md) | MCP servers for agents, presets, who can reach them |
 | [modules/services/sso/README.md](modules/services/sso/README.md) | Kanidm: the server, sign-in in front of a site, people and groups |
 | [modules/services/monitoring/README.md](modules/services/monitoring/README.md) | logs, metrics, Grafana and alerts: what each host sends, how to read it |
@@ -132,6 +132,7 @@ before the push, or on a branch against where it left `main`.
 | `backup` | Part-DB backed up to a rest-server on another node, its data destroyed, restored as the backup README says, each success recorded for monitoring |
 | `memory` | VMs with more memory than their hypervisor has: a VM hands page cache back to the host, the files in use last; when the host runs out, the VM with the highest OOM score goes, and Ceph's daemons and the others stay |
 | `snapshots` | the VMs' nightly snapshots in Incus on ZFS, with the hypervisors' own profiles: made, named and pruned, one made by hand and `mcp-sandbox`'s reset left alone, restored as the incus README says, reported for monitoring |
+| `projects` | the VMs' Incus projects, with the hypervisors' own profiles and scripts: VMs move to theirs with their disk, snapshots, size and address, one that can't starts again where it was, a project refuses the devices and pins of another |
 | `restore-paperless`, `restore-kanidm`, `restore-balance` | the service backed up, its machine lost, and restored onto a fresh install as the backup README says: documents, passwords and ids of people, groups and receipts are back, and still there after a reboot |
 | `vaultwarden` | Vaultwarden behind the edge's site: only the edge reaches its port, no account without an invitation and each one good once, a saved item comes back after a restore as its README says |
 | `storage` | a storage server: the shares' datasets and snapshots, an Incus of its own that gives a VM its shares and no other directory, a power cut, a missing pool |

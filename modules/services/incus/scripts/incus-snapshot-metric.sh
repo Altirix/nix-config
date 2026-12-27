@@ -17,16 +17,18 @@ cat > "$tmp" << 'METRIC'
 METRIC
 
 # `none` is the location on a server without a cluster.
-instances=$(incus query "/1.0/instances?recursion=1" | jq -r --arg self "$SELF" '
+instances=$(incus query "/1.0/instances?recursion=1&all-projects=true" | jq -r --arg self "$SELF" '
   .[]
   | select(.location == $self or .location == "none")
   | select(.status == "Running")
   | select((.expanded_config["snapshots.schedule"] // "") | . != "" and . != "@never")
-  | .name')
+  | "\(.name)=\(.project)"')
 
-for instance in $instances; do
-  snapshots=$(incus query "/1.0/instances/$instance/snapshots?recursion=1")
-  incus query "/1.0/instances/$instance" | jq -r --argjson snapshots "$snapshots" --arg prefix "$PREFIX" '
+for entry in $instances; do
+  instance=${entry%%=*}
+  project=${entry#*=}
+  snapshots=$(incus query "/1.0/instances/$instance/snapshots?recursion=1&project=$project")
+  incus query "/1.0/instances/$instance?project=$project" | jq -r --argjson snapshots "$snapshots" --arg prefix "$PREFIX" '
     def seconds: sub("\\..*Z$"; "Z") | fromdate;
     ([.created_at, .last_used_at] + [$snapshots[] | select(.name | startswith($prefix)) | .created_at]
       | map(seconds) | max) as $last

@@ -104,10 +104,10 @@ that already waits for a job does not ask again.
    fit beside `ci-2` on centaurus: find it another place, or make one of them smaller, before you create it.
 
    ```sh
-   incus init ci-1 --empty --vm -p default -p ci-1 --target bode
-   incus init ci-2 --empty --vm -p default -p ci-2 --target centaurus
-   incus init ci-3 --empty --vm -p default -p ci-3 --target andromeda
-   incus init ci-public --empty --vm -p default -p ci-public --target <hypervisor>
+   incus init ci-1 --project ci --empty --vm -p default -p ci-1 --target bode
+   incus init ci-2 --project ci --empty --vm -p default -p ci-2 --target centaurus
+   incus init ci-3 --project ci --empty --vm -p default -p ci-3 --target andromeda
+   incus init ci-public --project ci --empty --vm -p default -p ci-public --target <hypervisor>
    ```
 
 4. Give them their names on the router:

@@ -23,7 +23,14 @@ if [[ ! "$instance" =~ ^[a-zA-Z0-9-]+$ ]]; then
   exit 1
 fi
 
-info=$(incus query "/1.0/instances/$instance")
+# In whichever project it is: the paths in the list carry it. A name is only used once (this repo's hosts).
+path=$(incus query "/1.0/instances?all-projects=true" | jq -r --arg path "/1.0/instances/$instance" '
+  first(.[] | select(split("?")[0] == $path))')
+if [ -z "$path" ]; then
+  echo "incus-ssh-proxy: no instance $instance" >&2
+  exit 1
+fi
+info=$(incus query "$path")
 status=$(jq -r '.status' <<< "$info")
 location=$(jq -r '.location' <<< "$info")
 cid=$(jq -r '.config["volatile.vsock_id"] // empty' <<< "$info")

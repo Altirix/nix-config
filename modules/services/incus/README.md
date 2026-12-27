@@ -7,6 +7,55 @@ cluster-wide, per host keys go in `homelab.incus.members`.
 With `homelab.incus.cluster.enable = false` it is a server on its own, for the storage server
 ([shares README](../shares/README.md)): no join key, no relay to other members. `ssh <name>.incus` works through that server.
 
+## Projects
+
+Each VM of the cluster is in the project of its labs zone ([networking README](../../networking/README.md)). The address
+in the VM's `networking.nix` decides it, `zones` in `modules/compute.nix` has the list.
+
+| Project | Zone | VMs |
+|---|---|---|
+| `internal` | `10.100.0` shared | auth, vault, monitoring, dls |
+| `agents` | `10.100.1` | mcp-data, mcp-sandbox, mcp-web, dev, fw-ig5236, agent-store |
+| `web` | `10.100.2` apps | balance, inventree, llm, paperless, partdb |
+| `work` | `10.100.3` | Windows-11 |
+| `trap` | `10.100.4` | contexthole |
+| `ci` | `10.100.6` | the CI runners |
+
+`incus` only looks at one project, `default` if you name none, and no VM belongs in that one:
+
+```sh
+incus list --all-projects
+incus restart --project web paperless
+incus project switch web        # from now on, for this user on this machine
+```
+
+What a project does and does not do:
+
+- It limits what its VMs can be given: only `work` may take a GPU or a USB device. No project gets a directory of the host or
+  the `labs-mesh` network.
+- It has its own VMs, snapshots and profiles. A VM can only take a pin of its own project.
+- A client certificate can be limited to some projects (`incus config trust add-certificate <file> --restricted --projects ci`).
+  The two admin certificates and `admin` on the hypervisors reach all of them.
+- **It does not separate the network.** What a VM may reach is up to the router's rules for its zone and the pin on its
+  address. Two VMs in one project reach each other no more than before.
+- It does not share out memory, CPU or disk. Pools, networks, ISOs and data volumes are the same for all projects.
+
+The storage server is not in the cluster. Its VMs stay in its `default` project.
+
+### Move a VM to its project
+
+Nothing moves by itself. Deploy the hypervisors first, then on any of them:
+
+```sh
+incus-to-project partdb inventree
+```
+
+One VM after the other, it stops the VM, copies its root disk and snapshots, removes the old ones and starts it again. The
+VM is off for as long as the copy takes, and the pool needs room for a second copy of its disk. If a step fails, the VM
+starts again where it is. It keeps its host key, address, network card and data volumes. A VM that is off stays off.
+
+After a VM's address moves to another zone, do the same.
+
 ## ssh into VMs
 
 `ssh <name>.incus` reaches a VM's sshd over vsock, so it works before the VM has a network and is how VMs get
@@ -37,10 +86,10 @@ build under its own name:
 
 ```sh
 incus storage volume import ceph Win11_<build>_EnglishInternational_x64.iso win11-<build> --type=iso
-incus init win11 --empty --vm -p default -p windows -c image.os=Windows
-incus config device add win11 install disk pool=ceph source=win11-<build> io.bus=usb boot.priority=10
-incus config device add win11 unattend disk pool=ceph source=windows-unattend io.bus=usb
-incus start win11 --console=vga   # press a key at "Press any key to boot from CD"
+incus init win11 --project work --empty --vm -p default -p windows -c image.os=Windows
+incus config device add --project work win11 install disk pool=ceph source=win11-<build> io.bus=usb boot.priority=10
+incus config device add --project work win11 unattend disk pool=ceph source=windows-unattend io.bus=usb
+incus start --project work win11 --console=vga   # press a key at "Press any key to boot from CD"
 ```
 
 Profiles apply in order, `default` has to come before `windows` or its root disk replaces the nvme one. From
@@ -50,8 +99,8 @@ the web UI, create an empty VM with those profiles and put the same devices (wit
 Once at the desktop, detach both. The answer file wipes disk 0, so a VM must never boot it again:
 
 ```sh
-incus config device remove win11 install
-incus config device remove win11 unattend
+incus config device remove --project work win11 install
+incus config device remove --project work win11 unattend
 ```
 
 Set the password from the console, RDP needs it (NLA). Activate with your own key (`slmgr /ipk <key>`), the
@@ -61,7 +110,7 @@ It has no labs network until it has an address (the bridge drops what an unpinne
 `otherAddresses` in `modules/compute.nix` (VMs you work in go in the work zone, `10.100.3.0/24`), deploy the
 hypervisors, then in the
 guest (a /32 with the router on-link, like the NixOS VMs). Windows doesn't order its NICs like incus, so pick
-the labs one by the MAC from `incus config get win11 volatile.eth0.hwaddr`:
+the labs one by the MAC from `incus config get --project work win11 volatile.eth0.hwaddr`:
 
 ```powershell
 $nic = (Get-NetAdapter | Where-Object MacAddress -eq '<eth0 MAC, dashes>').Name
@@ -80,8 +129,8 @@ Hypervisors keep the card and hand out mediated slices (`modules/services/vgpu/h
 A Windows guest takes the slice before it starts:
 
 ```sh
-incus init win11 --empty --vm -p default -p windows -c image.os=Windows
-incus config device add win11 gpu gpu gputype=mdev mdev=nvidia-<id>
+incus init win11 --project work --empty --vm -p default -p windows -c image.os=Windows
+incus config device add --project work win11 gpu gpu gputype=mdev mdev=nvidia-<id>
 ```
 
 Then in the guest: its labs address (above), the GRID Windows driver from the same zip as the host's, and the
@@ -138,20 +187,20 @@ what it holds. This works while they don't all need it at once. It is the same o
 | the others | 0 | The largest goes first |
 | `auth`, `vault`, `monitoring` | -300 | Sign-in, passwords, and the alerts themselves |
 
-A VM that the kernel stopped stays off: `incus start <vm>`.
+A VM that the kernel stopped stays off: `incus start --project <project> <vm>`.
 
 - The hypervisors have no swap, so there is no slow phase before the kernel stops a VM: act on the first alert. The VMs
   have compressed swap of their own (zram, `modules/virtual.nix`).
 - A VM with a vGPU slice (or another passed through device) holds all of its memory from its start. Count its limit as
   used.
 - Windows gives back what its programs free, not its file cache. So count most of its limit too.
-- `incus list -c nsLmM` counts a VM's page cache as used. What the host really gives to a VM is the size of its QEMU
+- `incus list --all-projects -c nsLmM` counts a VM's page cache as used. What the host really gives to a VM is the size of its QEMU
   process.
 - KSM, which merges equal memory of VMs, stays off: a VM can find out what another one holds, and `mcp-sandbox` runs
   unknown code.
 
 The balloon setting is there from the VM's start. A VM that this lists was started by an older Incus and gives nothing
-back until `incus restart <vm>`:
+back until `incus restart --project <project> <vm>` (its directory is `<project>_<vm>`):
 
 ```sh
 sudo sh -c 'grep -L free-page-reporting /run/incus/*/qemu.conf'
@@ -183,17 +232,17 @@ the `default` profile (`labs.nix`), on the hypervisors and on the storage server
 - A database starts from it as after a power cut. The dumps of the nightly backup, where backups are on, are in it too.
 - A stopped VM gets none, and its old ones still go after 7 days. Before you leave a VM off, make one by hand.
 
-Before a risky update, on any hypervisor (the storage server for its own VMs):
+Before a risky update, on any hypervisor (on the storage server, for its own VMs, without `--project`):
 
 ```sh
-incus snapshot create <vm> before-update
+incus snapshot create --project <project> <vm> before-update
 ```
 
 To go back:
 
 ```sh
-incus snapshot list <vm>
-incus snapshot restore <vm> before-update --diskonly   # or daily-<date>
+incus snapshot list --project <project> <vm>
+incus snapshot restore --project <project> <vm> before-update --diskonly   # or daily-<date>
 ```
 
 This stops the VM, puts the root disk back and starts it again. **All that the VM wrote to it since is gone**, the rows
@@ -203,9 +252,9 @@ ZFS goes back to the newest snapshot only. For an older one, allow Incus to dele
 included, for this one restore (`nvme` is the VM's pool, on the storage server it is `fast`):
 
 ```sh
-incus storage volume set nvme virtual-machine/<vm> zfs.remove_snapshots=true
-incus snapshot restore <vm> daily-<date> --diskonly
-incus storage volume unset nvme virtual-machine/<vm> zfs.remove_snapshots
+incus storage volume set --project <project> nvme virtual-machine/<vm> zfs.remove_snapshots=true
+incus snapshot restore --project <project> <vm> daily-<date> --diskonly
+incus storage volume unset --project <project> nvme virtual-machine/<vm> zfs.remove_snapshots
 ```
 
 Then deploy the VM from a commit without the bad update, or the next deploy brings it back.
