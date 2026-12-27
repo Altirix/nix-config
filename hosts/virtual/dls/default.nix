@@ -11,6 +11,9 @@
 
   system.stateVersion = "26.05";
 
+  # It used under 700 MiB, its page cache aside.
+  homelab.vm.memory = "2GiB";
+
   services.fastapi-dls = {
     enable = true;
     # Also written into client tokens as the address guests license against, so never 0.0.0.0.

@@ -16,10 +16,13 @@ with subtest("without its disks the host still boots"):
 
 with subtest("the shares are datasets of their own"):
     machine.succeed(
+        # It would make fast/vm itself, between two of these.
+        "systemctl stop incus-bootstrap.service",
         "zpool create -O mountpoint=none tank mirror /dev/vdb /dev/vdc",
         "zpool create -O mountpoint=none fast /dev/vdd",
         "zfs create -o mountpoint=legacy fast/vm",
         "systemctl restart zfs-import-tank.service shares.service",
+        "systemctl start incus-bootstrap.service",
     )
     ready()
     for prop, value in {"quota": "200M", "exec": "off", "setuid": "off", "devices": "off", "recordsize": "1M"}.items():

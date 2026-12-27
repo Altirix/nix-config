@@ -7,6 +7,8 @@
     cpus = 4;
     # SearXNG and fetch, and a few browser sessions at 1.5G each (servers/playwright.nix).
     memory = "12GiB";
+    # Its sessions can start again.
+    oomPriority = 200;
   };
 
   homelab.mcp.servers = {

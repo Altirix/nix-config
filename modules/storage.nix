@@ -94,6 +94,8 @@ in
         (name: address: lib.recursiveUpdate (labs.profile "fast" name address) { devices = devices.${name} or { }; })
         addresses;
 
+      oomPriorities = labs.oomPriorities host;
+
       instanceProfiles = lib.mapAttrs (name: _: [ name ]) addresses;
 
       trustedCertificates.desktop = ./compute/incus-ui-desktop.crt;

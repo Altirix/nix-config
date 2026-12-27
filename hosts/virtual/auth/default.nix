@@ -2,6 +2,9 @@
 {
   system.stateVersion = "26.05";
 
+  # Every sign-in needs it.
+  homelab.vm.oomPriority = -300;
+
   homelab.sso.server = {
     enable = true;
     domain = "auth.peacocks.me";

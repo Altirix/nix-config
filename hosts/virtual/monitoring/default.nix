@@ -12,6 +12,8 @@ in
   homelab.vm = {
     cpus = 2;
     memory = "4GiB";
+    # It has to tell that memory ran out.
+    oomPriority = -300;
   };
 
   homelab.monitoring = {
