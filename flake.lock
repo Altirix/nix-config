@@ -284,6 +284,26 @@
         "type": "github"
       }
     },
+    "planar": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798334513,
+        "narHash": "sha256-zvTtTKVddENe/Q1jwLdvjlqTAyD7cIURwZ+AMNCp6Bs=",
+        "owner": "Altirix",
+        "repo": "planar",
+        "rev": "8fc5e1aad2d9a6f32be4015bc432020089a40e0a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Altirix",
+        "repo": "planar",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "agent-config": "agent-config",
@@ -294,6 +314,7 @@
         "nix-packages": "nix-packages",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs_2",
+        "planar": "planar",
         "sops-nix": "sops-nix",
         "web": "web"
       }
