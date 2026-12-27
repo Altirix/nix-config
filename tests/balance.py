@@ -110,11 +110,10 @@ with subtest("an app can't take the port of one that is down, or reach a private
     balance.succeed(f"nc -z -w 5 {edge_address} 443")
     balance.fail(within("balance-api", "balance", f"nc -z -w 5 {edge_address} 443"))
     balance.succeed("systemctl stop finance-api.service")
-    listen = "timeout 3 nc -l 127.0.0.1 {}"
-    # timeout's 124: it listened until the end.
-    balance.succeed(f"{listen.format(8788)}; test $? = 124")
+    balance.succeed("take-port 8788")
     for unit in ("balance-api", "balance-worker"):
-        balance.succeed(within(unit, "balance", listen.format(8788)) + "; test $? = 1")
+        refused = balance.fail(within(unit, "balance", "take-port 8788") + " 2>&1")
+        assert "Operation not permitted" in refused, refused
     balance.succeed("systemctl start finance-api.service", timeout=1800)
 
 with subtest("the units of an app share a memory limit"):

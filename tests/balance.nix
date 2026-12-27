@@ -88,7 +88,16 @@ in
       };
       # As modules/virtual.nix.
       networking.nftables.enable = true;
-      environment.systemPackages = [ pkgs.netcat ];
+      environment.systemPackages = [
+        pkgs.netcat
+        (pkgs.writers.writePerlBin "take-port" { } ''
+          use Socket;
+          socket(my $s, PF_INET, SOCK_STREAM, 0) or die "socket: $!\n";
+          setsockopt($s, SOL_SOCKET, SO_REUSEADDR, 1);
+          bind($s, sockaddr_in($ARGV[0], INADDR_LOOPBACK)) or die "$!\n";
+          print "taken\n";
+        '')
+      ];
 
       services.balance = {
         # As on the real host.
