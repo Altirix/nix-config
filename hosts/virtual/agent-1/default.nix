@@ -20,7 +20,7 @@ in
   homelab.vm = {
     # A simulator run keeps one core busy.
     cpus = 8;
-    memory = "32GiB";
+    memory = "24GiB";
     # Each session has its own checkout with its build. A flashed drive image is 3 GB.
     disk = "250GiB";
     # Its sessions can start again.
@@ -30,13 +30,13 @@ in
   homelab.agentPool = {
     enable = true;
     sessions = {
-      total = 8;
+      total = 6;
       memory = 1;
     };
-    # A firmware boot takes 1 to 3 GB, a sustained write 9 to 13 GB.
+    # A firmware boot takes 1 to 3 GB, a sustained write 9 to 13 GB: one of those at a time, beside short runs.
     runs = {
-      memory = 22;
-      shortReserve = 6;
+      memory = 16;
+      shortReserve = 3;
       longCores = 7;
     };
     packages = with pkgs; [
