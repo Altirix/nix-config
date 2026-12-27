@@ -103,8 +103,8 @@ is not outside: the password that opens its own backup must not be only in it ([
 ### 2. The secrets
 
 Each host's own: its `hosts/<group>/<name>/secrets.yaml` (the flake makes it the host's `sops.defaultSopsFile`), so no
-host can decrypt another's password. `auth`, `mcp-data` and `ionos-de` have one. For the others, add a rule to
-`.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `monitoring`, `dls` and `mcp-web` are in its
+host can decrypt another's password. `auth` and `ionos-de` have one. For the others, add a rule to
+`.sops.yaml` first, with the host's age key: `paperless`, `inventree`, `mcp-data`, `monitoring`, `dls` and `mcp-web` are in its
 keys already, `partdb` and `balance` aren't:
 
 ```sh
