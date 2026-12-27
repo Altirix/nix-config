@@ -30,8 +30,7 @@ in
   memory = vmTest (import ./memory.nix self);
   snapshots = vmTest (import ./snapshots.nix self);
   ci-runner = vmTest ./ci-runner.nix;
-  agent-host = vmTest ./agent-host.nix;
-  agent-share = vmTest ./agent-share.nix;
+  agent-pool = vmTest (import ./agent-pool.nix self);
   vaultwarden = vmTest (import ./vaultwarden.nix self);
   github-mirror = vmTest ./github-mirror.nix;
   storage = vmTest (import ./storage.nix self);
