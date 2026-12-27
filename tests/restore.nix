@@ -83,6 +83,8 @@ let
       };
       systemd.services.balance-api.serviceConfig.TimeoutStartSec = lib.mkForce "15min";
       networking.hosts."127.0.0.1" = [ "balance.test" ];
+      # As modules/virtual.nix.
+      networking.nftables.enable = true;
       virtualisation.memorySize = 2048;
     };
   };
