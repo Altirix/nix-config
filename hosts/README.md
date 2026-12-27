@@ -28,7 +28,7 @@ edge/ionos-de/             public-facing VPS
                            balance.peacocks.me (its groups' own links), status.peacocks.me (public),
                            cache.peacocks.me (attic, modules/services/cache/README.md), ntfy.peacocks.me (alerts,
                            modules/services/ntfy/README.md)
-  secrets.yaml             its own secrets (auth, balance, llm, mcp-data and monitoring have one too, the hypervisors and SBCs share secrets/)
+  secrets.yaml             its own secrets (auth, balance, llm and monitoring have one too, the hypervisors and SBCs share secrets/)
 sbc/{silt,loam}/           Klipper on ROCK 5C Lites, see sbc/rock5c.md
 sbc/talus/                 headless MT8195 Tomato, USB installer -> eMMC (see sbc/tomato.md)
 virtual/auth/              Kanidm, SSO at auth.peacocks.me via the edge (see modules/services/sso/README.md)

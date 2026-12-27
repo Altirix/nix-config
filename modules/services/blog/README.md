@@ -14,7 +14,7 @@ New content needs no deploy:
 
 | Item | Value |
 |---|---|
-| Server | Caddy on `127.0.0.1:8086`, a `homelab.web` site in front |
+| Server | Caddy on `127.0.0.1:8086`, without an admin port, a `homelab.web` site in front |
 | Files | `/var/lib/blog/current`, a link to the served build. The one before it stays in `releases/` |
 | Settings | `config/Caddyfile` and the security headers of Altirix/web, as `flake.lock` pins them (the input `web`) |
 | Secrets | none, the repository is public |
