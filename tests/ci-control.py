@@ -13,7 +13,7 @@ ci = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ci)
 
 # As hosts/virtual/ci-1 to ci-3.
-VMS = {"ci-1": 14, "ci-2": 22, "ci-3": 10}
+VMS = {"ci-1": 14, "ci-2": 14, "ci-3": 14}
 clock = time.time()
 
 
@@ -57,13 +57,13 @@ def vm(c, name):
 c = control()
 wait(c, *[("a", "short", 0)] * 40)
 c.start_runners()
-assert {v.name: len(v.jobs) for v in c.vms} == {"ci-1": 4, "ci-2": 7, "ci-3": 3}, c.started
+assert {v.name: len(v.jobs) for v in c.vms} == {"ci-1": 4, "ci-2": 4, "ci-3": 4}, c.started
 
 # Long tests leave room for a short job on each VM, and those of one repo are on different VMs.
 c = control()
 wait(c, *[("a", "long", 0)] * 5, *[("b", "long", 0)] * 5)
 c.start_runners()
-assert {v.name: len(v.jobs) for v in c.vms} == {"ci-1": 1, "ci-2": 2, "ci-3": 1}, c.started
+assert {v.name: len(v.jobs) for v in c.vms} == {"ci-1": 1, "ci-2": 1, "ci-3": 1}, c.started
 for v in c.vms:
     assert v.memory - v.used("long") >= 3, v.name
     assert len({job["repo"] for job in v.jobs}) == len(v.jobs), v.name
@@ -71,6 +71,7 @@ for v in c.vms:
 # A long test goes to the VM with what its last run kept, though another has more room.
 c = control()
 vm(c, "ci-3").kept = ["a"]
+vm(c, "ci-3").jobs = [{"repo": "b", "size": "short", "busy": True}]
 wait(c, ("a", "long", 0))
 c.start_runners()
 assert c.started == [("ci-3", "a", "long")], c.started

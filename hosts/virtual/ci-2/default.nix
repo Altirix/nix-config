@@ -1,7 +1,6 @@
-# The CI VM on centaurus, sized to the memory that is free there.
+# The CI VM on centaurus.
 {
   imports = [ ../ci-1/pool.nix ];
 
-  homelab.vm = { cpus = 12; memory = "24GiB"; };
-  homelab.ciRunner.memory = 22;
+  homelab.vm.cpus = 12;
 }

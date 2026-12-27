@@ -1,7 +1,6 @@
-# The CI VM on bode, sized to the memory that is free there.
+# The CI VM on bode.
 {
   imports = [ ./pool.nix ];
 
-  homelab.vm = { cpus = 8; memory = "16GiB"; };
-  homelab.ciRunner.memory = 14;
+  homelab.vm.cpus = 8;
 }
