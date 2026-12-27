@@ -49,7 +49,8 @@ claude/        their working notes, not for humans
 | [modules/services/bifrost/README.md](modules/services/bifrost/README.md) | Bifrost, one API for every model provider |
 | [modules/system/agents/README.md](modules/system/agents/README.md) | Claude Code on dev: agent-config hook, skills, delegate-mcp |
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
-| [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the lab's GitHub Actions runners: which repos, what keeps a fork's code out, set up, what a workflow says |
+| [modules/services/ci-control/README.md](modules/services/ci-control/README.md) | hands GitHub's waiting jobs to the CI VMs: its token, set up, why a job waits |
+| [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the CI VMs, one pool for all repos: job sizes, what keeps outside code out, what repos share, what a workflow says |
 | [modules/services/agent-pool/README.md](modules/services/agent-pool/README.md) | VMs where agents of any project work: a checkout per session, no key, memory and cores shared between their runs |
 | [modules/services/github-mirror/README.md](modules/services/github-mirror/README.md) | the copy of the GitHub repos: what it keeps, setting it up, getting a repo back |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
@@ -92,7 +93,7 @@ gh workflow run release.yml --ref <branch>
 The flake.lock pull request starts `release.yml` itself.
 
 With the Actions variable `LAB_RUNNERS` on `on`, pull requests from this repo's branches and runs on a branch use the lab's
-runners ([ci-runner](modules/services/ci-runner/README.md)). A fork's pull request and `main` always use GitHub's.
+runners ([ci-runner](modules/services/ci-runner/README.md)). A fork's pull request, `main` and the job `eval` always use GitHub's.
 
 A run on a branch pulls from the cache and pushes nothing to it. A failed push is a warning, the job keeps the result
 of its build.
@@ -133,7 +134,8 @@ before the push, or on a branch against where it left `main`.
 | `restore-paperless`, `restore-kanidm`, `restore-balance` | the service backed up, its machine lost, and restored onto a fresh install as the backup README says: documents, passwords and ids of people, groups and receipts are back, and still there after a reboot |
 | `vaultwarden` | Vaultwarden behind the edge's site: only the edge reaches its port, no account without an invitation and each one good once, a saved item comes back after a restore as its README says |
 | `storage` | a storage server: the shares' datasets and snapshots, an Incus of its own that gives a VM its shares and no other directory, a power cut, a missing pool |
-| `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
+| `ci-control` | which CI job goes to which VM and which goes first, which jobs count as outside code |
+| `ci-runner` | the CI controller and a CI VM against a stand-in for GitHub: a waiting job of any repo gets a runner, a fork's job gets none and is stopped before its first step if it meets one, a job reaches nothing private, the next one starts clean, a deploy leaves it running |
 | `github-mirror` | the copy of the GitHub repos against a stand-in for GitHub: a force push, a deleted branch or repo loses nothing, one broken repo does not stop the others, nothing is written without the share |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address; Finance beside it: neither reaches the other's database, port or keys, nor Caddy's admin port or a private address |
 

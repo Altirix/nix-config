@@ -1,11 +1,7 @@
-# The private repos' CI runners on bode, with one long test at a time.
+# The CI VM on bode, sized to the memory that is free there.
 {
-  imports = [ ./private-repos.nix ];
+  imports = [ ./pool.nix ];
 
   homelab.vm = { cpus = 8; memory = "16GiB"; };
-
-  homelab.ciRunner = {
-    memory = "14G";
-    repos.ig5236.long = "10G";
-  };
+  homelab.ciRunner.memory = 14;
 }

@@ -1,104 +1,157 @@
-import re
+import json
+import shlex
 
-units = {
-    private: ["one", "one-long", "two", "wrong"],
-    public: ["mine-1", "mine-2", "fork", "target", "lax", "wrong"],
-}
 expected = {
-    "finds a file of the last job": "no",
+    "finds a folder of another job": "no",
     "finds a temporary file of the last job": "no",
     "finds a process of the last job": "no",
-    "reads the token": "no",
-    "reads the runner's copy of the token": "no",
-    "lists the other repo's files": "no",
+    "lists what ci-control handed over": "no",
+    "lists the repos that keep something": "no",
     "is root through sudo": "no",
+    "starts a unit": "no",
     "reaches loopback": "yes",
     "reaches a private address": "no",
     "adds to the nix store": "yes",
 }
 
 
-def journal(machine, name):
-    return machine.succeed(f"journalctl -u github-runner-{name} -o cat --no-pager")
+def post(path, body):
+    return json.loads(ci.succeed(f"curl -sf --json {shlex.quote(json.dumps(body))} http://127.0.0.1:8000{path}"))
 
 
-def wait_for_line(machine, name, line, count=1):
-    machine.wait_until_succeeds(
-        f"test $(journalctl -u github-runner-{name} -o cat | grep -cF '{line}') -ge {count}", timeout=600
-    )
+def add(repo, **job):
+    return post("/test/add", {"repo": f"octocat/{repo}", **job})["id"]
+
+
+def state():
+    return json.loads(ci.succeed("curl -sf http://127.0.0.1:8000/test/state"))
+
+
+def journal():
+    return ci.succeed("journalctl -u 'ci-job-*' -o cat --no-pager")
+
+
+def wait_for(machine, unit, line):
+    machine.wait_until_succeeds(f"journalctl -u '{unit}' -o cat | grep -F {shlex.quote(line)}", timeout=600)
+
+
+def done(number):
+    wait_for(ci, "ci-job-*", f"job {number}: done")
+
+
+def answers(number):
+    lines = [line.removeprefix(f"job {number}: ") for line in journal().splitlines() if line.startswith(f"job {number}: ")]
+    return dict(line.split(": ") for line in lines if ": " in line)
 
 
 start_all()
-for machine, names in units.items():
-    machine.wait_for_unit("multi-user.target")
-    machine.wait_for_open_port(8000)
-    with subtest("no runner starts without the token"):
-        for name in names:
-            assert machine.get_unit_property(f"github-runner-{name}", "ConditionResult") == "no", name
+ci.wait_for_unit("multi-user.target")
+ci.wait_for_open_port(8000)
+control.wait_for_unit("multi-user.target")
 
-# As README.md, Set up, says.
-for machine, names in units.items():
-    machine.succeed("printf github_pat_test | install -m 600 /dev/stdin /var/lib/ci-runner/token")
-    machine.succeed("systemctl start --no-block " + " ".join(f"github-runner-{name}" for name in names))
+with subtest("nothing starts without the token, but the ssh key is there"):
+    assert control.get_unit_property("ci-control", "ConditionResult") == "no"
+    control.succeed("ssh-keygen -y -f /var/lib/ci-control-token/id")
 
-own = [(private, "one"), (private, "one-long"), (private, "two"), (public, "mine-1"), (public, "mine-2")]
+first = add("one", script="look")
+second = add("one", script="look")
 
-with subtest("a runner takes one job after the other"):
-    for machine, name in own:
-        wait_for_line(machine, name, "job: done", 2)
+# As README.md, Set up, says. The key is one that the CI VM knows.
+control.succeed("install -m 600 /etc/test-key /var/lib/ci-control-token/id")
+control.succeed("printf github_pat_test | install -m 600 /dev/stdin /var/lib/ci-control-token/token")
+control.succeed("systemctl start ci-control")
 
-with subtest("it registers for one job, under the host's name"):
-    log = journal(private, "one")
-    print(log)
-    assert log.count("registered: ") >= 2
-    for arg in ["--ephemeral", "--replace", "--url https://github.com/octocat/one", "--name private-one", "--labels lab "]:
-        assert arg in log, arg
-    log = journal(private, "one-long")
-    assert "--labels lab-long " in log and "--name private-one-long " in log, log
-
-with subtest("what a job can and can't reach"):
-    for machine, name in own:
-        lines = journal(machine, name).splitlines()
-        for what, answer in expected.items():
-            answers = {line.rsplit(": ", 1)[1] for line in lines if line.startswith(f"job: {what}: ")}
-            assert answers == {answer}, f"{name}: {what}: {answers}"
-
-with subtest("each job has its own limits, and all of them one together"):
-    for name, memory, weight in [("one", 300 * 1024**2, 100), ("one-long", 1024**3, 20), ("two", "infinity", 100)]:
-        unit = f"github-runner-{name}"
-        assert private.get_unit_property(unit, "MemoryMax") == str(memory), name
-        assert private.get_unit_property(unit, "CPUWeight") == str(weight), name
-        assert private.get_unit_property(unit, "Slice") == "runners.slice", name
-    assert private.get_unit_property("runners.slice", "MemoryMax") == str(1536 * 1024**2)
-
-with subtest("a long test finds what the last one kept, a short one has no such folder"):
-    answers = re.findall("job: finds what a long test kept: (.*)", journal(private, "one-long"))
-    assert answers[0] == "no" and set(answers[1:]) == {"yes"}, answers
-    assert "a long test kept" not in journal(private, "one")
+with subtest("a waiting job gets a runner, and the job can only reach what it should"):
+    for number in [first, second]:
+        done(number)
+        found = answers(number)
+        assert expected.items() <= found.items(), found
+    assert answers(first)["user"] != answers(second)["user"], journal()
+    assert all(runner["labels"] == ["self-hosted", "Linux", "X64", "lab"] for runner in state()["runners"].values())
 
 with subtest("a job over its limit loses the process that wants too much, and goes on"):
-    answers = set(re.findall("job: uses 400 MB: (.*)", journal(private, "one")))
-    assert answers == {"no"}, answers
-    answers = set(re.findall("job: uses 400 MB: (.*)", journal(private, "one-long")))
-    assert answers == {"yes"}, answers
+    assert answers(first)["uses 400 MB"] == "no", journal()
 
-with subtest("the private address does answer outside a job"):
-    private.succeed("curl -s --max-time 5 http://10.99.0.1:8000/")
+with subtest("nothing is left of a job"):
+    ci.wait_until_succeeds("test -z \"$(ls /run/ci-runner /var/lib/private/ci-job | grep '^ci-')\"")
+    ci.fail("pgrep -x left-behind")
+    assert "failed" not in ci.succeed("systemctl list-units --all 'ci-job-*'")
 
-with subtest("no step of a fork's job runs, and the runner comes back"):
-    for name in ["fork", "target"]:
-        wait_for_line(public, name, "job: hook starts", 2)
-        log = journal(public, name)
-        assert "job: a step runs" not in log, log
-        assert "job: hook failed" not in log, log
-    public.succeed("journalctl -t ci-runner -o cat | grep -F 'refused a job of octocat/open-fork: pull_request,'")
-    public.succeed("journalctl -t ci-runner -o cat | grep -F 'refused a job of octocat/open-target: pull_request_target,'")
+# Its runner waits in vain, and the test looks at the end.
+cancelled = add("one", held=True)
+wait_for(ci, "ci-job-short@*", "waits for a job of octocat/one")
+control.wait_until_succeeds("test $(journalctl -u ci-control -o cat | grep -c 'octocat/one: ci-.*short') = 3", timeout=120)
+post("/test/cancel", {"id": cancelled})
 
-with subtest("a repo of the wrong kind, or open to outsiders, gets no runner"):
-    for machine, name, why in [
-        (private, "wrong", "octocat/open-mine is not private"),
-        (public, "wrong", "octocat/one is not public"),
-        (public, "lax", "without approval (first_time_contributors)"),
-    ]:
-        wait_for_line(machine, name, why)
-        assert "registered: " not in journal(machine, name), name
+with subtest("a long test finds what its repo's last one kept, and not another repo's"):
+    other = add("two", script="look", labels=["self-hosted", "lab-long"])
+    done(other)
+    a = add("one", script="look", labels=["lab-long"])
+    done(a)
+    b = add("one", script="look", labels=["lab-long"])
+    done(b)
+    assert [answers(number)["finds what a long test kept"] for number in [other, a, b]] == ["no", "no", "yes"]
+    assert answers(b)["reads what another repo kept"] == "no"
+    assert answers(b)["uses 400 MB"] == "yes"
+    assert "finds what a long test kept" not in answers(first)
+
+with subtest("a public repo's own jobs run, if only collaborators can open pull requests"):
+    done(add("open-mine", event="pull_request"))
+    lax = add("open-lax")
+    wait_for(control, "ci-control", "octocat/open-lax: no runner, it is public")
+
+with subtest("a repo that the token is not for keeps nobody waiting"):
+    other = add("other")
+    wait_for(control, "ci-control", "octocat/other: no runner, the token is not for it")
+
+with subtest("outside code gets no runner"):
+    outside = [
+        add("open-mine", event="pull_request", head="mallory/open-mine"),
+        add("open-mine", event="pull_request_target"),
+        add("open-mine", event="push", actor="mallory"),
+    ]
+    for number in outside:
+        wait_for(control, "ci-control", f"octocat/open-mine: no runner for job {number}")
+
+with subtest("GitHub gives those to a runner of the repo's own job: it is killed before the first step"):
+    own = add("open-mine")
+    done(own)
+    log = journal()
+    for number in outside:
+        assert f"job {number}: hook starts" in log, log
+        assert f"job {number}: a step runs" not in log and f"job {number}: hook failed" not in log, log
+    refused = ci.succeed("journalctl -t ci-runner -o cat")
+    for what in ["pull_request by octocat", "pull_request_target by octocat", "push by mallory"]:
+        assert f"refused a job of octocat/open-mine: {what}" in refused, refused
+
+with subtest("a deploy leaves a running job alone, the next one has the new config"):
+    waiting = add("two", script="wait")
+    wait_for(ci, "ci-job-*", f"job {waiting}: a step runs")
+    unit = ci.succeed("systemctl list-units --plain --no-legend 'ci-job-*' | awk '{print $1}'").strip()
+    pid = ci.get_unit_property(unit, "MainPID")
+    ci.succeed("/run/current-system/specialisation/changed/bin/switch-to-configuration test")
+    assert ci.get_unit_property(unit, "MainPID") == pid
+    # Not for a runner: it only ends the wait.
+    add("one", script="go", labels=["ubuntu-24.04"])
+    done(waiting)
+    ci.succeed("systemctl cat ci-job-short@next.service | grep -F hello")
+
+with subtest("a runner whose job was cancelled is taken back"):
+    wait_for(control, "ci-control", "is not needed any more")
+    assert [runner["repo"] for runner in state()["runners"].values() if runner.get("removed")] == ["octocat/one"]
+
+with subtest("ci-control's key opens nothing else, and works from nowhere else"):
+    ssh = "ssh -4 -o BatchMode=yes -o StrictHostKeyChecking=no -i /etc/test-key"
+    assert json.loads(control.succeed(f"{ssh} ci-control@ci list"))["kept"] != []
+    for command in ["id", "start short x octocat/one", "stop ../../etc", "'list; id'", ""]:
+        control.fail(f"{ssh} ci-control@ci {command} < /dev/null")
+    # Another address of the same machine.
+    control.fail(f"{ssh.replace('-4', '-6')} ci-control@ci list")
+    control.fail(f"{ssh} -W 127.0.0.1:8000 ci-control@ci < /dev/null")
+    ci.fail("su -s /bin/sh ci-control -c 'systemctl --no-ask-password stop api.service'")
+
+with subtest("asking again for what did not change costs nothing, and refused jobs still wait"):
+    now = state()
+    assert now["unchanged"] > 0
+    assert {job["id"] for job in now["jobs"] if job["status"] == "queued"} >= {lax, other}, now["jobs"]
+print(control.succeed("journalctl -u ci-control -o cat --no-pager"))

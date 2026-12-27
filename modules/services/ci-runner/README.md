@@ -1,182 +1,95 @@
 # ci-runner
 
-GitHub Actions runners in the lab. GitHub's own cost minutes for a private repo and stop when a payment fails, and a
-public repo's jobs wait in one queue there.
+GitHub Actions jobs in the lab. GitHub's own runners cost minutes for a private repo and stop when a payment fails, and
+a public repo's jobs wait in one queue there.
 
-| VM | Address | For | Runners |
-|---|---|---|---|
-| `ci-1`, `ci-2`, `ci-3` | `10.100.6.10`, `.11`, `.13` | The private repos | One per repo on each, and four for long tests (below) |
-| `ci-public` | `10.100.6.12` | nix-config and nix-packages, their own branches only | Four and two |
+The CI VMs are one pool, one VM on each hypervisor, for every repo of the account. [ci-control](../ci-control/README.md)
+sees which jobs wait on GitHub, and starts a runner for each one on the VM with the most room.
+
+| VM | Hypervisor | Address | CPUs | Memory | All jobs together |
+|---|---|---|---|---|---|
+| `ci-1` | bode | `10.100.6.10` | 8 | 16 GiB | 14 GiB |
+| `ci-2` | centaurus | `10.100.6.11` | 12 | 24 GiB | 22 GiB |
+| `ci-3` | andromeda | `10.100.6.13` | 8 | 12 GiB | 10 GiB |
 
 | Fact | Value |
 |---|---|
-| Runner | nixpkgs' `services.github-runners`, one unit each: `github-runner-<name>`, numbered when a repo has several |
-| A job | Takes a runner for itself. After it the runner's files and processes are gone, and it registers again |
+| A job | One unit, `ci-job-short@<name>` or `ci-job-long@<name>`. GitHub's runner in it is registered for one job |
+| User | A new one for each job, no sudo. After the job its files and processes are gone |
 | What stays between jobs | The Nix store. A job can add to it, not change what is there. This is what makes the next job fast. A long test also has the folder `$LAB_KEEP` |
-| Memory | A limit per job, and one for all jobs of a VM together. Over it the largest process is killed, exit code 137 |
-| User | `ci-<name>`, one per runner, no sudo |
 | Tools | Nix with KVM for NixOS VM tests, git, gh, jq and the usual shell tools (`homelab.ciRunner.extraPackages`). The rest comes from the repo's flake |
 | Caches | cache.nixos.org and the lab's ([cache](../cache/README.md)), pull only |
-| Zone | `10.100.6.0/24`: the internet, logs and time, nothing private. Nothing new on the router but the names |
+| Zone | `10.100.6.0/24`: the internet, logs and time, nothing private. `ci-control` reaches their ssh |
 
-## Private repos: short jobs and long tests
+## Short jobs and long tests
 
-A runner belongs to one repo, GitHub has none for a whole personal account. So each repo has its own on each VM. The
-long simulator tests of the firmware repos have separate runners with their own label, so a short job never waits behind
-one:
-
-| Label | For | Limit per job | At once |
+| Label | For | Limit per job | Counted per job |
 |---|---|---|---|
-| `lab` | Everything short | 4 GB for the firmware repos, 6 GB for the others | Three per repo, one on each VM |
-| `lab-long` | Long tests | 10 GB, sm2262en 6 GB | ig5236 two, ys9205 one, sm2262en one |
+| `lab` | Everything short | 6 GiB | 3 GiB |
+| `lab-long` | Long tests | 10 GiB | 7 GiB |
 
-| VM | Hypervisor | CPUs | Memory | All jobs together | Long tests |
-|---|---|---|---|---|---|
-| `ci-1` | bode | 8 | 16 GiB | 14 GB | ig5236 |
-| `ci-2` | centaurus | 12 | 24 GiB | 22 GB | ig5236, ys9205 |
-| `ci-3` | andromeda | 8 | 12 GiB | 10 GB | sm2262en |
+- ci-control fills a VM by the third column, because most jobs use less than their limit. A job over its limit loses its
+  largest process, exit code 137.
+- Long tests never take the last 3 GiB of a VM, so a short job finds room beside them. That is one long test on `ci-1`,
+  two on `ci-2` and one on `ci-3`.
+- Of all waiting jobs, those of the repo that holds the least memory go first. A long test that waited 30 minutes gets
+  the next free room.
+- A Nix build runs in the Nix daemon. It counts for the memory of all jobs together, not for the job's limit.
+- When all jobs together use too much, the kernel takes a process of a short job first. Long tests give way to short
+  jobs on the CPU, and use all of it when nothing else runs.
 
-The long tests of a VM always fit in it together. Short jobs beside them can be too many: then the kernel takes a short
-one first. Long tests give way to short jobs on the CPU, and use all of it when nothing else runs.
+## What keeps outside code out
 
-This repo is public, so the names in `homelab.ciRunner.repos` are too.
-
-## Public repos
-
-Anyone can open a pull request from a fork, and it brings its own workflow. So nothing in a workflow file keeps a
-fork's code off a runner, and GitHub advises against self-hosted runners for public repos for that reason. What
-holds here:
+Anyone can open a pull request from a fork of a public repo, and it brings its own workflow. So nothing in a workflow
+file keeps a fork's code off a runner, and GitHub advises against self-hosted runners for public repos for that reason.
+What holds here:
 
 | Guard | Where | What it does |
 |---|---|---|
-| `scripts/own-code-only.sh` | The runner's job started hook, set on the VM | Runs before the workflow's first step and reads the event GitHub sent. Passes `push`, `workflow_dispatch`, `schedule`, and a pull request whose branch is in the repo itself. For all else it kills the runner |
-| "Require approval for all external contributors" | The repo's setting on GitHub | An outsider's run does not start before you approve it. A runner checks the setting before each job and does not start without it |
-| `runs-on` in the workflow | The repo | Sends a fork's job to GitHub's runners. This only saves it from being refused |
+| No runner | ci-control | Starts a runner only for a job from the repo's own branches, started by an account in `homelab.ciControl.authors`, with the event `push`, `workflow_dispatch`, `schedule` or `pull_request` |
+| "Restrict pull requests to collaborators" | The repo's setting on GitHub | Nobody else can open a pull request. ci-control starts nothing for a public repo without it |
+| `scripts/own-code-only.sh` | The runner's job started hook, set on the VM | Checks the same as the first guard, before the workflow's first step. It is needed because GitHub gives a waiting runner any job of its repo with the same label |
+| `runs-on` in the workflow | The repo | Sends a fork's job to GitHub's runners. This only saves it from waiting for nothing |
 
 The hook kills the runner because failing is not enough: GitHub's runner goes on with the steps that have
 `if: always()`, which a fork can write.
 
 What is left:
 
-- The runner unpacks the actions a job names before the hook runs. It runs nothing of them, but a hole in the runner
-  itself would be open to a fork's job that you approved.
-- Whoever can push to the repo can run code here. So can a dependency that a branch takes in, such as one from
-  Dependabot.
-- `main` builds on GitHub's runners: deploys take what it pushes to the cache, so it must not come from a VM that ran a
-  branch's code.
+- The runner unpacks the actions a job names before the hook runs. It runs nothing of them.
+- Whoever can push to a repo can run code here. So can a dependency that a branch takes in.
+- `main` of the public repos builds on GitHub's runners: deploys take what it pushes to the cache, so it must not come
+  from a VM that ran a branch's code.
 
-## Security
+## What the repos share
 
-| What | How |
+Private and public repos use the same VMs. This is what one repo's job can see of another's:
+
+| What | Can a job of another repo see it? |
 |---|---|
-| The token | It can change settings of the repos it is for (GitHub has no smaller right that registers a runner). Root on the VM reads it, a job can't |
-| A job's own `GITHUB_TOKEN` | Comes from GitHub for that job, with the workflow's `permissions` |
-| The lab | The router drops what a CI VM opens to anything private, and the unit refuses private addresses too |
-| Private and public | Never on one VM: a runner does not start for a repo of the other kind |
-| Results | Nothing built here is deployed or pushed to the cache |
+| Its files, processes, temporary files | No: another user, and gone after the job |
+| `$LAB_KEEP` | No: only a long test of the same repo |
+| What it built with Nix, and the source that went into a build | Yes. The Nix store is one for all, and everyone can read it. A private repo's source is in it when its flake builds from it |
+| Memory and cores | Limited per job and for all together |
 
-A hole in the kernel or Nix would give a job the token. The one on `ci-public` is for nix-config, and with it someone
-could give themselves write access to what the lab deploys. So use a token of its own for each kind, and look at what a
-deploy brings.
+So a bad dependency in one repo's job could read private source that another repo built here. Only jobs of your own
+branches run, so it takes such a dependency. A hole in the kernel or in Nix would give a job the VM: then it can read
+the other jobs that run at that time. The token that could change the repos is not here, but on `ci-control`.
 
-Before you change a repo from private to public or back, remove it from `homelab.ciRunner.repos` and deploy: a runner
-that already waits for a job does not ask again.
+A secret must not go into a Nix build, here or anywhere: it ends up in the store.
 
 ## Set up
 
-1. The repos are in `hosts/virtual/ci-1/private-repos.nix`, for all three VMs, and `hosts/virtual/ci-public/default.nix`.
-   To add one, merge a line there:
-
-   ```nix
-   homelab.ciRunner.repos.site.repo = "octocat/private-site";
-   ```
-
-2. For each public repo, make every outsider's run wait for you:
-
-   ```sh
-   gh api -X PUT repos/Altirix/nix-config/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
-   gh api -X PUT repos/Altirix/nix-packages/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
-   ```
-
-3. Deploy the hypervisors, which make the VMs' pin profiles, then install the VMs
-   ([hosts/README.md](../../../hosts/README.md#add-a-vm)). They have no sops secrets, so leave out `--extra-files`.
-   `ci-1`, `ci-2` and `ci-3` have the size of what is free on their hypervisor. `ci-public` takes 32 GiB, which does not
-   fit beside `ci-2` on centaurus: find it another place, or make one of them smaller, before you create it.
-
-   ```sh
-   incus init ci-1 --empty --vm -p default -p ci-1 --target bode
-   incus init ci-2 --empty --vm -p default -p ci-2 --target centaurus
-   incus init ci-3 --empty --vm -p default -p ci-3 --target andromeda
-   incus init ci-public --empty --vm -p default -p ci-public --target <hypervisor>
-   ```
-
-4. Give them their names on the router:
-
-   ```sh
-   homelab-router apply
-   ```
-
-5. Make two fine-grained tokens at <https://github.com/settings/personal-access-tokens/new>, one for the private repos
-   and one for the public ones: "Only select repositories" with the repos from step 1, and the repository permission
-   "Administration" on "Read and write". Nothing else.
-
-6. Put its token on each VM, and start the runners. The first command waits for you to paste the token, then Enter and
-   Ctrl+D. On `ci-1`, `ci-2` and `ci-3`:
-
-   ```sh
-   sudo install -m 600 /dev/stdin /var/lib/ci-runner/token
-   sudo systemctl start github-runner-{control-deck,deploy-page,ig5236,ys9205,sm2262en}
-   ```
-
-   Then the runners for long tests:
-
-   ```sh
-   sudo systemctl start github-runner-ig5236-long            # ci-1
-   sudo systemctl start github-runner-{ig5236,ys9205}-long        # ci-2
-   sudo systemctl start github-runner-sm2262en-long          # ci-3
-   ```
-
-   On `ci-public`:
-
-   ```sh
-   sudo install -m 600 /dev/stdin /var/lib/ci-runner/token
-   sudo systemctl start github-runner-nix-config-{1..4} github-runner-nix-packages-{1..2}
-   ```
-
-7. Check that the runners are there:
-
-   ```sh
-   gh api repos/Altirix/nix-config/actions/runners --jq '.runners[] | [.name, .status] | @tsv'
-   ```
-
-8. Send the repo's jobs to them:
-
-   ```sh
-   gh api -X POST repos/Altirix/nix-config/actions/variables -f name=LAB_RUNNERS -f value=on
-   ```
-
-   Turn it off when the VM is down: a job for `lab` waits up to a day, it does not go to GitHub's runners.
-
-   ```sh
-   gh api -X PATCH repos/Altirix/nix-config/actions/variables/LAB_RUNNERS -f value=off
-   ```
-
-A private repo without paid minutes has no GitHub runner to fall back on. It needs no variable: its workflow says
-`runs-on: lab`.
-
-A new token goes in the same way, the next job's registration uses it. GitHub mails before one expires. A repo added
-later has to be added to the token too.
-
-A repo with a new name on GitHub gets no runner until `repos.<name>.repo` has that name too and the VMs are deployed. The
-token and the repo's variables stay.
+With ci-control: [ci-control/README.md](../ci-control/README.md#set-up).
 
 ## In a workflow
-
-For a private repo, with the variable from step 8:
 
 ```yaml
 runs-on: ${{ vars.LAB_RUNNERS == 'on' && 'lab' || 'ubuntu-24.04' }}
 ```
+
+A private repo without paid minutes has no GitHub runner to fall back on. It needs no variable: its workflow says
+`runs-on: lab`.
 
 A long test says so, with a time limit of its own (GitHub's default is 6 hours, the most is 5 days):
 
@@ -185,14 +98,12 @@ runs-on: lab-long
 timeout-minutes: 720
 ```
 
-A deploy that changes the runners stops the jobs on that VM, so look at what runs first. What a job builds with Nix runs
-in the Nix daemon, outside the memory limits.
-
 A long test finds a folder in `$LAB_KEEP` that stays after the job, to carry on from when it was stopped. It belongs to
-that repo's `lab-long` runner on that VM: a rerun on another VM does not see it. Files that nothing used for 10 days go.
+the repo, on that VM. The next long test of the repo goes to the same VM when it has room, else to another one, where the
+folder is empty. Two long tests of a repo never run on one VM at the same time. Files that nothing used for 10 days go.
 
 A public repo also sends a fork's pull request and `main` to GitHub's: see `.github/workflows/checks.yml` and
-`release.yml` here.
+`release.yml` here. Their `eval` job is always on GitHub's, it needs more memory than a job has here.
 
 | Step | Here |
 |---|---|
@@ -203,28 +114,34 @@ A public repo also sends a fork's pull request and `main` to GitHub's: see `.git
 | `npx playwright install` | Its browsers don't start on NixOS. Use `playwright-driver.browsers` from nixpkgs in the flake's shell |
 | `container:`, `services:` | Not there, no Docker |
 
-## When a runner is missing
+## Deploy while jobs run
+
+A deploy leaves running jobs alone, and the next job has the new config. A new `memory` of all jobs applies at once. A
+reboot of the VM or its hypervisor stops its jobs. What runs:
 
 ```sh
-systemctl status 'github-runner-*'
-journalctl -u 'github-runner-*' -n 50
+systemctl list-units 'ci-job-*'
+```
+
+## When a job fails here
+
+```sh
+journalctl -u 'ci-job-*' -n 50
 journalctl -t ci-runner
 ```
 
 | In the journal | Why |
 |---|---|
-| A condition that was not met | No token on the VM (Set up, step 6) |
-| `is not private`, `is not public` | The repo is of the other kind, or it has a new name on GitHub |
-| `without approval` | The setting of step 2 is missing |
-| `refused a job of` | The hook stopped a job that is not from the repo's own branches. On GitHub that job fails, the runner "lost communication" |
-| `error: 401` | The token expired |
-| `error: 404` | The token is not for this repo, or the name is wrong |
+| `refused a job of` | The hook stopped a job that is not from the repo's own branches or accounts. On GitHub that job fails, the runner "lost communication" |
+| `waits for a job of`, and nothing after it | The job was cancelled, or another runner took it. ci-control takes the runner back after 3 minutes |
 
-A runner that fails tries again every 15 seconds and never counts as failed, so no alert tells of an expired token.
+A job that waits and gets no runner: [ci-control/README.md](../ci-control/README.md#when-a-job-waits).
 
 ## Tests
 
-`tests/ci-runner.nix`, with a stand-in for GitHub and for the runner's program: no runner without a token, for a repo of
-the other kind, or for a public one that runs outsiders' code without approval. No step of a fork's job runs, those
-with `if: always()` included. A job reads neither the token nor another repo's files and reaches no private address,
-and the next job finds nothing of the last one.
+| Check | What |
+|---|---|
+| `ci-control` | Which job goes where and which one first, and which jobs count as outside code |
+| `ci-runner` | Both VMs, with stand-ins for GitHub and for the runner's program: from a waiting job to the clean VM after it, and what a job can reach |
+
+Neither uses the real GitHub.

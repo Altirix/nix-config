@@ -1,72 +1,81 @@
 { lib, pkgs, ... }:
 
-# modules/services/ci-runner with a stand-in for GitHub's API and for the runner's program, whose job looks at what it
-# can reach. No runner without the token, for a repo of the wrong kind, or for a public one that runs outsiders'
-# code without approval. A job can't read the token, another repo's files or a private address, and the next job finds
-# nothing of the last one. A fork's job is stopped before its first step. Registering with the real GitHub is not
-# covered.
+# modules/services/ci-control and ci-runner with stand-ins for GitHub and for the runner's program: a waiting job gets a
+# runner on the CI VM, of any repo. Outside code gets none, and is stopped before its first step when GitHub gives it to
+# a runner that was there for another job. A job reaches nothing private and finds nothing of the last one. A deploy
+# leaves it running. The real GitHub is not covered.
 let
-  # What services.github-runners calls. `run` is one job.
+  keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
+
   listener = pkgs.writeShellApplication {
     name = "Runner.Listener";
-    runtimeInputs = [ pkgs.curl pkgs.procps pkgs.gnugrep ];
+    runtimeInputs = with pkgs; [ curl findutils gnugrep jq procps systemd ];
     text = builtins.readFile ./ci-runner-job.sh;
-  };
-
-  common = {
-    imports = [ ../modules/services/ci-runner ];
-
-    homelab.ciRunner = {
-      enable = true;
-      apiUrl = "http://127.0.0.1:8000";
-      # The module picks the runner's Node versions with an override.
-      package = lib.makeOverridable ({ nodeRuntimes ? [ ] }: listener // { inherit nodeRuntimes; }) { };
-    };
-
-    # A private address that answers, so a refused connection is the sandbox's doing.
-    networking.interfaces.lo.ipv4.addresses = [{ address = "10.99.0.1"; prefixLength = 32; }];
-    systemd.services.api = {
-      wantedBy = [ "multi-user.target" ];
-      serviceConfig.ExecStart = "${lib.getExe pkgs.python3} ${./ci-runner-api.py}";
-    };
-
-    nix.settings = {
-      experimental-features = [ "nix-command" "flakes" ];
-      # The test's disk is smaller than what the module keeps free.
-      min-free = lib.mkForce 0;
-    };
   };
 in
 {
   name = "ci-runner";
 
   nodes = {
-    private = {
-      imports = [ common ];
-      virtualisation.memorySize = 2048;
+    control = { nodes, ... }: {
+      imports = [ ../modules/services/ci-control ];
+      homelab.ciControl = {
+        enable = true;
+        apiUrl = "http://ci:8000";
+        authors = [ "octocat" ];
+        shortReserve = 1;
+        vms.ci = {
+          address = nodes.ci.networking.primaryIPAddress;
+          inherit (nodes.ci.homelab.ciRunner) memory;
+          reserve = lib.mapAttrs (_: size: size.reserve) nodes.ci.homelab.ciRunner.sizes;
+        };
+      };
+      environment.etc.test-key = { source = keys.snakeOilEd25519PrivateKey; mode = "0600"; };
+    };
+
+    ci = { nodes, ... }: {
+      imports = [ ../modules/services/ci-runner ];
+      virtualisation.memorySize = 3072;
       # The test driver makes a machine stop when one of its jobs runs out of memory.
       boot.kernel.sysctl."vm.panic_on_oom" = lib.mkForce 0;
       homelab.ciRunner = {
-        memory = "1536M";
-        repos = {
-          one = { repo = "octocat/one"; memory = "300M"; long = "1G"; };
-          two.repo = "octocat/two";
-          wrong.repo = "octocat/open-mine";
+        enable = true;
+        authors = [ "octocat" ];
+        control = {
+          address = nodes.control.networking.primaryIPAddress;
+          key = keys.snakeOilEd25519PublicKey;
         };
+        memory = 2;
+        sizes = {
+          short = { limit = 1; reserve = 1; };
+          long = { limit = 1; reserve = 1; };
+        };
+        package = listener;
       };
-    };
+      # Less than the 400 MB that a job tries.
+      systemd.services."ci-job-short@".serviceConfig.MemoryMax = lib.mkForce "300M";
 
-    public = {
-      imports = [ common ];
-      homelab.ciRunner = {
-        public = true;
-        repos = {
-          mine = { repo = "octocat/open-mine"; runners = 2; };
-          fork.repo = "octocat/open-fork";
-          target.repo = "octocat/open-target";
-          lax.repo = "octocat/open-lax";
-          wrong.repo = "octocat/one";
-        };
+      # A deploy that changes the jobs and the Nix daemon.
+      specialisation.changed.configuration = {
+        homelab.ciRunner.extraPackages = [ pkgs.hello ];
+        nix.settings.max-jobs = 7;
+      };
+
+      services.openssh.enable = true;
+      # A private address that answers, so a refused connection is the sandbox's doing.
+      networking = {
+        firewall.allowedTCPPorts = [ 8000 ];
+        interfaces.lo.ipv4.addresses = [{ address = "10.99.0.1"; prefixLength = 32; }];
+      };
+      systemd.services.api = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${lib.getExe pkgs.python3} ${./ci-runner-api.py}";
+      };
+
+      nix.settings = {
+        experimental-features = [ "nix-command" "flakes" ];
+        # The test's disk is smaller than what the module keeps free.
+        min-free = lib.mkForce 0;
       };
     };
   };
