@@ -70,8 +70,11 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: the clock is off or not synchronised"
 
+      # Not the hypervisors: their ZFS cache counts as used here. HypervisorMemoryLow is theirs.
       - alert: MemoryLow
-        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+        expr: |
+          node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+            unless on (instance) up{job="incus"}
         for: 15m
         labels:
           severity: warning
@@ -305,6 +308,38 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.instance }}: Incus pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
+
+  # The VMs may be given more memory than a hypervisor has (services/incus/README.md, Memory).
+  - name: hypervisor-memory
+    interval: 1m
+    rules:
+      # ZFS gives its cache back down to its minimum, which MemAvailable does not know.
+      - alert: HypervisorMemoryLow
+        expr: |
+          (
+            node_memory_MemAvailable_bytes
+              + on (instance) clamp_min(node_zfs_arc_size - node_zfs_arc_c_min, 0)
+          ) / on (instance) node_memory_MemTotal_bytes < 0.1
+            and on (instance) up{job="incus"}
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: its VMs leave {{ $value | humanizePercentage }} of memory available"
+
+      # The hypervisors have no swap: next, the kernel stops a VM.
+      - alert: HypervisorMemoryCritical
+        expr: |
+          (
+            node_memory_MemAvailable_bytes
+              + on (instance) clamp_min(node_zfs_arc_size - node_zfs_arc_c_min, 0)
+          ) / on (instance) node_memory_MemTotal_bytes < 0.05
+            and on (instance) up{job="incus"}
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanizePercentage }} of memory available, stop or shrink a VM before the kernel stops one"
 
   - name: kernel
     interval: 1m
