@@ -13,7 +13,9 @@
     ./services/balance
     ./services/ci-runner
     ./services/contexthole
+    ./services/files
     ./services/finance
+    ./services/firmware
     ./services/github-mirror
     ./services/immich
     ./services/inventree

@@ -39,6 +39,9 @@ virtual/ci-public/         the same for the public repos, their own branches onl
 virtual/contexthole/       the dashboard of the ContextHole trap, closed in both directions (see modules/services/contexthole/README.md)
 virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
+virtual/files/             the file share: SMB from home, files.peacocks.me (behind Kanidm sign-in), share.peacocks.me (its public folder,
+                           for anyone), firmware.peacocks.me (its firmware section, with a key), see
+                           modules/services/files/README.md and modules/services/firmware/README.md
 virtual/fw-ig5236/         agent sessions for the IG5236 firmware, steered from claude.ai (see modules/services/agent-host/README.md)
 virtual/agent-store/       the share for what the agent VMs generate (see modules/services/agent-share/README.md)
 virtual/github-mirror/     a copy of the GitHub repos, on the storage server (see modules/services/github-mirror/README.md)
