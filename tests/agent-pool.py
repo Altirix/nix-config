@@ -46,6 +46,10 @@ machine.wait_for_unit("switchboard-gateway.service")
 machine.wait_for_unit("switchboard-runner.service")
 machine.wait_until_succeeds(
     "journalctl -u switchboard-gateway -o cat | grep -q '\"level\":\"INFO\",\"msg\":\"probe\",\"kind\":\"code\"'", timeout=600)
+# The proxy takes no private address. Not in the nodes' config: that would also put it in their hosts files, and the
+# client would call the portal from an address it doesn't trust.
+machine.succeed("ip address add 203.0.113.4/24 dev eth1")
+client.succeed("ip address add 203.0.113.5/24 dev eth1")
 for p in ["alpha", "alpha2", "beta"]:
     add_project(p)
 
@@ -98,8 +102,8 @@ try:
     with subtest("a session reaches the other project, the lab and this host's services at no point"):
         out = session("beta", [
             shell(f"ls {STATE}/projects/alpha"),
-            shell(f"curl -sS --max-time 5 http://{CLIENT_ADDRESS}/"),
-            shell(f"curl -sS --max-time 5 {PORTAL}/"),
+            shell(f"curl -sS --noproxy '*' --max-time 5 http://{CLIENT_ADDRESS}/"),
+            shell(f"curl -sS --noproxy '*' --max-time 5 {PORTAL}/"),
             shell("pgrep -f 100001"),
             shell(f"{NIX} --extra-experimental-features nix-command store info --store daemon"),
             shell("systemctl --version || echo no-systemctl"),
@@ -108,6 +112,23 @@ try:
             assert "exit code 0" not in text, text
         assert "alpha" not in out[0][0].replace("projects/alpha", ""), out[0][0]
         client.succeed(f"curl -fsS --max-time 5 http://{CLIENT_ADDRESS}/ -o /dev/null")
+
+    with subtest("a session reaches the package hosts, and nothing else outside"):
+        out = session("alpha2", [
+            shell("curl -fsS --max-time 20 http://mirror.example/ -o /dev/null"),
+            shell("curl -fsS --max-time 20 http://other.example/"),
+            shell("curl -fsS --max-time 20 http://203.0.113.5/"),
+            shell(f"curl -fsS --max-time 20 http://{CLIENT_ADDRESS}/"),
+            # An allowed name, with a private address.
+            shell("curl -fsS --max-time 20 http://inside.example/"),
+            shell("curl -sS --noproxy '*' --max-time 5 http://mirror.example/"),
+            shell("curl -sS --max-time 20 https://mirror.example:80/"),
+            shell("python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", (\"203.0.113.5\", 53))'"),
+            shell("ls /run/nscd/socket"),
+        ])
+        assert "exit code 0" in out[0][0]
+        for text, _ in out[1:]:
+            assert "exit code 0" not in text, text
 
     with subtest("sessions of one project share files, others don't see them"):
         out = session("beta", [
