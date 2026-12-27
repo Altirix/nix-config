@@ -163,11 +163,11 @@
         "switchboard": "switchboard"
       },
       "locked": {
-        "lastModified": 1798398835,
+        "lastModified": 1798399894,
         "narHash": "sha256-3UsZUrVgjdV5vVwfH2Ld1RxCaoZXqVPNJzti9qctn70=",
         "owner": "Altirix",
         "repo": "nix-packages",
-        "rev": "ac409fcb6feccd405447819764ef4cce991ed44b",
+        "rev": "b93970d4369f1bf20a04fc4387a8ad2c9e3daa97",
         "type": "github"
       },
       "original": {
