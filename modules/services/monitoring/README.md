@@ -27,6 +27,7 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | The monitoring stack's own metrics: every host's vmagent, and on the VM VictoriaMetrics, VictoriaLogs, vmalert, Alertmanager | their `/metrics`, vmagent | VictoriaMetrics |
 | Every host's metrics: CPU, memory, disks, network, systemd units, ZFS, the clock | node_exporter, vmagent | VictoriaMetrics |
 | SMART health of the hypervisors' and storage nodes' disks (`metrics.smart`) | smartctl_exporter, vmagent | VictoriaMetrics |
+| Each disk's ZFS errors on hosts with ZFS. With `metrics.smart` also which disks answer SMART, NVMe media errors and wear (`disks.nix`) | a file in node_exporter's textfile collector every 5 minutes | VictoriaMetrics |
 | Ceph: health, mons, OSDs, PGs, pools, per-image RBD I/O (`homelab.ceph.metrics`) | the mgr's prometheus module on each hypervisor's loopback, vmagent. A standby mgr answers with nothing, so only the active one's metrics are stored | VictoriaMetrics |
 | Incus instances on each hypervisor: CPU, memory, disk, network, processes (`homelab.incus.metrics`) | Incus's `/1.0/metrics` with a metrics-only certificate, vmagent ([incus README](../incus/README.md#metrics)) | VictoriaMetrics |
 | The printers: Klipper's and the print's state, temperatures, progress, errors on the link to the board, print history (`services/klipper`) | klipper_exporter on loopback, asking Moonraker, vmagent. The label `printer` is the host's name | VictoriaMetrics |
@@ -43,6 +44,10 @@ The lab's logs, metrics and alerts in one place: `hosts/virtual/monitoring` (`10
 | The edge's nginx access log: one JSON line per request (site, client, user, path, status, size, time) | the journal (`nginx_access`, [web README](../web/README.md#logs)) | VictoriaLogs |
 | Claude Code's events and metrics | OTLP ([MCP usage](../mcp/README.md#usage)) | VictoriaLogs, VictoriaMetrics |
 | The router's log | syslog, UDP `5514`, only from `10.100.0.1` (Altirix/Mikrotik, `victorialogs` logging action) | VictoriaLogs |
+
+A disk that answers SMART only with a device type, such as an NVMe disk in a USB case, needs it in `metrics.smartTypes`.
+`modules/compute.nix` sets `sntjmicron` for the hypervisors' JMicron cases. To find the type of another, try
+`sudo smartctl -d <type> -i /dev/sdX`.
 
 A service module adds its own exporter with `homelab.monitoring.metrics.scrape.<job> = { port = <port>; };`. vmagent
 scrapes `127.0.0.1:<port>/metrics` (`path` and `params` change the query) and labels the series `instance=<hostname>`, which the collector checks
@@ -192,7 +197,11 @@ the VictoriaMetrics source) and the Hosts dashboard counts them.
 | `DiskFull` | a filesystem has less than 5% free |
 | `DiskFillingUp` | a filesystem has less than 15% free and will be full in 3 days |
 | `ZpoolNotOnline` | a zpool is degraded, faulted or offline |
+| `ZpoolDiskErrors` | ZFS counted a read, write or checksum error on a disk of a pool, also while the pool is online. It fires until `zpool clear` |
 | `SmartFailing`, `NvmeCriticalWarning` | a disk fails its SMART check or an NVMe disk reports a critical warning |
+| `SmartUnreadable` | a disk that answered SMART in the last 30 days no longer does, for 15 minutes. A disk that never did, as behind some USB bridges, does not fire |
+| `NvmeMediaErrors` | an NVMe disk counted new media errors in the last 7 days |
+| `NvmeWornOut` | an NVMe disk has used 90% of its rated writes |
 | `PostgresDown` | the exporter can't reach PostgreSQL for 5 minutes |
 | `PostgresConnectionsHigh` | PostgreSQL uses more than 80% of `max_connections` for 15 minutes |
 | `PostgresDeadlocks` | more than 5 deadlocks in a database in an hour |

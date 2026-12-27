@@ -91,7 +91,12 @@ in
       zfs.arcMax = 16 * 1024 * 1024 * 1024;
 
       # Their own NVMe and SATA disks (modules/services/monitoring).
-      monitoring.metrics.smart = true;
+      monitoring.metrics = {
+        smart = true;
+        # NVMe disks in USB cases that smartctl doesn't know by itself.
+        smartTypes = lib.genAttrs (lib.filter (lib.hasPrefix "usb-JMicron_") (lib.attrValues config.homelab.storage.disks))
+          (_: "sntjmicron");
+      };
 
       ceph = {
         enable = lib.mkDefault true;

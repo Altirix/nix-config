@@ -33,6 +33,16 @@ in
       description = "Report the SMART health of the host's own disks (smartctl_exporter). Not for VMs or SD cards.";
     };
 
+    smartTypes = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      example = { "usb-JMicron_Generic_0123456789-0:0" = "sntjmicron"; };
+      description = ''
+        Disks that answer SMART only with a device type (smartctl -d), such as an NVMe disk in a USB case: name in
+        /dev/disk/by-id to type. smartctl finds the others itself.
+      '';
+    };
+
     textfileDir = mkOption {
       type = types.nullOr types.str;
       # Made whenever metrics are on, with or without `shipTo`: a job's file waits there for node_exporter.
@@ -116,6 +126,9 @@ in
       services.prometheus.exporters.smartctl = lib.mkIf cfg.metrics.smart {
         enable = true;
         listenAddress = "127.0.0.1";
+        # Named disks alone turn its own search off.
+        devices = lib.mapAttrsToList (id: type: "/dev/disk/by-id/${id};${type}") cfg.metrics.smartTypes;
+        extraFlags = [ "--smartctl.scan" ];
       };
 
       homelab.monitoring.metrics.scrape = {

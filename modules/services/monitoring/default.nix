@@ -7,7 +7,7 @@ let
   cfg = config.homelab.monitoring;
 in
 {
-  imports = [ ./metrics.nix ./probes.nix ./postgres.nix ];
+  imports = [ ./metrics.nix ./disks.nix ./probes.nix ./postgres.nix ];
 
   options.homelab.monitoring = {
     shipTo = lib.mkOption {
