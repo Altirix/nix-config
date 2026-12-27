@@ -148,7 +148,10 @@ class Vm:
         self.up = up
 
     def used(self, *sizes):
-        return sum(self.reserve[job["size"]] for job in self.jobs if job["size"] in sizes)
+        """In GiB: what is counted for each job, or what it really holds when that is more."""
+        return sum(
+            max(self.reserve[job["size"]], job.get("memory", 0) / 2**30) for job in self.jobs if job["size"] in sizes
+        )
 
 
 class Control:

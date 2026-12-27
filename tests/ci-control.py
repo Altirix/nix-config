@@ -76,6 +76,13 @@ wait(c, ("a", "long", 0))
 c.start_runners()
 assert c.started == [("ci-3", "a", "long")], c.started
 
+# A long test that needs nearly the whole VM: no short job is put beside it, but on the other VM.
+c = control({"ci-1": 14, "ci-2": 14})
+vm(c, "ci-1").jobs = [{"repo": "a", "size": "long", "busy": True, "memory": 12 * 2**30}]
+wait(c, *[("b", "short", 0)] * 9)
+c.start_runners()
+assert {name for name, _, _ in c.started} == {"ci-2"}, c.started
+
 # A busy repo does not keep the others waiting, even when its jobs are older.
 c = control({"ci-1": 6})
 wait(c, *[("a", "short", 100)] * 5, ("b", "short", 1))

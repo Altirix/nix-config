@@ -150,7 +150,7 @@ let
         reserve = mkOption {
           type = types.ints.positive;
           default = reserve;
-          description = "Memory in GiB that ci-control counts for one job when it looks for room. Most use less than their limit.";
+          description = "Memory in GiB that ci-control counts for one job when it looks for room, or what the job uses if that is more.";
         };
       };
     };
@@ -187,7 +187,7 @@ in
 
     sizes = {
       short = size { limit = 6; reserve = 3; what = "a short job, label `lab`"; };
-      long = size { limit = 10; reserve = 7; what = "a long test, label `lab-long`"; };
+      long = size { limit = 13; reserve = 7; what = "a long test, label `lab-long`"; };
     };
 
     package = lib.mkPackageOption pkgs "github-runner" { };

@@ -26,12 +26,13 @@ sees which jobs wait on GitHub, and starts a runner for each one on the VM with 
 | Label | For | Limit per job | Counted per job |
 |---|---|---|---|
 | `lab` | Everything short | 6 GiB | 3 GiB |
-| `lab-long` | Long tests | 10 GiB | 7 GiB |
+| `lab-long` | Long tests | 13 GiB | 7 GiB |
 
-- ci-control fills a VM by the third column, because most jobs use less than their limit. A job over its limit loses its
-  largest process, exit code 137.
-- Long tests never take the last 3 GiB of a VM, so a short job finds room beside them. That is one long test at a time
-  on each VM.
+- ci-control fills a VM by the last column, because most jobs use less than their limit. A job that uses more counts for
+  what it uses. A job over its limit loses its largest process, exit code 137.
+- One long test at a time runs on each VM. Beside one that uses up to 7 GiB there is room for two short jobs.
+- A long test that uses more than 11 GiB leaves no room for a new short job, which then goes to another VM. A short job
+  that was already there can be stopped, exit code 137: run it again.
 - Of all waiting jobs, those of the repo that holds the least memory go first. A long test that waited 30 minutes gets
   the next free room.
 - A Nix build runs in the Nix daemon. It counts for the memory of all jobs together, not for the job's limit.
