@@ -4,9 +4,21 @@ self:
 # modules/services/balance as hosts/virtual/balance runs it, behind modules/services/web as the edge runs its site:
 # the web app and the API through the front door, a group made by the operator opened with its link, the live stream
 # passed on as it comes, the public demo group open to a stranger, and the API limiting each client by its own address,
-# two proxies away.
+# two proxies away. Finance runs beside it, as on the real host, and neither gets at the other (modules/services/isolate).
 let
   site = "balance.test";
+
+  # What the host's sops files would hold, encrypted at build time to a key made then (web-secrets.sh).
+  secrets = pkgs.runCommand "balance-test-secrets"
+    {
+      nativeBuildInputs = [ pkgs.age pkgs.sops ];
+      plain = builtins.toJSON {
+        balance-anthropic-api-key = "balance-test-scan-key";
+        finance = "balance-test-finance-client-secret";
+        finance-credentials-key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+      };
+    }
+    (builtins.readFile ./web-secrets.sh);
 in
 {
   name = "balance";
@@ -40,6 +52,7 @@ in
       imports = [
         self.inputs.sops-nix.nixosModules.sops
         ../modules/services/balance
+        ../modules/services/finance
         # Only the address from modules/networking/labs.nix, whose routes are for incus, not the test network.
         { options.homelab.labs.address = lib.mkOption { type = lib.types.str; }; }
       ];
@@ -51,6 +64,41 @@ in
         trustedProxies = [ nodes.edge.networking.primaryIPAddress ];
       };
 
+      homelab.balance.scan.enable = true;
+      # Nobody signs in here: nix-packages' own test does, with a Kanidm.
+      homelab.finance = {
+        enable = true;
+        url = "https://finance.test";
+        trustedProxies = [ nodes.edge.networking.primaryIPAddress ];
+        sso = {
+          domain = "auth.test";
+          secretsFile = "${secrets}/secrets.yaml";
+        };
+      };
+      sops = {
+        defaultSopsFile = "${secrets}/secrets.yaml";
+        # sops-nix refuses a key in the store, it's copied out before the secrets are set up.
+        age.keyFile = "/run/balance-test-age-key";
+        # The file is built, not in the source, so it can't be read at evaluation.
+        validateSopsFiles = false;
+      };
+      system.activationScripts = {
+        balanceTestAgeKey = lib.stringAfter [ "specialfs" ] "install -m 600 ${secrets}/key.txt /run/balance-test-age-key";
+        setupSecrets.deps = [ "balanceTestAgeKey" ];
+      };
+      # As modules/virtual.nix.
+      networking.nftables.enable = true;
+      environment.systemPackages = [
+        pkgs.netcat
+        (pkgs.writers.writePerlBin "take-port" { } ''
+          use Socket;
+          socket(my $s, PF_INET, SOCK_STREAM, 0) or die "socket: $!\n";
+          setsockopt($s, SOL_SOCKET, SO_REUSEADDR, 1);
+          bind($s, sockaddr_in($ARGV[0], INADDR_LOOPBACK)) or die "$!\n";
+          print "taken\n";
+        '')
+      ];
+
       services.balance = {
         # As on the real host.
         demo.enable = true;
@@ -61,6 +109,7 @@ in
       # Without KVM, initdb and the API's start outlast their timeouts.
       systemd.services.postgresql.serviceConfig.TimeoutStartSec = "15min";
       systemd.services.balance-api.serviceConfig.TimeoutStartSec = lib.mkForce "15min";
+      systemd.services.finance-api.serviceConfig.TimeoutStartSec = lib.mkForce "15min";
 
       virtualisation.memorySize = 2048;
       virtualisation.cores = 2;

@@ -20,6 +20,7 @@ in
     # After the roles exist. GRANT again is a no-op.
     systemd.services.postgresql-setup.script = lib.mkAfter ''
       psql -tAc 'GRANT pg_monitor TO "${user}"'
+      psql -tAc 'GRANT CONNECT ON DATABASE postgres TO "${user}"'
     '';
     systemd.services.prometheus-postgres-exporter = {
       after = [ "postgresql-setup.service" ];

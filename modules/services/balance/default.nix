@@ -9,7 +9,7 @@ let
   cfg = config.homelab.balance;
 in
 {
-  imports = [ inputs.nix-packages.nixosModules.balance ../web/publish.nix ../backup ];
+  imports = [ inputs.nix-packages.nixosModules.balance ../web/publish.nix ../backup ../isolate ];
 
   options.homelab.balance = {
     enable = lib.mkEnableOption "Balance";
@@ -89,10 +89,21 @@ in
     sops.secrets.balance-sso-secret = lib.mkIf cfg.sso.enable {
       sopsFile = cfg.sso.secretsFile;
       key = "balance";
-      owner = config.services.balance.user;
     };
 
-    sops.secrets.balance-anthropic-api-key = lib.mkIf cfg.scan.enable { owner = config.services.balance.user; };
+    sops.secrets.balance-anthropic-api-key = lib.mkIf cfg.scan.enable { };
+
+    homelab.isolate.balance = {
+      users = [ config.services.balance.user "${config.services.balance.user}-migrate" ];
+      api = "balance-api";
+      inherit (config.services.balance.listen) port;
+      units = [ "balance-worker" "balance-migrate" "balance-backup-migrate" ];
+      memory = "1G";
+    };
+    # The keys of the scan and the sign-in are for the API. nix-packages' module gives them to all three.
+    systemd.services = lib.genAttrs [ "balance-worker" "balance-migrate" ] (_: {
+      serviceConfig.LoadCredential = lib.mkForce [ ];
+    });
 
     homelab.publish = {
       upstream.port = 80;
