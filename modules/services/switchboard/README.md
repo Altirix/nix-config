@@ -15,7 +15,7 @@ session gets its own server process, its own workspace and its own git branch.
 |---|---|---|
 | Gateway | The VM that runs the servers (`homelab.switchboard.gateway`, set by the kinds' modules) | MCP on 8400, the relay API on 8401, the portal on 8402 |
 | Runner | The same VM | Starts each session in a transient unit, with its sidecars in units beside it. As `switchboard-server`, or the kind's user (`runnerKinds.<kind>.user`) |
-| Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project |
+| Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project. One for each gateway: further ones in `relay.others`, each with its own user, secret and keys |
 | Remote runner | Another VM (`homelab.switchboard.remoteRunner`, set by the kinds' modules) | Dials the gateway on 8403 over TLS and runs some of its kinds there, with their sidecars |
 
 There is one gateway and one portal, on `mcp-sandbox`. The gateway's VM reaches only Kanidm, about sign-in tokens. The relay's VM and each remote
@@ -42,6 +42,7 @@ A module that adds kinds sets these:
 | `gateway.prefix` | The path the edge sends to the gateway whole, for every project of every kind: `/sb` |
 | `gateway.kinds.<kind>` | The kind's settings, as in upstream `docs/gateway.md` |
 | `gateway.runnerKinds.<kind>` | The runner's caps: `memoryMax`, `user`. The portal can only set lower values. |
+| `relay.others.<gateway>.secretsFile` | On the relay's VM: a further gateway to serve, with the unit `switchboard-relay-<gateway>` |
 | `gateway.secretsFile` | The sops file with the gateway's secrets (below). Needed with a relay or a remote runner. |
 
 ## Access

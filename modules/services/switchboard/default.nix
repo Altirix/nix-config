@@ -9,7 +9,7 @@
 #   asks the hub's check for each request, and names the client (X-MCP-Client). Projects are data, added in the
 #   portal.
 # - `relay`: on a VM that reaches GitHub, never on the gateway's. It pulls each saved branch from the gateway, checks
-#   it and pushes it with a deploy key that it made itself for the project.
+#   it and pushes it with a deploy key that it made itself for the project. One for each gateway (`relay.others`).
 # - `remoteRunner`: on another VM, which dials the gateway and runs some of its kinds there (the playwrights on
 #   mcp-web). The kinds are set on the runner's host; the gateway takes them from it (`nodes`), so one gateway and
 #   one portal serve every kind.
@@ -38,9 +38,9 @@ let
   edges = lib.concatMap
     (n:
       let c = nodeConfig n; in
-      map (s: { inherit s; config = c; })
-        (lib.filter (s: s.mcpAuth != null && s.mcpAuth.hub.host == hostName)
-          (lib.attrValues (c.homelab.web.sites or { }))))
+      lib.mapAttrsToList (name: s: { inherit name s; config = c; })
+        (lib.filterAttrs (_: s: s.mcpAuth != null && s.mcpAuth.hub.host == hostName)
+          (c.homelab.web.sites or { })))
     (lib.attrNames nodes);
   edge = if edges == [ ] then null else lib.head edges;
 
@@ -65,6 +65,17 @@ let
       (lib.filter (s: s.upstream == "http://${config.homelab.labs.address or ""}:${toString gw.portalPort}")
         (lib.attrValues ((nodeConfig n).homelab.web.sites or { }))))
     (lib.attrNames nodes));
+
+  relayPortOf = gateway: (nodeConfig gateway).homelab.switchboard.gateway.relayPort;
+  # A further relay's unit, user, state directory and secret.
+  otherRelay = gateway: "switchboard-relay-${gateway}";
+  relaySettings = gateway: state: {
+    gateway = "http://${gateway}.labs.internal:${toString (relayPortOf gateway)}";
+    # One key per project, made by the relay: add it to the repo's deploy keys from the project's page.
+    deployKeys = true;
+    sshCommand = "${lib.getExe pkgs.openssh} -o StrictHostKeyChecking=accept-new"
+      + " -o UserKnownHostsFile=/var/lib/${state}/known_hosts";
+  };
 
   ports = [ gw.port gw.portalPort ] ++ lib.optional relay gw.relayPort ++ lib.optional remote gw.runnersPort;
 in
@@ -194,6 +205,20 @@ in
         type = types.path;
         description = "sops file with the secret under `switchboard-relay-<gateway>`, shared with the gateway's VM.";
       };
+
+      others = mkOption {
+        type = types.attrsOf (types.submodule {
+          options.secretsFile = mkOption {
+            type = types.path;
+            description = "As `secretsFile` above, for this gateway.";
+          };
+        });
+        default = { };
+        description = ''
+          More gateways, by their host. A relay serves one, so each gets a relay of its own beside the first, with its own
+          user, secret and deploy keys.
+        '';
+      };
     };
   };
 
@@ -244,7 +269,7 @@ in
         };
 
         # The profiles that a scope may open, as the front door defines them: the portal's scope forms tick them.
-        services.switchboard.gateway.profiles = lib.mkIf (edge != null) edge.config.homelab.web.switchboardProfiles;
+        services.switchboard.gateway.profiles = lib.mkIf (edge != null) edge.config.homelab.web.switchboardProfiles.${edge.name};
 
         homelab.publish.locations = {
           "${gw.prefix}/" = {
@@ -364,28 +389,76 @@ in
       systemd.slices.switchboard.sliceConfig.MemorySwapMax = 0;
     })
 
-    (lib.mkIf cfg.relay.enable {
-      services.switchboard.relay = {
-        enable = true;
-        secretFile = config.sops.secrets.switchboard-relay.path;
-        settings = {
-          gateway = "http://${cfg.relay.gateway}.labs.internal:${toString (nodeConfig cfg.relay.gateway).homelab.switchboard.gateway.relayPort}";
-          # One key per project, made by the relay: add it to the repo's deploy keys from the project's page.
-          deployKeys = true;
-          sshCommand = "${lib.getExe pkgs.openssh} -o StrictHostKeyChecking=accept-new"
-            + " -o UserKnownHostsFile=/var/lib/switchboard-relay/known_hosts";
+    (lib.mkIf cfg.relay.enable (lib.mkMerge [
+      {
+        services.switchboard.relay = {
+          enable = true;
+          secretFile = config.sops.secrets.switchboard-relay.path;
+          settings = relaySettings cfg.relay.gateway "switchboard-relay";
         };
-      };
-      homelab.dials.${cfg.relay.gateway} = [ (nodeConfig cfg.relay.gateway).homelab.switchboard.gateway.relayPort ];
+        homelab.dials.${cfg.relay.gateway} = [ (relayPortOf cfg.relay.gateway) ];
 
-      sops.secrets.switchboard-relay = {
-        sopsFile = cfg.relay.secretsFile;
-        key = "switchboard-relay-${cfg.relay.gateway}";
-        restartUnits = [ "switchboard-relay.service" ];
-      };
+        sops.secrets.switchboard-relay = {
+          sopsFile = cfg.relay.secretsFile;
+          key = "switchboard-relay-${cfg.relay.gateway}";
+          restartUnits = [ "switchboard-relay.service" ];
+        };
 
-      # The only copy of each project's deploy key.
-      homelab.backup.paths = [ "/var/lib/switchboard-relay" ];
-    })
+        # The only copy of each project's deploy key.
+        homelab.backup.paths = [ "/var/lib/switchboard-relay" ];
+      }
+
+      {
+        assertions = [{
+          assertion = !cfg.relay.others ? ${cfg.relay.gateway};
+          message = "switchboard: relay.others has relay.gateway, which has a relay already";
+        }];
+
+        homelab.dials = lib.mapAttrs (g: _: [ (relayPortOf g) ]) cfg.relay.others;
+        homelab.backup.paths = map (g: "/var/lib/${otherRelay g}") (lib.attrNames cfg.relay.others);
+
+        sops.secrets = lib.mapAttrs'
+          (g: r: lib.nameValuePair (otherRelay g) {
+            sopsFile = r.secretsFile;
+            key = otherRelay g;
+            restartUnits = [ "${otherRelay g}.service" ];
+          })
+          cfg.relay.others;
+
+        users.users = lib.mapAttrs' (g: _: lib.nameValuePair (otherRelay g) { isSystemUser = true; group = otherRelay g; }) cfg.relay.others;
+        users.groups = lib.mapAttrs' (g: _: lib.nameValuePair (otherRelay g) { }) cfg.relay.others;
+
+        # Upstream's unit with another config, user and state directory, so its sandbox is upstream's too.
+        systemd.services = lib.mapAttrs'
+          (g: _:
+            let
+              name = otherRelay g;
+              first = config.systemd.services.switchboard-relay;
+              settings = pkgs.writeText "${name}.json" (builtins.toJSON (relaySettings g name // {
+                stateDir = "/var/lib/${name}";
+                git = lib.getExe pkgs.git;
+                secretFile = "/run/credentials/${name}.service/relay-secret";
+              }));
+              # Upstream checks the first one's config the same way.
+              checked = pkgs.runCommandLocal "${name}-checked.json" { } ''
+                ${lib.getExe config.services.switchboard.package} relay -check -config ${settings}
+                cp ${settings} $out
+              '';
+            in
+            lib.nameValuePair name {
+              description = "Switchboard relay for ${g}";
+              inherit (first) wantedBy after wants path;
+              serviceConfig = first.serviceConfig // {
+                ExecStart = "${lib.getExe config.services.switchboard.package} relay -config ${checked}";
+                User = name;
+                Group = name;
+                StateDirectory = name;
+                ReadWritePaths = [ "-/var/lib/${name}" ];
+                LoadCredential = [ "relay-secret:${config.sops.secrets.${name}.path}" ];
+              };
+            })
+          cfg.relay.others;
+      }
+    ]))
   ];
 }

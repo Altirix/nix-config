@@ -122,7 +122,7 @@ Rule: no scope mixes tools that read the web with tools that reach private data 
 reads can then not steer either. Switchboard refuses a scope with a `web` profile or a `web` kind (the browsers) and a
 `data` profile, a `data` kind or a project that pushes. The build refuses a profile with both.
 
-`homelab.web.switchboardProfiles` gives the profiles, with each combined endpoint. The hub named by `hub.host` sets
+`homelab.web.switchboardProfiles.<site>` gives the site's profiles, with each combined endpoint. The hub named by `hub.host` sets
 `services.switchboard.gateway.profiles` from it, so the edge and the hub use the same paths.
 
 ### Who opens what
@@ -213,7 +213,7 @@ On `mcpAuth` sites, nginx also counts the requests of each client address, befor
 | `homelab.web.sso.names` | `{ }` | A token's `sub` to the person's name, for X-MCP-Client. The SSO gateway sets it from the people's `uuid`. |
 | `homelab.web.ssoClients` | read-only | The clients that `sso` sites need, `<host>-<site>`. Kanidm reads them. |
 | `homelab.web.mcpScopes` | read-only | The scopes and group that `mcpAuth` sites need, by client. Kanidm reads them. |
-| `homelab.web.switchboardProfiles` | read-only | The profiles that Switchboard scopes can open. The hub reads them. |
+| `homelab.web.switchboardProfiles` | read-only | By site, the profiles that Switchboard scopes can open. The site's hub reads them. |
 | `homelab.web.probe.enable` | `false` | Check each audited MCP endpoint and each `mcpAuth` hub on a timer (Probe). |
 | `homelab.web.probe.interval` | `"5min"` | Time between two checks. |
 | `homelab.web.probe.exclude` | `[ ]` | MCP prefixes not to check. `*` matches any characters. |

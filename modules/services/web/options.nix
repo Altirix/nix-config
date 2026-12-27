@@ -306,18 +306,17 @@ in
 
     switchboardProfiles = mkOption {
       readOnly = true;
-      default = lib.foldl'
-        (all: s: all // lib.mapAttrs
+      default = lib.mapAttrs
+        (_: s: lib.mapAttrs
           (n: p: {
             inherit (p) description web data;
             # The combined endpoint too, which opens like the profile's own.
             paths = p.paths ++ lib.optional p.combined "/${n}/mcp";
           })
           s.mcpAuth.profiles)
-        { }
-        (lib.filter (s: s.mcpAuth != null) (lib.attrValues sites));
+        (lib.filterAttrs (_: s: s.mcpAuth != null) sites);
       description = ''
-        The profiles that Switchboard scopes may open, for Switchboard's `gateway.profiles` on the hub:
+        By site, the profiles that Switchboard scopes may open, for Switchboard's `gateway.profiles` on the site's hub:
         name to { description; paths; web; data; }.
       '';
     };

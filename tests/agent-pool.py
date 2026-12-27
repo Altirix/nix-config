@@ -1,0 +1,139 @@
+import json
+import shlex
+
+GIB = 1 << 30
+OWNER = "-H 'X-Forwarded-User: owner' -H 'X-Portal-Request: 1'"
+scopes = {}
+
+
+def add_project(name):
+    out = json.loads(client.succeed(
+        f"curl -fsS {OWNER} -X POST -d '{{\"name\": \"{name}\", \"kind\": \"code\"}}' {PORTAL}/api/v1/projects"))
+    scopes[name] = out["scope"]["scope"]["name"]
+
+
+def session(project, calls):
+    """One session: [(tool, arguments)] -> each result's text and isError. It stays open: its end waits for a relay."""
+    requests = [["tools/call", {"name": t, "arguments": a}] for t, a in calls]
+    headers = json.dumps({"X-Switchboard-Scope": scopes[project]})
+    out = json.loads(client.succeed(
+        f"MCP_CALL_KEEP=1 MCP_CALL_HEADERS={shlex.quote(headers)} mcp-call {MCP}/{project}/mcp {shlex.quote(json.dumps(requests))}"))
+    results = [("\n".join(c.get("text", "") for c in r["content"]), r.get("isError", False)) for r in out["results"]]
+    for (_, arguments), (text, _) in zip(calls, results, strict=True):
+        print(f"{project}: {arguments}\n{text}")
+    return results
+
+
+def shell(command, timeout=60):
+    return ("shell_run", {"command": command, "timeout": timeout})
+
+
+def show(unit, name):
+    return machine.succeed(f"systemctl show -P {name} -- {unit}").strip()
+
+
+def unit_of(project):
+    """The project's one session."""
+    listed = machine.succeed("systemctl list-units --plain --no-legend 'switchboard-*.service' | cut -d' ' -f1").split()
+    units = [u for u in listed if f"SWITCHBOARD_PROJECT={project} " in show(u, "Environment") + " " and "probe" not in u]
+    assert len(units) == 1, units
+    return units[0]
+
+
+start_all()
+client.wait_for_unit("nginx.service")
+machine.wait_for_unit("switchboard-gateway.service")
+machine.wait_for_unit("switchboard-runner.service")
+machine.wait_until_succeeds(
+    "journalctl -u switchboard-gateway -o cat | grep -q '\"level\":\"INFO\",\"msg\":\"probe\",\"kind\":\"code\"'", timeout=600)
+for p in ["alpha", "beta"]:
+    add_project(p)
+
+try:
+    with subtest("an agent works in its checkout, and holds a long run"):
+        hold = "agent-run --long --mem 2G -- sleep"
+        out = session("alpha", [
+            ("file_write", {"path": "src/a.txt", "content": "from alpha\n"}),
+            shell("cat src/a.txt; agent-run --mem 512M -- sh -c 'echo ran; exit 7'"),
+            ("job_start", {"command": f"{hold} 100001; {hold} 100002"}),
+            ("job_status", {"job": 1, "wait": 5}),
+        ])
+        assert out[1][0].startswith("from alpha\nran\n") and "exit code 7" in out[1][0]
+        assert "job 1: running" in out[3][0]
+        alpha = unit_of("alpha")
+
+    with subtest("its unit has the run's memory on top of its own, and a long run's share"):
+        assert show(alpha, "MemoryMax") == str(3 * GIB)
+        assert show(alpha, "CPUWeight") == "20"
+        # The run is in the unit that Switchboard freezes and stops.
+        pid = machine.succeed("pgrep -xf 'sleep 100001'").strip()
+        assert alpha in machine.succeed(f"cat /proc/{pid}/cgroup")
+
+    with subtest("another project's runs fit around it"):
+        eat = "python3 -c 'b = bytearray(1900 << 20)'"
+        out = session("beta", [
+            shell("agent-run --list"),
+            shell("timeout 6 agent-run --long --mem 1G -- echo too-early"),
+            shell("agent-run --mem 1G -- echo short-goes"),
+            shell("agent-run --mem 2G -- true"),
+            shell("agent-run --mem 512M -- sh -c 'sleep 11; echo still-here'"),
+            shell(f"agent-run --mem 512M -- {eat}"),
+            shell("agent-run --mem 512M -- sh -c 'agent-run --mem 1G -- echo nested'"),
+            shell("agent-run --mem 512M -- sh -c 'sleep 100003 & echo left'; pgrep -xf 'sleep 100003' || echo none-left"),
+            shell("echo the session lives"),
+        ])
+        beta = unit_of("beta")
+        assert "alpha" in out[0][0] and "2.0G" in out[0][0] and "sleep" not in out[0][0]
+        assert "waiting" in out[1][0] and "too-early" not in out[1][0]
+        assert "short-goes" in out[2][0]
+        assert "at most 1.0G" in out[3][0]
+        assert "goes on as a long run" in out[4][0] and "still-here" in out[4][0]
+        assert "was killed" in out[5][0]
+        assert "nested" in out[6][0]
+        assert "none-left" in out[7][0]
+        assert "the session lives" in out[8][0]
+        machine.wait_until_succeeds(f"test $(systemctl show -P MemoryMax {beta}) = {GIB}")
+        assert show(alpha, "ActiveState") == "active"
+
+    with subtest("a session reaches the other project, the lab and this host's services at no point"):
+        out = session("beta", [
+            shell(f"ls {STATE}/projects/alpha"),
+            shell(f"curl -sS --max-time 5 http://{CLIENT_ADDRESS}/"),
+            shell(f"curl -sS --max-time 5 {PORTAL}/"),
+            shell("pgrep -f 100001"),
+            shell(f"{NIX} --extra-experimental-features nix-command store info --store daemon"),
+            shell("systemctl --version || echo no-systemctl"),
+        ])
+        for text, _ in out[:5]:
+            assert "exit code 0" not in text, text
+        assert "alpha" not in out[0][0].replace("projects/alpha", ""), out[0][0]
+        client.succeed(f"curl -fsS --max-time 5 http://{CLIENT_ADDRESS}/ -o /dev/null")
+
+    with subtest("the scheduler may change a session's limits, and nothing else"):
+        run = "runuser -u agent-runs -- systemctl --no-ask-password"
+        machine.succeed(f"{run} set-property --runtime {alpha} CPUWeight=20")
+        for refused in ["set-property --runtime switchboard-gateway.service CPUWeight=20",
+                        "set-property --runtime sshd.service CPUWeight=20", f"stop {alpha}", "restart nginx.service"]:
+            machine.fail(f"{run} {refused}")
+        assert show(alpha, "ActiveState") == "active"
+        # Its socket is for the sessions, and it knows them by their unit.
+        ask = "python3 -c \"import socket; s = socket.socket(socket.AF_UNIX); s.connect('/run/agent-runs.sock'); s.sendall(b'{}\\n'); print(s.recv(200))\""
+        python = machine.succeed("dirname $(tr '\\0' '\\n' < /proc/$(systemctl show -P MainPID agent-runs)/cmdline | head -1)").strip()
+        machine.fail(f"PATH=$PATH:{python} runuser -u nobody -- {python}/{ask}")
+        assert "only a Switchboard session" in machine.succeed(
+            f"systemd-run --pipe --quiet -p User={USER} -p Group=switchboard-units {python}/{ask}")
+
+    with subtest("a run's end gives its memory to the next"):
+        machine.succeed("pkill -xf 'sleep 100001'")
+        machine.wait_until_succeeds("pgrep -xf 'sleep 100002'")
+        assert show(alpha, "MemoryMax") == str(3 * GIB)
+
+    with subtest("a new scheduler still counts what a session has"):
+        machine.succeed("systemctl restart agent-runs")
+        machine.succeed("pgrep -xf 'sleep 100002'")
+        out = session("beta", [shell("timeout 8 agent-run --long --mem 1G -- echo too-early")])
+        assert "waiting" in out[0][0] and "too-early" not in out[0][0]
+        machine.succeed(f"systemctl stop {alpha}")
+        machine.fail("pgrep -xf 'sleep 100002'")
+finally:
+    print(machine.succeed("journalctl -u agent-runs -u 'switchboard-*' -u polkit -o cat | tail -n 80"))
