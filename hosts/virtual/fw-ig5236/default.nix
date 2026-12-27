@@ -15,7 +15,7 @@
 
   homelab.agentHost = {
     enable = true;
-    repos.ig5236.repo = "Altirix/REA-IG5236";
+    repos.ig5236.repo = "Altirix/IG5236";
     # GCC 9.3.1, fetched once into the clone by the repo's tools/match/fetch_toolchain.sh.
     sharedDirs = [ ".analysis/toolchains" ];
     sessionsMemory = "8G";

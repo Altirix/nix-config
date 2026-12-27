@@ -1,5 +1,5 @@
 # GitHub Actions runners for the public repos (modules/services/ci-runner), for jobs from their own branches only. Apart
-# from ci-1 and ci-2, which have the private repos' code. What `main` builds for the cache stays on GitHub's runners:
+# from ci-1 to ci-3, which have the private repos' code. What `main` builds for the cache stays on GitHub's runners:
 # deploys take it from there.
 {
   system.stateVersion = "26.11";

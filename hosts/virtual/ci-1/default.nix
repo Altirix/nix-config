@@ -1,24 +1,11 @@
-# GitHub Actions runners for the private repos (modules/services/ci-runner), one job each and then a clean start. ci-2 is
-# the same on another hypervisor: two jobs of a repo at once, and one VM left while the other's hypervisor restarts.
+# The private repos' CI runners on bode, with one long test at a time.
 {
-  system.stateVersion = "26.11";
+  imports = [ ./private-repos.nix ];
 
-  homelab.vm = {
-    # Builds, and NixOS VM tests with a few machines each.
-    cpus = 8;
-    memory = "16GiB";
-    # The Nix store of the jobs: KiCad and its 3D models are several GB.
-    disk = "96GiB";
-    # Each job starts clean, and snapshots would keep a week of deleted builds.
-    snapshots = false;
-  };
+  homelab.vm = { cpus = 8; memory = "16GiB"; };
 
   homelab.ciRunner = {
-    enable = true;
-    # Private repos only (README.md, Which repos), the public ones are on ci-public.
-    repos = {
-      control-deck.repo = "Altirix/BADAPPLE-Magic-Control-Deck";
-      deploy-page.repo = "Altirix/deploy-page";
-    };
+    memory = "14G";
+    repos.ig5236.long = "10G";
   };
 }
