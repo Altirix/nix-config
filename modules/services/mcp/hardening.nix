@@ -1,4 +1,5 @@
-# The sandbox every MCP server's unit gets (homelab.mcp.servers, REA's gateway), merged into its serviceConfig.
+# The sandbox every MCP server's unit gets (homelab.mcp.servers, REA's gateway), merged into its serviceConfig. Also
+# Caddy's in ../isolate.
 {
   ProtectSystem = "strict";
   ProtectHome = true;

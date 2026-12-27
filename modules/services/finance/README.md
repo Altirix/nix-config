@@ -4,7 +4,7 @@
 
 | Item | Value |
 |---|---|
-| Host | `hosts/virtual/balance`, `10.100.2.14`, apps zone. It shares the VM with Balance. |
+| Host | `hosts/virtual/balance`, `10.100.2.14`, apps zone. It shares the VM with Balance, kept apart by [isolate](../isolate/README.md). |
 | Address | `https://finance.peacocks.me`, through the edge |
 | Edge site | `finance` in `hosts/edge/ionos-de/services.nix` |
 | Lab settings | `homelab.finance` (this directory) |

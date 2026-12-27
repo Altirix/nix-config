@@ -66,3 +66,60 @@ with subtest("each client is limited by its own address"):
 with subtest("what the backup takes is there"):
     # The operator's group, and the demo group beside it.
     balance.succeed("sudo -u postgres psql -At -d balance -c 'select count(*) from groups where not demo' | grep -qx 1")
+
+
+def within(unit, user, command):
+    """The command as `user` in the unit's cgroup, so under its limits on ports and addresses."""
+    cgroup = balance.succeed(f"systemctl show --value -p ControlGroup {unit}").strip()
+    return f"sh -c 'echo $$ > /sys/fs/cgroup{cgroup}/cgroup.procs && exec setpriv --reuid {user} --regid {user} --clear-groups {command}'"
+
+
+with subtest("Finance runs beside it, and Caddy tells them apart"):
+    balance.wait_for_unit("finance-api.service", timeout=1800)
+    balance.succeed("curl -fsS -H 'Host: finance.test' http://127.0.0.1/v1/healthz | grep -qF '\"ok\":true'")
+
+with subtest("an app reaches its own port on loopback and no other"):
+    for user, own, other in [("balance", 8787, 8788), ("finance", 8788, 8787)]:
+        balance.succeed(f"setpriv --reuid {user} --clear-groups nc -z -w 5 127.0.0.1 {own}")
+        for closed in (other, 80):
+            balance.succeed(f"nc -z -w 5 127.0.0.1 {closed}")
+            balance.fail(f"setpriv --reuid {user} --clear-groups nc -z -w 5 127.0.0.1 {closed}")
+    # Caddy's admin port, and PostgreSQL's, are closed to everyone.
+    balance.fail("nc -z -w 5 127.0.0.1 2019")
+    balance.fail("nc -z -w 5 127.0.0.1 5432")
+
+with subtest("an app connects to its own database only"):
+    for user, other in [("balance", "finance"), ("finance", "balance")]:
+        balance.succeed(f"sudo -u {user} psql -d {user} -c 'select 1'")
+        for closed in (other, "postgres", "template1"):
+            refused = balance.fail(f"sudo -u {user} psql -d {closed} -c 'select 1' 2>&1")
+            assert "permission denied for database" in refused, refused
+        limit = balance.succeed(f"sudo -u postgres psql -tAc \"select rolconnlimit from pg_roles where rolname = '{user}'\"")
+        assert limit.strip() == "30", limit
+
+with subtest("only the unit that uses a key gets it"):
+    keys = "/run/credentials/{}.service/anthropic-api-key"
+    balance.succeed("test -s " + keys.format("balance-api"))
+    balance.fail("test -e " + keys.format("balance-worker"))
+    for user in ("balance", "finance"):
+        for secret in ("balance-anthropic-api-key", "finance-credentials-key"):
+            balance.fail(f"sudo -u {user} cat /run/secrets/{secret}")
+
+with subtest("an app can't take the port of one that is down, or reach a private address"):
+    edge_address = edge.succeed("ip -4 -o addr show eth1 | awk '{ print $4 }' | cut -d/ -f1").split()[0]
+    balance.succeed(f"nc -z -w 5 {edge_address} 443")
+    balance.fail(within("balance-api", "balance", f"nc -z -w 5 {edge_address} 443"))
+    balance.succeed("systemctl stop finance-api.service")
+    listen = "timeout 3 nc -l 127.0.0.1 {}"
+    # timeout's 124: it listened until the end.
+    balance.succeed(f"{listen.format(8788)}; test $? = 124")
+    for unit in ("balance-api", "balance-worker"):
+        balance.succeed(within(unit, "balance", listen.format(8788)) + "; test $? = 1")
+    balance.succeed("systemctl start finance-api.service", timeout=1800)
+
+with subtest("the units of an app share a memory limit"):
+    for app, limit in [("balance", 1024**3), ("finance", 768 * 1024**2)]:
+        path = f"/sys/fs/cgroup/system.slice/system-{app}.slice"
+        assert int(balance.succeed(f"cat {path}/memory.max")) == limit
+        balance.succeed(f"grep -q . {path}/{app}-api.service/cgroup.procs")
+    print(balance.succeed("systemd-analyze security --no-pager | grep -E 'UNIT|balance|finance|caddy|postgresql'; cat /sys/fs/cgroup/system.slice/system-*.slice/memory.peak"))

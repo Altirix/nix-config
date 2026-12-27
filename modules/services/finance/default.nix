@@ -1,13 +1,14 @@
 { config, inputs, lib, ... }:
 
 # Finance, one person's investments over time (Altirix/finance): its packages and its module, services.finance, come from
-# Altirix/nix-packages. Published for a front door as Balance is, and on the same VM: Caddy tells the two apart by name.
+# Altirix/nix-packages. Published for a front door as Balance is, and on the same VM: Caddy tells the two apart by name, and
+# ../isolate keeps them apart.
 # People sign in with the lab's Kanidm, in the app itself. Setting it up: README.md.
 let
   cfg = config.homelab.finance;
 in
 {
-  imports = [ inputs.nix-packages.nixosModules.finance ../web/publish.nix ../backup ];
+  imports = [ inputs.nix-packages.nixosModules.finance ../web/publish.nix ../backup ../isolate ];
 
   options.homelab.finance = {
     enable = lib.mkEnableOption "Finance";
@@ -75,6 +76,14 @@ in
     };
 
     homelab.backup.postgresql = [ "finance" ];
+
+    homelab.isolate.finance = {
+      users = [ "finance" ];
+      api = "finance-api";
+      inherit (config.services.finance) port;
+      units = [ "finance-backup" "finance-backup-release" ];
+      memory = "768M";
+    };
 
     # Only on the labs bridge, the router lets the front door in.
     networking.firewall.allowedTCPPorts = [ 80 ];
