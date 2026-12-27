@@ -128,8 +128,9 @@ off until the host turns it on. The steps to restore them are [there](../backup/
 
 A new Balance commit comes to nix-packages first. The weekly lock update brings it here.
 
-The migrations run before the API starts. They only go forward. After a rollback, the old code runs on the new
-schema. This includes the rollback of `homelab-deploy`.
+The migrations run before the API starts. They only go forward. An older Balance does not start on a database that a
+newer one migrated. A rollback thus needs the dump from before the update. This includes the rollback of
+`homelab-deploy`.
 
 Before an update that has new migrations, `balance-backup-migrate` dumps the database to `/var/backup/balance` on the
 host. If the dump fails, the update continues. "Upgrades and rollbacks" in the

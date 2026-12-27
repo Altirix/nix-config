@@ -66,6 +66,11 @@ in
         };
         nameservers = cfg.dns;
       };
+      # Every route goes through the router. A connection that follows a redirect skips it one way, and the router drops
+      # the answers, because it has not seen the connection start. The kernel obeys redirects when `all` or the
+      # interface says so.
+      boot.kernel.sysctl = lib.genAttrs' [ "all" "default" cfg.interface ]
+        (interface: lib.nameValuePair "net.ipv4.conf.${interface}.accept_redirects" false);
     })
   ];
 }

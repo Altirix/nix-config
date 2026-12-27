@@ -39,6 +39,10 @@
     "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/gatus.svg",
     "hash": "sha256-kB4HLK/TDC1ZoXEHdKlz6YNwadUuN/6WlXT9uzQrRQE="
   },
+  "vaultwarden.svg": {
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/vaultwarden.svg",
+    "hash": "sha256-r6OvcjtN5/UC0syWI1KEKly0ECa7WUCp+XDLUnG5Rys="
+  },
   "code.svg": {
     "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/f222c55843b888a82e9f2fe2697365841cbe6025/svg/code.svg",
     "hash": "sha256-mNLcGtHYKzaEiA4XSgmlw1c3l339vpfb4EDvLVXhDnU="

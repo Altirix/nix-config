@@ -336,7 +336,7 @@ It is as old as the last copy.
 ### From nothing
 
 1. On the WSL box, make a new host key, as for a hypervisor. Only the VMs with a file in
-   `creation_rules` of `.sops.yaml` need one. `partdb`, `inventree`, `dls` and the CI VMs do not, leave out steps 1 and 2 and
+   `creation_rules` of `.sops.yaml` need one. `partdb`, `inventree`, `dls`, `vault` and the CI VMs do not, leave out steps 1 and 2 and
    `--extra-files` for them:
 
    ```sh
@@ -386,6 +386,7 @@ It is as old as the last copy.
 | `auth` | Passkeys and passwords. People, groups and clients come back from this repo, but people get new ids | A new sign-in link for each person ([sso README](../modules/services/sso/README.md#set-up), step 4). Put the new ids in Switchboard's scopes. Balance and Finance can take a person for a new one |
 | `balance` | Every group, expense and receipt photo, all of Finance | Nothing brings them back |
 | `paperless` | Every document and tag | Import the originals again, if you still have them |
+| `vault` | Every password that no app still holds | Before an app signs out, export from it. Then make the account again and import ([vaultwarden README](../modules/services/vaultwarden/README.md#when-the-lab-is-down)) |
 | `partdb`, `inventree` | The parts, stock and attachments | Enter them again |
 | `llm` | Open WebUI's accounts, chats and uploads | |
 | `mcp-data` | The memory graph, the relay's deploy keys | Add each project's new deploy key on GitHub ([switchboard README](../modules/services/switchboard/README.md)) |
@@ -423,7 +424,7 @@ Do these now, while all three run.
 
 2. Keep a copy of the vGPU zip outside andromeda.
 3. Keep a NixOS minimal ISO on a USB stick.
-4. Until off-site backups are on, keep a standby copy of the VMs that hold data you cannot make again: `auth`, `balance`,
+4. Until off-site backups are on, keep a standby copy of the VMs that hold data you cannot make again: `auth`, `vault`, `balance`,
    `paperless`, `partdb`, `inventree`, `llm`, `mcp-data`, `dls`. The copy must be on another hypervisor than the VM, in its
    `nvme` pool. The VM keeps running (**untested**). For a VM that is not on centaurus:
 

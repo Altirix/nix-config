@@ -62,6 +62,7 @@ The API connects over https to these services:
   [README of Finance](https://github.com/Altirix/Finance#connect-a-provider) has their addresses.
 - `www.blackrock.com` and `www.vanguard.co.uk`, one time each week, for what is inside your funds.
 - `eodhd.com`, with a price key.
+- `data-api.ecb.europa.eu`, for the exchange rates when you import a Robinhood file.
 
 The apps zone can already reach the internet.
 

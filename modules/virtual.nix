@@ -8,6 +8,8 @@
     ./networking/labs-mesh.nix
     ./services/vgpu/guest.nix
     ./services/mcp
+    ./services/agent-host
+    ./services/agent-share
     ./services/balance
     ./services/ci-runner
     ./services/contexthole
@@ -26,6 +28,7 @@
     ./services/paperless
     ./services/partdb
     ./services/sso/server.nix
+    ./services/vaultwarden
     # Off until a host sets homelab.backup (services/backup/README.md), the service modules say what goes in.
     ./services/backup
   ];
