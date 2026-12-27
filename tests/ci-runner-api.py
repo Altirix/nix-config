@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import re
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 
@@ -18,7 +19,8 @@ repos = {
         "full_name": f"octocat/{name}",
         "private": not name.startswith("open-"),
         "archived": False,
-        "pushed_at": "2020-01-01T00:00:00Z",
+        # ci-control asks seldom about a repo without a push, until it uses the lab.
+        "pushed_at": "2020-01-01T00:00:00Z" if name == "two" else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "has_pull_requests": True,
         "pull_request_creation_policy": "all" if name == "open-lax" else "collaborators_only",
     }

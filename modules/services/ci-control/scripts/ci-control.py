@@ -360,7 +360,8 @@ class Control:
                     continue
                 spare[key] -= 1
                 if self.unregister(job["repo"], job["runner"]):
-                    log(f"{job['repo']}: {job['name']} is not needed any more")
+                    # It is still listed until the VM has stopped it.
+                    self.once(job["name"], f"{job['repo']}: {job['name']} is not needed any more")
                     vm.run(f"stop {job['name']}")
 
     def round(self):
