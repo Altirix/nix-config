@@ -8,6 +8,8 @@
     ./networking/labs-mesh.nix
     ./services/vgpu/guest.nix
     ./services/mcp
+    ./services/agent-host
+    ./services/agent-share
     ./services/balance
     ./services/ci-runner
     ./services/contexthole
