@@ -1,9 +1,10 @@
 { config, lib, pkgs, ... }:
 
-# GitHub Actions runners (nixpkgs' services.github-runners), for private repos or for public ones, never both on a VM. A
-# runner takes one job, then its files and its processes are gone and it registers again. Only the Nix store stays,
-# which a job can add to but not change. A job runs only when its code is from the repo's own branches
-# (scripts/own-code-only.sh). Setting it up, and what a workflow has to say: README.md.
+# GitHub Actions runners (nixpkgs' services.github-runners), for private repos or for public ones, never both on a VM.
+# A runner takes one job, then its files and its processes are gone and it registers again. Only the Nix store stays,
+# which a job can add to but not change, and the folder in which a repo's long tests keep their state. A job runs only
+# when its code is from the repo's own branches (scripts/own-code-only.sh). Setting it up, and what a workflow has to
+# say: README.md.
 let
   cfg = config.homelab.ciRunner;
   inherit (lib) mkOption types;
@@ -11,12 +12,15 @@ let
   kind = if cfg.public then "public" else "private";
   userOf = name: "ci-${name}";
   workDirOf = name: "/var/lib/ci-runner/work/${name}";
+  keepDirOf = name: "/var/lib/ci-runner/keep/${name}";
 
-  # A repo with several runners has them numbered: site-1, site-2.
+  # A repo with several runners has them numbered: site-1, site-2. The one for its long tests is site-long.
   runners = lib.concatMapAttrs
     (name: r:
-      if r.runners == 1 then { ${name} = r; }
-      else lib.genAttrs (map (n: "${name}-${toString n}") (lib.range 1 r.runners)) (_: r))
+      let short = { inherit (r) repo memory; long = false; }; in
+      (if r.runners == 1 then { ${name} = short; }
+      else lib.genAttrs (map (n: "${name}-${toString n}") (lib.range 1 r.runners)) (_: short))
+      // lib.optionalAttrs (r.long != null) { "${name}-long" = { inherit (r) repo; memory = r.long; long = true; }; })
     cfg.repos;
 
   checkRepo = pkgs.writeShellApplication {
@@ -58,11 +62,41 @@ in
             default = 1;
             description = "Number of runners on this host, so of its jobs at the same time.";
           };
+          memory = mkOption {
+            type = types.nullOr types.str;
+            default = null;
+            example = "6G";
+            description = ''
+              Memory one job can use. A job that wants more loses its largest process, so its step fails and the other
+              repos' jobs go on. A Nix build runs in the daemon and does not count.
+            '';
+          };
+          long = mkOption {
+            type = types.nullOr types.str;
+            default = null;
+            example = "10G";
+            description = ''
+              Memory of one long test, for a repo that has them. It adds one runner that takes only jobs with the label
+              `lab-long` (each of `labels` with `-long`), so short jobs never wait behind them. They give way to short
+              jobs on the CPU, and lose a process last when `memory` of all runners is used up. What they put in the folder
+              `$LAB_KEEP` is there for the repo's next long job on this host, files unused for 10 days go.
+            '';
+          };
         };
       });
       default = { };
       example = { site = { repo = "octocat/private-site"; runners = 2; }; };
       description = "Repos that get runners on this host, by a short name: lower case, at most 20 characters.";
+    };
+
+    memory = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "14G";
+      description = ''
+        Memory all jobs on this host can use together. GitHub can't limit jobs across repos, so without it they can take
+        what the system and the Nix daemon need. Keep it 2 GiB under the VM's, and the `long` ones together under it.
+      '';
     };
 
     labels = mkOption {
@@ -104,14 +138,21 @@ in
     }];
 
     services.github-runners = lib.mapAttrs
-      (name: { repo, ... }: {
+      (name: { repo, long, ... }: {
         enable = true;
         url = "https://github.com/${repo}";
         name = "${config.networking.hostName}-${name}";
         inherit (cfg) package tokenFile extraPackages;
-        extraEnvironment.ACTIONS_RUNNER_HOOK_JOB_STARTED = "${jobStarted}";
+        extraEnvironment = {
+          ACTIONS_RUNNER_HOOK_JOB_STARTED = "${jobStarted}";
+        } // lib.optionalAttrs long {
+          # The runner gives a job's steps 500, the kernel then picks the largest process with half the memory added.
+          PIPELINE_JOB_OOMSCOREADJ = "0";
+          # A test that was stopped carries on from here.
+          LAB_KEEP = keepDirOf name;
+        };
         tokenType = "access";
-        extraLabels = cfg.labels;
+        extraLabels = if long then map (label: "${label}-long") cfg.labels else cfg.labels;
         ephemeral = true;
         # Its own name, still registered when the VM stopped without taking a job.
         replace = true;
@@ -135,20 +176,31 @@ in
     systemd.tmpfiles.rules = [
       "d /var/lib/ci-runner 0755 root root -"
       "d /var/lib/ci-runner/work 0755 root root -"
+      "d /var/lib/ci-runner/keep 0755 root root -"
     ] ++ lib.concatLists (lib.mapAttrsToList
-      (name: _: [
+      (name: { long, ... }: [
         "d ${workDirOf name} 0700 ${userOf name} ${userOf name} -"
         # The runner's own logs, a few files per job.
         "e /var/log/github-runner/${name} - - - 14d"
-      ])
+      ] ++ lib.optional long "d ${keepDirOf name} 0700 ${userOf name} ${userOf name} 10d")
       runners);
 
+    systemd.slices.runners = {
+      description = "All CI jobs of this host";
+      sliceConfig = lib.optionalAttrs (cfg.memory != null) { MemoryMax = cfg.memory; MemorySwapMax = 0; };
+    };
+
     systemd.services = lib.mapAttrs'
-      (name: { repo, ... }: lib.nameValuePair "github-runner-${name}" {
+      (name: { repo, memory, long }: lib.nameValuePair "github-runner-${name}" {
         unitConfig.ConditionPathExists = cfg.tokenFile;
         # GitHub can be away for hours: try again for as long as it takes.
         startLimitIntervalSec = 0;
         serviceConfig = {
+          Slice = "runners.slice";
+          # systemd's default is 100.
+          CPUWeight = if long then 20 else 100;
+          # Without it the runner goes too when a job runs out of memory, and GitHub only shows that it was lost.
+          OOMPolicy = "continue";
           # As root (+), before anything registers.
           ExecStartPre = lib.mkBefore [ "+${lib.getExe checkRepo} ${lib.escapeShellArgs [ kind cfg.apiUrl repo cfg.tokenFile ]}" ];
           Restart = lib.mkForce "always";
@@ -159,6 +211,11 @@ in
           TimeoutStopSec = 60;
           # The lab, on top of the router's rules. The test VMs of a Nix build have networks of their own.
           IPAddressDeny = [ "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "169.254.0.0/16" "fc00::/7" "fe80::/10" ];
+        } // lib.optionalAttrs long {
+          ReadWritePaths = [ (keepDirOf name) ];
+        } // lib.optionalAttrs (memory != null) {
+          MemoryMax = memory;
+          MemorySwapMax = 0;
         };
       })
       runners;

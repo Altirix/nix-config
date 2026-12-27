@@ -5,18 +5,39 @@ public repo's jobs wait in one queue there.
 
 | VM | Address | For | Runners |
 |---|---|---|---|
-| `ci-1`, `ci-2` | `10.100.6.10`, `.11` | The private repos | One per repo on each |
+| `ci-1`, `ci-2`, `ci-3` | `10.100.6.10`, `.11`, `.13` | The private repos | One per repo on each, and four for long tests (below) |
 | `ci-public` | `10.100.6.12` | nix-config and nix-packages, their own branches only | Four and two |
 
 | Fact | Value |
 |---|---|
 | Runner | nixpkgs' `services.github-runners`, one unit each: `github-runner-<name>`, numbered when a repo has several |
 | A job | Takes a runner for itself. After it the runner's files and processes are gone, and it registers again |
-| What stays between jobs | The Nix store. A job can add to it, not change what is there. This is what makes the next job fast |
+| What stays between jobs | The Nix store. A job can add to it, not change what is there. This is what makes the next job fast. A long test also has the folder `$LAB_KEEP` |
+| Memory | A limit per job, and one for all jobs of a VM together. Over it the largest process is killed, exit code 137 |
 | User | `ci-<name>`, one per runner, no sudo |
 | Tools | Nix with KVM for NixOS VM tests, git, gh, jq and the usual shell tools (`homelab.ciRunner.extraPackages`). The rest comes from the repo's flake |
 | Caches | cache.nixos.org and the lab's ([cache](../cache/README.md)), pull only |
 | Zone | `10.100.6.0/24`: the internet, logs and time, nothing private. Nothing new on the router but the names |
+
+## Private repos: short jobs and long tests
+
+A runner belongs to one repo, GitHub has none for a whole personal account. So each repo has its own on each VM. The
+long simulator tests of the firmware repos have separate runners with their own label, so a short job never waits behind
+one:
+
+| Label | For | Limit per job | At once |
+|---|---|---|---|
+| `lab` | Everything short | 4 GB for the firmware repos, 6 GB for the others | Three per repo, one on each VM |
+| `lab-long` | Long tests | 10 GB, sm2262en 6 GB | ig5236 two, ys9205 one, sm2262en one |
+
+| VM | Hypervisor | CPUs | Memory | All jobs together | Long tests |
+|---|---|---|---|---|---|
+| `ci-1` | bode | 8 | 16 GiB | 14 GB | ig5236 |
+| `ci-2` | centaurus | 12 | 24 GiB | 22 GB | ig5236, ys9205 |
+| `ci-3` | andromeda | 8 | 12 GiB | 10 GB | sm2262en |
+
+The long tests of a VM always fit in it together. Short jobs beside them can be too many: then the kernel takes a short
+one first. Long tests give way to short jobs on the CPU, and use all of it when nothing else runs.
 
 This repo is public, so the names in `homelab.ciRunner.repos` are too.
 
@@ -63,7 +84,7 @@ that already waits for a job does not ask again.
 
 ## Set up
 
-1. The repos are in `hosts/virtual/ci-1/default.nix` (`ci-2` uses the same list) and `hosts/virtual/ci-public/default.nix`.
+1. The repos are in `hosts/virtual/ci-1/private-repos.nix`, for all three VMs, and `hosts/virtual/ci-public/default.nix`.
    To add one, merge a line there:
 
    ```nix
@@ -79,12 +100,14 @@ that already waits for a job does not ask again.
 
 3. Deploy the hypervisors, which make the VMs' pin profiles, then install the VMs
    ([hosts/README.md](../../../hosts/README.md#add-a-vm)). They have no sops secrets, so leave out `--extra-files`.
-   Put `ci-1` and `ci-2` on two hypervisors:
+   `ci-1`, `ci-2` and `ci-3` have the size of what is free on their hypervisor. `ci-public` takes 32 GiB, which does not
+   fit beside `ci-2` on centaurus: find it another place, or make one of them smaller, before you create it.
 
    ```sh
    incus init ci-1 --empty --vm -p default -p ci-1 --target bode
    incus init ci-2 --empty --vm -p default -p ci-2 --target centaurus
-   incus init ci-public --empty --vm -p default -p ci-public --target centaurus
+   incus init ci-3 --empty --vm -p default -p ci-3 --target andromeda
+   incus init ci-public --empty --vm -p default -p ci-public --target <hypervisor>
    ```
 
 4. Give them their names on the router:
@@ -98,11 +121,19 @@ that already waits for a job does not ask again.
    "Administration" on "Read and write". Nothing else.
 
 6. Put its token on each VM, and start the runners. The first command waits for you to paste the token, then Enter and
-   Ctrl+D. On `ci-1` and `ci-2`:
+   Ctrl+D. On `ci-1`, `ci-2` and `ci-3`:
 
    ```sh
    sudo install -m 600 /dev/stdin /var/lib/ci-runner/token
-   sudo systemctl start github-runner-control-deck github-runner-deploy-page
+   sudo systemctl start github-runner-{control-deck,deploy-page,ig5236,ys9205,sm2262en}
+   ```
+
+   Then the runners for long tests:
+
+   ```sh
+   sudo systemctl start github-runner-ig5236-long            # ci-1
+   sudo systemctl start github-runner-{ig5236,ys9205}-long        # ci-2
+   sudo systemctl start github-runner-sm2262en-long          # ci-3
    ```
 
    On `ci-public`:
@@ -130,8 +161,14 @@ that already waits for a job does not ask again.
    gh api -X PATCH repos/Altirix/nix-config/actions/variables/LAB_RUNNERS -f value=off
    ```
 
+A private repo without paid minutes has no GitHub runner to fall back on. It needs no variable: its workflow says
+`runs-on: lab`.
+
 A new token goes in the same way, the next job's registration uses it. GitHub mails before one expires. A repo added
 later has to be added to the token too.
+
+A repo with a new name on GitHub gets no runner until `repos.<name>.repo` has that name too and the VMs are deployed. The
+token and the repo's variables stay.
 
 ## In a workflow
 
@@ -141,6 +178,19 @@ For a private repo, with the variable from step 8:
 runs-on: ${{ vars.LAB_RUNNERS == 'on' && 'lab' || 'ubuntu-24.04' }}
 ```
 
+A long test says so, with a time limit of its own (GitHub's default is 6 hours, the most is 5 days):
+
+```yaml
+runs-on: lab-long
+timeout-minutes: 720
+```
+
+A deploy that changes the runners stops the jobs on that VM, so look at what runs first. What a job builds with Nix runs
+in the Nix daemon, outside the memory limits.
+
+A long test finds a folder in `$LAB_KEEP` that stays after the job, to carry on from when it was stopped. It belongs to
+that repo's `lab-long` runner on that VM: a rerun on another VM does not see it. Files that nothing used for 10 days go.
+
 A public repo also sends a fork's pull request and `main` to GitHub's: see `.github/workflows/checks.yml` and
 `release.yml` here.
 
@@ -148,6 +198,7 @@ A public repo also sends a fork's pull request and `main` to GitHub's: see `.git
 |---|---|
 | `cachix/install-nix-action` | Sees Nix and does nothing. Its `extra_nix_config` is not used |
 | `accept-flake-config`, a flake's own `substituters` | Ignored: only the caches above |
+| `actions/setup-python`, `pip install` | Not usable: the Python it downloads and the programs in pip's packages are not built for NixOS. Put them in the flake's shell and run `nix develop -c python ...` |
 | `sudo`, `apt-get`, "Free disk space" | Fail. Skip them with `if: runner.environment == 'github-hosted'` |
 | `npx playwright install` | Its browsers don't start on NixOS. Use `playwright-driver.browsers` from nixpkgs in the flake's shell |
 | `container:`, `services:` | Not there, no Docker |
@@ -163,7 +214,7 @@ journalctl -t ci-runner
 | In the journal | Why |
 |---|---|
 | A condition that was not met | No token on the VM (Set up, step 6) |
-| `is not private`, `is not public` | The repo is of the other kind |
+| `is not private`, `is not public` | The repo is of the other kind, or it has a new name on GitHub |
 | `without approval` | The setting of step 2 is missing |
 | `refused a job of` | The hook stopped a job that is not from the repo's own branches. On GitHub that job fails, the runner "lost communication" |
 | `error: 401` | The token expired |

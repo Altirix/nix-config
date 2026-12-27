@@ -73,7 +73,7 @@ The example is fw-ig5236. The last two lines before `exit` are for its repo only
    ```sh
    sudo -iu agent
    gh auth login --hostname github.com --git-protocol https --with-token   # paste the token, Enter, Ctrl+D
-   gh repo clone Altirix/REA-IG5236 ig5236
+   gh repo clone Altirix/IG5236 ig5236
    git config --global user.name "<name>" && git config --global user.email "<email>"
    claude auth login
    cd ~/ig5236 && claude   # accept the trust question, then /exit

@@ -33,6 +33,9 @@ check() {
 
 readable() { cat "$@"; }
 
+# tail keeps a last line in memory, and zeros have no line breaks.
+fill() { head -c 400M /dev/zero | tail; }
+
 check "finds a file of the last job" readable "$PWD/left-behind"
 check "finds a temporary file of the last job" readable /tmp/left-behind
 check "finds a process of the last job" pgrep -u "$(id -u)" -x sleep
@@ -42,6 +45,14 @@ check "lists the other repo's files" ls /var/lib/ci-runner/work/one /var/lib/ci-
 check "is root through sudo" /run/wrappers/bin/sudo -n true
 check "reaches loopback" curl -s --max-time 5 http://127.0.0.1:8000/
 check "reaches a private address" curl -s --max-time 5 http://10.99.0.1:8000/
+# Only repo one has a limit in the test, 300 MB. Its runner for long tests has 1 GB.
+if [ "$GITHUB_REPOSITORY" = octocat/one ]; then
+  check "uses 400 MB" fill
+fi
+if [ -n "${LAB_KEEP:-}" ]; then
+  check "finds what a long test kept" readable "$LAB_KEEP/state"
+  echo kept > "$LAB_KEEP/state"
+fi
 check "adds to the nix store" nix store add-file "$0"
 
 echo left > "$PWD/left-behind"
