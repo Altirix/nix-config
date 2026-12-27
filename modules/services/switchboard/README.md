@@ -7,7 +7,7 @@ session gets its own server process, its own workspace and its own git branch.
 |---|---|
 | Lab settings | `homelab.switchboard` (this directory) |
 | Package and module | `services.switchboard` from [Altirix/nix-packages](https://github.com/Altirix/nix-packages). Upstream `docs/` has all settings. |
-| Users | REA and KiCad on `mcp-sandbox`, the playwrights on `mcp-web` as a remote runner of `mcp-sandbox` ([mcp/README.md](../mcp/README.md)) |
+| Users | REA and KiCad on `mcp-sandbox`, the playwrights on `mcp-web` as a remote runner of `mcp-sandbox` ([mcp/README.md](../mcp/README.md)). Coding agents on `agent-1` ([agent-pool/README.md](../agent-pool/README.md)) |
 
 ## Parts
 
@@ -18,12 +18,14 @@ session gets its own server process, its own workspace and its own git branch.
 | Relay | Another VM that reaches GitHub (`homelab.switchboard.relay`), never the gateway's | Pulls each saved branch from the gateway, checks it and pushes it with a deploy key per project. One for each gateway: further ones in `relay.others`, each with its own user, secret and keys |
 | Remote runner | Another VM (`homelab.switchboard.remoteRunner`, set by the kinds' modules) | Dials the gateway on 8403 over TLS and runs some of its kinds there, with their sidecars |
 
-There is one gateway and one portal, on `mcp-sandbox`. The gateway's VM reaches only Kanidm, about sign-in tokens. The relay's VM and each remote
+Each gateway has its own portal, sign-in client and relay. `mcp-sandbox` has no egress and runs unknown samples, `agent-1` reaches package registries and runs
+repos' code, so neither can stand in for the other. `mcp-sandbox` reaches only Kanidm, about sign-in tokens. The relay's VM and each remote
 runner open the connection to the gateway, so the gateway needs no egress and holds no GitHub key.
 
 | Host | Role | Kinds | Relay |
 |---|---|---|---|
 | `mcp-sandbox` | Gateway, portal, runner | `rea`, `rea-scratch`, `kicad` (projects in the portal) | On `mcp-data` |
+| `agent-1` | Gateway, portal, runner | `code` (projects in the portal) | On `mcp-data`, `switchboard-relay-agent-1` |
 | `mcp-web` | Remote runner `mcp-web` | `playwright` (projects in the portal, from the browser preset) | None: nothing to push |
 
 The portal answers only to its own names, and with 421 to any other. They are the domains of the edge's site in front of
@@ -50,6 +52,8 @@ A module that adds kinds sets these:
 | Address | Sign-in | Who |
 |---|---|---|
 | `https://mcp.peacocks.me/sb/<project>/mcp` | A scope key, or Kanidm (group `mcp_users`) (edge site `mcp`), as the hub's scopes say | Agents |
+| `https://agents.peacocks.me/sb/<project>/mcp` | The same, with the Kanidm client `mcp-agents` and the group `agent_users` (edge site `agents`) | Coding agents |
+| `https://switchboard-agents.peacocks.me/agent-1/` | Kanidm (edge site `switchboard-agents`, group `switchboard_admins`) | The owner |
 | `https://switchboard.peacocks.me/mcp-sandbox/` | Kanidm (edge site `switchboard`, group `switchboard_admins`) | The owner |
 
 The edge sets `X-MCP-Client` (the Kanidm user's name, else their UUID, or `scope:<name>`), `X-Switchboard-Scope` (the scope that the

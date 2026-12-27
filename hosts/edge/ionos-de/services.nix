@@ -91,6 +91,7 @@ in
       paperless = { description = "Documents"; icon = "/icons/paperless-ngx.svg"; };
       partdb = { description = "Parts"; icon = "/icons/part-db.svg"; };
       switchboard = { description = "Agent projects"; icon = "/icons/mdi-transit-connection-variant.svg"; group = "Tools"; };
+      switchboard-agents = { title = "Agents"; description = "Coding projects"; icon = "/icons/code.svg"; group = "Tools"; };
       vault = {
         title = "Vault";
         description = "Passwords";
@@ -114,6 +115,7 @@ in
       };
       # Bearer tokens only, nothing for a browser.
       mcp.enable = false;
+      agents.enable = false;
       cache.enable = false;
     };
   };
@@ -197,6 +199,28 @@ in
       https = true;
       # Projects, samples and drains: the owner only.
       sso = { title = "Switchboard"; groups = [ "switchboard_admins" ]; };
+    };
+
+    # modules/services/agent-pool: coding agents on agent-1. A site, a hub, a Kanidm client and a group of their own, so a
+    # token or a key for the MCP servers opens no repo, and the other way round.
+    agents = {
+      domains = [ "agents.peacocks.me" ];
+      https = true;
+      from = [ "agent-1" ];
+      audit = true;
+      mcpAuth = {
+        hub.host = "agent-1";
+        audience = "mcp-agents";
+        group = "agent_users";
+      };
+    };
+
+    # Its portal, to add projects and see sessions. Not on switchboard.peacocks.me: mcp-sandbox runs samples, and a page of
+    # its portal must not act in this one.
+    switchboard-agents = portal "agent-1" // {
+      domains = [ "switchboard-agents.peacocks.me" ];
+      https = true;
+      sso = { title = "Agents"; groups = [ "switchboard_admins" ]; };
     };
 
     # modules/services/balance. No sign-in in front: it has no accounts, a group opens with its link, for people who

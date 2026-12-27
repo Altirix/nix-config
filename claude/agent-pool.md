@@ -23,6 +23,7 @@ version gives other bytes. Its emulator patch downloads from files.pythonhosted.
 
 ## Open
 
+- `agent-1` was only evaluated, with placeholder secrets.
 - A real session from claude.ai: sign-in, a job of hours, the pull request from the session's branch.
 - Switchboard has no sign of a job that runs between two calls, so the idle limits are long (24 h).
 - `relay.others`: its unit was only built, not run against a gateway.
