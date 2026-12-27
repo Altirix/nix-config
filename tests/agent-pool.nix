@@ -21,12 +21,16 @@ self:
 
       homelab.agentPool = {
         enable = true;
-        # The ones that the test leaves open: one of alpha, one of alpha2, five of beta.
-        sessions.total = 7;
+        # The ones that the test leaves open: one of alpha, two of alpha2, five of beta.
+        sessions.total = 8;
         runs = { memory = 3; shortReserve = 1; longCores = 2; shortSeconds = 8; };
+        internet.hosts = [ "mirror.example" "inside.example" ];
         files.limit = 1;
         packages = [ pkgs.python3 ];
       };
+
+      networking.hosts."203.0.113.5" = [ "mirror.example" "other.example" ];
+      networking.hosts.${nodes.client.networking.primaryIPAddress} = [ "inside.example" ];
 
       homelab.publish.proxies = with nodes.client.networking; [ primaryIPAddress primaryIPv6Address ];
       # A test secret in place of the sops one.

@@ -11,8 +11,8 @@ memory and cores, by what they need at the time.
 | Tools | `workbench-mcp` from [nix-packages](https://github.com/Altirix/nix-packages): `file_*`, `shell_run`, `job_*`, and Switchboard's `workspace_*` |
 | Session | Its own checkout, home, sandbox and `agent/` branch. It sees no other session and no other project |
 | Keys | None on the VM. The relay on another VM pushes the branch, with a deploy key per repo |
-| Network | The internet. Nothing private: not the lab, nor the VM's own services |
-| End | After 12 hours without a call, or after 2 when others need the place. Its work is saved first, its jobs end |
+| Network | Package registries only (`internet.hosts`), through a proxy. Nothing private: not the lab, nor the VM's own services |
+| End | After 24 hours without a call. Its work is saved first, its jobs end. An abandoned session keeps its place until then: end it in the portal |
 
 ## Work in a session
 
@@ -23,6 +23,20 @@ memory and cores, by what they need at the time.
 
 Limits of Switchboard's gate: no change under `.github/`, and no file over 1 MiB. Use a normal cloud session for those.
 The checkout has no `.git`, so a repo's scripts that call `git` don't work here.
+
+## Internet
+
+A session holds a repo and can push to it. With the open internet too, a web page that the agent reads could steer it,
+and anything it runs could send the repo away. So by default a session has no DNS, and reaches only the hosts in
+`internet.hosts`, by https through a filtering proxy (`tinyproxy.service`). It checks names, not what is sent. The default
+is PyPI and crates.io. A toolchain from elsewhere comes with the host's config (`packages`, `environment`) or from
+[Shared files](#shared-files).
+
+```nix
+homelab.agentPool.internet.open = true;   # the whole internet, but still nothing private
+```
+
+What was refused: `journalctl -u tinyproxy`.
 
 ## Runs
 
