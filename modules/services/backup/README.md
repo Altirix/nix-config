@@ -32,6 +32,7 @@ backups on.
 | `balance` | databases `balance` and `finance`, `/var/lib/balance/files` (receipt photos) | `pg_dump` first, then the files |
 | a storage server | the files of each share with `offsite` ([shares README](../shares/README.md)). Immich's photos and database are in one ([immich README](../immich/README.md)), so its VM lists nothing | plain files. A service on a share puts its database dump there first, Immich at 01:00 |
 | `auth` | `/var/lib/kanidm/backups` | Kanidm's own nightly online backups (22:00, 7 kept), never the live database |
+| `vault` | `/var/lib/vaultwarden` (Vaultwarden: accounts, encrypted items, attachments, the key that signs sessions) | `db.sqlite3` copied with SQLite's backup API, then the files |
 | `dls` | `/var/lib/private/fastapi-dls` (the root certificate every guest's `license.rootCa` is a copy of, its key) | `db.sqlite` copied with SQLite's backup API |
 | `dev` | `/home/code/.t3/userdata` (T3 Code: threads, projects, paired devices) | its two SQLite databases copied with SQLite's backup API |
 | `llm` | `/var/lib/private/open-webui` (Open WebUI: accounts, chats, uploads) | `webui.db` copied with SQLite's backup API, then the files |
@@ -96,8 +97,8 @@ One restic repository per host, somewhere that isn't the lab: if the house burns
   config, which this module doesn't manage; rest-server or S3 are simpler.
 
 restic encrypts everything with the repository password before it leaves the host, the destination never sees
-the data. Lose the password and the backups are gone: keep every host's somewhere outside the lab too (a password
-manager).
+the data. Lose the password and the backups are gone: keep every host's somewhere outside the lab too. Vaultwarden alone
+is not outside: the password that opens its own backup must not be only in it ([vaultwarden README](../vaultwarden/README.md#when-the-lab-is-down)).
 
 ### 2. The secrets
 
@@ -161,8 +162,8 @@ The VMs only get out as their zone allows (`modules/networking/README.md`, Altir
 - **apps** (partdb, paperless, inventree, balance) and **agents** (mcp): a destination on the internet goes out like
   any other connection they make. One at home or in the lab is private, it needs a rule from the zone to that
   address and port only, ahead of `labs: nothing private`, e.g. `labs: apps back up`.
-- **shared** (auth, dls) opens nothing, not even the internet: it needs `labs: shared backs up`, from `10.100.0.10`
-  and `10.100.0.12` to the destination's address and port, TCP, nothing else, ahead of the zone's drop. That's the
+- **shared** (auth, dls, vault) opens nothing, not even the internet: it needs `labs: shared backs up`, from `10.100.0.10`,
+  `10.100.0.12` and `10.100.0.13` to the destination's address and port, TCP, nothing else, ahead of the zone's drop. That's the
   one way out a taken auth VM would have, so give it an append-only repository (above), and an address that only
   serves backups. With a destination by name, the rule names its address: keep it in step.
 - **mcp-sandbox** opens nothing, on purpose. Its backup needs a rule of its own above `labs: mcp-sandbox opens nothing`,
@@ -214,10 +215,11 @@ are there. `restic-offsite snapshots` lists what there is, `latest` or a snapsho
 | `balance`, Finance | `finance-api` | - | PostgreSQL `finance`. Its key for the provider keys is in sops, not in the backup |
 | `inventree` | `inventree-server inventree-qcluster` | `chown -R inventree:inventree /var/lib/inventree` | PostgreSQL `inventree` |
 | `auth` | `kanidm` | `chown -R kanidm:kanidm /var/lib/kanidm` | Kanidm |
+| `vault` | `vaultwarden` | `chown -R vaultwarden:vaultwarden /var/lib/vaultwarden` | SQLite |
 | `dls` | `fastapi-dls` | - (systemd does it) | SQLite |
 
 The checks `backup` (Part-DB) and `restore-paperless`, `restore-kanidm`, `restore-balance` run these steps, the last
-three from a lost machine onto a fresh one. The others are not tested.
+three from a lost machine onto a fresh one. `vaultwarden` runs them for `vault`. The others are not tested.
 
 - **PostgreSQL**: the dump makes the database again, so drop the one there first.
 
@@ -232,6 +234,7 @@ three from a lost machine onto a fresh one. The others are not tested.
 
 - **SQLite** (dls): copy the dump over the live database and drop its `-wal` and `-shm`. dls is a DynamicUser
   service: copy to `/var/lib/private/fastapi-dls/db.sqlite`, start it, its owner is set again.
+- **Vaultwarden** (vault): SQLite too, the commands are in its [README](../vaultwarden/README.md#backups).
 - **Kanidm** (auth): its own restore, from one of its online backups. The passwords, passkeys and ids of the people come
   back with it. Pick the newest file from the snapshot: a fresh install makes backups of its own there, at 22:00.
 

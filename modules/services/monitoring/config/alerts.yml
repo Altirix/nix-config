@@ -14,9 +14,10 @@ groups:
           summary: "Monitoring is working"
 
       # Hosts push their metrics: a host that is off or cut off goes quiet, it doesn't report up == 0. Stays
-      # firing for a day after the last sample, then the host is gone from the window.
+      # firing for a week after the last sample, then the host is gone from the window. A host that never reported is
+      # not seen here.
       - alert: HostNotReporting
-        expr: lag(up{job="node"}[1d]) > 300
+        expr: lag(up{job="node"}[7d]) > 300
         labels:
           severity: critical
         annotations:
@@ -31,7 +32,7 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: vmagent can't scrape {{ $labels.job }}"
 
-      # Failed services, timers' jobs (backups, ACME renewals), and a failed journal upload.
+      # Failed services and timers' jobs (backups, ACME renewals).
       - alert: SystemdUnitFailed
         expr: node_systemd_unit_state{state="failed"} == 1
         for: 5m
@@ -39,6 +40,19 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.instance }}: {{ $labels.name }} failed"
+
+      # systemd starts these again, so they never stay failed. Three separate 10 minutes with a restart in 6 hours:
+      # a reboot of the collector restarts every journal upload many times, but within minutes. Left out are consoles
+      # (every logout) and the CI runners (every job).
+      - alert: SystemdUnitRestarting
+        expr: |
+          count_over_time(
+            (increase(node_systemd_service_restart_total{name!~"(.*-)?getty(@.*)?\\.service|github-runner-.*"}[10m]) > 0)[6h:10m]
+          ) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.name }} keeps stopping, systemd starts it again"
 
       - alert: HostRebooted
         expr: time() - node_boot_time_seconds < 600
@@ -56,8 +70,11 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: the clock is off or not synchronised"
 
+      # Not the hypervisors: their ZFS cache counts as used here. HypervisorMemoryLow is theirs.
       - alert: MemoryLow
-        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+        expr: |
+          node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+            unless on (instance) up{job="incus"}
         for: 15m
         labels:
           severity: warning
@@ -291,6 +308,38 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.instance }}: Incus pool {{ $labels.pool }} is {{ $value | humanizePercentage }} full"
+
+  # The VMs may be given more memory than a hypervisor has (services/incus/README.md, Memory).
+  - name: hypervisor-memory
+    interval: 1m
+    rules:
+      # ZFS gives its cache back down to its minimum, which MemAvailable does not know.
+      - alert: HypervisorMemoryLow
+        expr: |
+          (
+            node_memory_MemAvailable_bytes
+              + on (instance) clamp_min(node_zfs_arc_size - node_zfs_arc_c_min, 0)
+          ) / on (instance) node_memory_MemTotal_bytes < 0.1
+            and on (instance) up{job="incus"}
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: its VMs leave {{ $value | humanizePercentage }} of memory available"
+
+      # The hypervisors have no swap: next, the kernel stops a VM.
+      - alert: HypervisorMemoryCritical
+        expr: |
+          (
+            node_memory_MemAvailable_bytes
+              + on (instance) clamp_min(node_zfs_arc_size - node_zfs_arc_c_min, 0)
+          ) / on (instance) node_memory_MemTotal_bytes < 0.05
+            and on (instance) up{job="incus"}
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value | humanizePercentage }} of memory available, stop or shrink a VM before the kernel stops one"
 
   - name: kernel
     interval: 1m

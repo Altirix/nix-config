@@ -91,6 +91,11 @@ in
       paperless = { description = "Documents"; icon = "/icons/paperless-ngx.svg"; };
       partdb = { description = "Parts"; icon = "/icons/part-db.svg"; };
       switchboard = { description = "Agent projects"; icon = "/icons/mdi-transit-connection-variant.svg"; group = "Tools"; };
+      vault = {
+        title = "Vault";
+        description = "Passwords";
+        icon = "/icons/vaultwarden.svg";
+      };
       status = {
         title = "Status";
         description = "Up or down, public";
@@ -251,6 +256,14 @@ in
       from = [ "dev" ];
       # A shell on dev, with the agents' accounts.
       sso = { title = "Code"; groups = [ "code_users" ]; };
+    };
+
+    # modules/services/vaultwarden. No Kanidm in front, the Bitwarden apps can't pass it: its own
+    # accounts, by invitation only.
+    vault = {
+      domains = [ "vault.peacocks.me" ];
+      https = true;
+      from = [ "vault" ];
     };
 
     # modules/services/partdb
