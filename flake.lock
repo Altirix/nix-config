@@ -291,11 +291,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798334513,
-        "narHash": "sha256-zvTtTKVddENe/Q1jwLdvjlqTAyD7cIURwZ+AMNCp6Bs=",
+        "lastModified": 1798336781,
+        "narHash": "sha256-/M8FNEQ6s9thF7Nxk7s5KuP5HUE+wL4oHgPz1lELU1c=",
         "owner": "Altirix",
         "repo": "planar",
-        "rev": "8fc5e1aad2d9a6f32be4015bc432020089a40e0a",
+        "rev": "a1a6d28687f8008f47fbea2b490b14d51126f0ea",
         "type": "github"
       },
       "original": {
