@@ -37,6 +37,7 @@ virtual/balance/           Balance, bill splitting without accounts (balance.pea
 virtual/ci-{1,2,3}/        GitHub Actions runners for private repos, one VM on each hypervisor, sized to it (see modules/services/ci-runner/README.md)
 virtual/ci-public/         the same for the public repos, their own branches only
 virtual/contexthole/       the dashboard of the ContextHole trap, closed in both directions (see modules/services/contexthole/README.md)
+virtual/agent-1/           coding agents of any project, through Switchboard (agents.peacocks.me, see modules/services/agent-pool/README.md)
 virtual/dev/               T3 Code and the coding agents (code.peacocks.me, behind Kanidm sign-in, see modules/services/code/README.md)
 virtual/dls/               FastAPI-DLS, licenses vGPU guests over labs (shared zone)
 virtual/github-mirror/     a copy of the GitHub repos, on the storage server (see modules/services/github-mirror/README.md)

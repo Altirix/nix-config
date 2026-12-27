@@ -15,6 +15,8 @@
     enable = true;
     gateway = "mcp-sandbox";
     secretsFile = ../../../secrets/switchboard-mcp-sandbox.yaml;
+    # The agent VM's repos, with deploy keys of their own.
+    others.agent-1.secretsFile = ../../../secrets/switchboard-agent-1.yaml;
   };
 
   # `profile`: the edge's profile that opens the server (hosts/edge/ionos-de/services.nix, mcpAuth).

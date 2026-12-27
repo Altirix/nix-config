@@ -14,6 +14,20 @@ memory and cores, by what they need at the time.
 | Network | Package registries only (`internet.hosts`), through a proxy. Nothing private: not the lab, nor the VM's own services |
 | End | After 24 hours without a call. Its work is saved first, its jobs end. An abandoned session keeps its place until then: end it in the portal |
 
+The VM is `agent-1` (`10.100.1.15`, agents zone).
+
+| Address | For |
+| --- | --- |
+| `https://agents.peacocks.me/sb/<project>/mcp` | The connector on claude.ai, one per project |
+| `https://switchboard-agents.peacocks.me/agent-1/` | The portal: projects, sessions, scopes |
+
+## Add a project
+
+1. In the portal, add a project of the kind `code` with the repo, `git@github.com:<owner>/<repo>.git`.
+2. Copy the deploy key from the project's page to the repo's deploy keys on GitHub, with write access.
+3. On the Scopes page, add your Kanidm id to the project's scope.
+4. On claude.ai, add a custom connector with the project's address and the OAuth client id `mcp-agents`, no secret.
+
 ## Work in a session
 
 1. `workspace_checkout` first: a new or an existing `agent/` branch. Without it, the session gets a new branch.
