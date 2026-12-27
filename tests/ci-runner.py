@@ -141,10 +141,12 @@ with subtest("a runner whose job was cancelled is taken back"):
     assert [runner["repo"] for runner in state()["runners"].values() if runner.get("removed")] == ["octocat/one"]
 
 with subtest("ci-control's key opens nothing else, and works from nowhere else"):
-    ssh = "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -i /etc/test-key"
+    ssh = "ssh -4 -o BatchMode=yes -o StrictHostKeyChecking=no -i /etc/test-key"
     assert json.loads(control.succeed(f"{ssh} ci-control@ci list"))["kept"] != []
     for command in ["id", "start short x octocat/one", "stop ../../etc", "'list; id'", ""]:
         control.fail(f"{ssh} ci-control@ci {command} < /dev/null")
+    # Another address of the same machine.
+    control.fail(f"{ssh.replace('-4', '-6')} ci-control@ci list")
     control.fail(f"{ssh} -W 127.0.0.1:8000 ci-control@ci < /dev/null")
     ci.fail("su -s /bin/sh ci-control -c 'systemctl --no-ask-password stop api.service'")
 
