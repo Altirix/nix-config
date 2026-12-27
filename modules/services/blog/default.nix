@@ -41,7 +41,12 @@ in
   config = lib.mkIf cfg.enable {
     services.caddy = {
       enable = true;
-      globalConfig = "default_bind 127.0.0.1";
+      # No admin port, so a change of the config restarts Caddy.
+      enableReload = false;
+      globalConfig = ''
+        default_bind 127.0.0.1
+        admin off
+      '';
       extraConfig = "import ${inputs.web}/config/Caddyfile";
     };
     # What config/Caddyfile takes from its environment.
