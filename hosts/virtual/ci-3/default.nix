@@ -1,11 +1,7 @@
-# The private repos' CI runners on andromeda, the hypervisor with the least memory free: only the smallest long test fits.
+# The CI VM on andromeda, sized to the memory that is free there.
 {
-  imports = [ ../ci-1/private-repos.nix ];
+  imports = [ ../ci-1/pool.nix ];
 
   homelab.vm = { cpus = 8; memory = "12GiB"; };
-
-  homelab.ciRunner = {
-    memory = "10G";
-    repos.sm2262en.long = "6G";
-  };
+  homelab.ciRunner.memory = 10;
 }

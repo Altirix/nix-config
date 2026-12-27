@@ -30,7 +30,8 @@ env:
 jobs:
   # Every host's system and every check evaluated without building: a host that no longer evaluates fails here.
   eval:
-    runs-on: ${{ vars.LAB_RUNNERS == 'on' && github.ref != 'refs/heads/main' && 'lab' || 'ubuntu-24.04' }}
+    # Never on the lab's: it needs more memory than a job has there.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,7 +43,6 @@ jobs:
       # Every host and check in one process takes about the 16 GB that the runner has. Without room it is shut down
       # halfway, and the log says nothing of memory.
       - name: Add swap
-        if: ${{ runner.environment == 'github-hosted' }}
         run: |
           sudo fallocate -l 12G /swapfile-eval
           sudo chmod 600 /swapfile-eval

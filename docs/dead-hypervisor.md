@@ -394,7 +394,8 @@ It is as old as the last copy.
 | `monitoring` | Changes made in Grafana by hand. Logs and metrics are in `ceph` | Attach the two volumes |
 | `mcp-web` | Nothing | |
 | `dls` | The root certificate that the vGPU guests trust | Give each guest the new certificate and a new token ([vgpu README](../modules/services/vgpu/README.md#guest)) |
-| `ci-1`, `ci-2`, `ci-3`, `ci-public` | The GitHub token | Put a token on it ([ci-runner README](../modules/services/ci-runner/README.md)) |
+| `ci-1`, `ci-2`, `ci-3` | What long CI tests kept to carry on from | Install it again, then remove its old host key on `ci-control` ([ci-control README](../modules/services/ci-control/README.md#when-a-job-waits)) |
+| `ci-control` | The GitHub token and its ssh key | Set it up again ([ci-control README](../modules/services/ci-control/README.md#set-up)) |
 | `github-mirror` | The GitHub token. It is on the storage server, and so are its copies | Put a token on it ([github-mirror README](../modules/services/github-mirror/README.md#set-up)) |
 | `dev` | T3 Code's threads, work that was not pushed, the agents' sign-ins | Set it up again ([code README](../modules/services/code/README.md)) |
 | `contexthole` | What the dashboard stored | Set it up again ([contexthole README](../modules/services/contexthole/README.md)) |

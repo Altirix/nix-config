@@ -1,12 +1,7 @@
-# The private repos' CI runners on centaurus, the hypervisor with the most memory free: two long tests at a time.
+# The CI VM on centaurus, sized to the memory that is free there.
 {
-  imports = [ ../ci-1/private-repos.nix ];
+  imports = [ ../ci-1/pool.nix ];
 
   homelab.vm = { cpus = 12; memory = "24GiB"; };
-
-  homelab.ciRunner = {
-    memory = "22G";
-    repos.ig5236.long = "10G";
-    repos.ys9205.long = "10G";
-  };
+  homelab.ciRunner.memory = 22;
 }

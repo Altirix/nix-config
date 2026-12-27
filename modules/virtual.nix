@@ -10,6 +10,7 @@
     ./services/mcp
     ./services/agent-pool
     ./services/balance
+    ./services/ci-control
     ./services/ci-runner
     ./services/contexthole
     ./services/finance
