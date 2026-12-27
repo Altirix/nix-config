@@ -4,7 +4,7 @@ self:
 # modules/services/monitoring as hosts/virtual/monitoring runs it, with one host sending to it: its journal and its
 # metrics arrive, a sender can only write, vmalert has its rules and Ceph's, Grafana takes its user from a front
 # door alone and has every dashboard, the site checks tell up from down, PostgreSQL reports and its exporter
-# reads no table, what fires reaches the phone's ntfy
+# reads no table, a broken ZFS mirror and disk raise their alerts, what fires reaches the phone's ntfy
 # topic, and the MCP server beside the logs reads them and nothing else.
 # `sender` stands in for the edge too: it is the one address grafana.proxies trusts, and it runs ntfy
 # (modules/services/ntfy) without the site in front.
@@ -100,6 +100,17 @@ in
           };
         };
         watchdog.enable = true;
+      };
+      # Disks as a hypervisor's: two for a ZFS mirror that the test breaks, and an NVMe one, which QEMU gives SMART.
+      homelab.monitoring.metrics = {
+        smart = true;
+        smartTypes."nvme-QEMU_NVMe_Ctrl_TESTNVME" = "nvme";
+      };
+      boot.supportedFilesystems = [ "zfs" ];
+      networking.hostId = "8425e349";
+      virtualisation = {
+        emptyDiskImages = [ 256 256 ];
+        qemu.options = [ "-drive if=none,id=nvme,format=raw,file=null-co://,file.size=64M" "-device nvme,drive=nvme,serial=TESTNVME" ];
       };
       # PostgreSQL as partdb, paperless, inventree and balance run it: the exporter comes with it (postgres.nix).
       services.postgresql.enable = true;

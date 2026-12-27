@@ -111,6 +111,15 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: zpool {{ $labels.zpool }} is {{ $labels.state }}"
 
+      # disks.nix. ZFS sets a disk aside only after many errors in a short time: a few leave the pool online. It counts
+      # until `zpool clear`, so this fires until then.
+      - alert: ZpoolDiskErrors
+        expr: homelab_zpool_disk_errors > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value }} {{ $labels.kind }} errors on {{ $labels.disk }} in zpool {{ $labels.zpool }}"
+
       # Hosts with homelab.monitoring.metrics.smart.
       - alert: SmartFailing
         expr: smartctl_device_smart_status != 1
@@ -127,6 +136,30 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.instance }}: {{ $labels.device }} reports a critical warning"
+
+      # disks.nix. Only a disk that did answer in the last 30 days: some USB bridges never pass SMART on.
+      - alert: SmartUnreadable
+        expr: homelab_disk_smart_readable == 0 and max_over_time(homelab_disk_smart_readable[30d]) == 1
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.model }} {{ $labels.serial }} no longer answers SMART"
+
+      # A count over the disk's life, so only what is new: it fires for a week after the last one.
+      - alert: NvmeMediaErrors
+        expr: homelab_disk_media_errors - min_over_time(homelab_disk_media_errors[7d]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $value }} new media errors on {{ $labels.model }} {{ $labels.serial }} in 7 days"
+
+      - alert: NvmeWornOut
+        expr: homelab_disk_wear_percent >= 90
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.model }} {{ $labels.serial }} has used {{ $value }}% of its rated writes"
 
   # The edge's site checks (probes.nix), target=<URL>.
   - name: sites

@@ -1,4 +1,5 @@
 import json
+import re
 import shlex
 import tempfile
 
@@ -445,6 +446,61 @@ with subtest("MCP and LLM: each panel's query and each MCP alert reads what the 
     assert down and len(down) < len(probed), (down, probed)
     assert query(exprs["McpProbeStale"]) == [], exprs
 
+with subtest("disks: ZFS' errors on one disk, a degraded pool, and a disk that no longer answers SMART"):
+    # The test runs the job itself, the timer would put its own values back.
+    sender.succeed("systemctl stop disk-metric.timer")
+    sender.succeed(
+        "zpool create tank mirror /dev/vdb /dev/vdc",
+        "dd if=/dev/urandom of=/tank/file bs=1M count=100 conv=fsync",
+        "systemctl start disk-metric.service",
+    )
+    metrics = "/var/lib/node-exporter-textfile/disks.prom"
+    body = sender.succeed(f"cat {metrics}")
+    assert 'homelab_zpool_disk_errors{zpool="tank",disk="vdc",kind="checksum"} 0' in body, body
+    assert re.search(r'homelab_disk_smart_readable{.*serial="TESTNVME"} 1', body), body
+    assert re.search(r'homelab_disk_media_errors{.*serial="TESTNVME"} 0', body), body
+    assert re.search(r'homelab_disk_wear_percent{.*serial="TESTNVME"} 0', body), body
+
+    rules = json.loads(collector.succeed("curl -sf http://127.0.0.1:8428/api/v1/rules"))
+    disk_rules = {r["name"]: r["query"] for g in rules["data"]["groups"] if g["name"] == "disks" for r in g["rules"]}
+
+    def finds(expr, label):
+        """Waits until the query answers with a series that has the label, name="value"."""
+        name, value = label.split("=")
+        collector.wait_until_succeeds(
+            f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={shlex.quote(expr)}"
+            f" | jq -e '.data.result[] | select(.metric.{name} == {value})'",
+            timeout=240,
+        )
+
+    finds("homelab_disk_smart_readable == 1", 'serial="TESTNVME"')
+    # smartctl_exporter has the disk twice: found by itself, and by its name in smartTypes.
+    finds("count by (serial_number) (smartctl_device) == 2", 'serial_number="TESTNVME"')
+    finds('node_zfs_zpool_state{state="online"} == 1', 'zpool="tank"')
+    for name in ("ZpoolDiskErrors", "SmartUnreadable", "NvmeMediaErrors", "NvmeWornOut"):
+        found = collector.succeed(
+            f"curl -sf http://127.0.0.1:8428/api/v1/query --data-urlencode query={shlex.quote(disk_rules[name])}"
+        )
+        assert json.loads(found)["data"]["result"] == [], (name, found)
+
+    # Half of one disk overwritten: the mirror repairs it from the other and counts the errors.
+    sender.succeed(
+        "dd if=/dev/urandom of=/dev/vdc bs=1M seek=16 count=128 conv=fsync,notrunc",
+        "zpool scrub -w tank",
+        "systemctl start disk-metric.service",
+    )
+    finds(disk_rules["ZpoolDiskErrors"], 'disk="vdc"')
+    # Then the disk is gone. The last subtest waits for the phone to hear of it.
+    sender.succeed("zpool offline tank vdc")
+    finds(disk_rules["ZpoolNotOnline"], 'state="degraded"')
+    # QEMU's disk can't fail SMART, so its series say it.
+    sender.succeed(
+        f"sed -i -E '/^homelab_disk_smart_readable/s/ 1$/ 0/; /^homelab_disk_media_errors/s/ 0$/ 3/;"
+        f" /^homelab_disk_wear_percent/s/ 0$/ 95/' {metrics}"
+    )
+    for name in ("SmartUnreadable", "NvmeMediaErrors", "NvmeWornOut"):
+        finds(disk_rules[name], 'serial="TESTNVME"')
+
 with subtest("Grafana's secret key is made once and kept"):
     key = collector.succeed("cat /var/lib/grafana/secret-key")
     assert len(key.strip()) == 64, key
@@ -459,3 +515,11 @@ with subtest("ntfy: vmalert's own alert, the failed unit, reaches the phone"):
         " | jq -e 'select(.title | test(\"Alert: SystemdUnitFailed\"))'",
         timeout=900,
     )
+
+with subtest("ntfy: the degraded pool and the disk with errors reach the phone"):
+    for name in ("ZpoolNotOnline", "ZpoolDiskErrors"):
+        sender.wait_until_succeeds(
+            f"curl -sf -u '{PHONE}' 'http://127.0.0.1:2586/alerts/json?poll=1&since=all'"
+            f" | jq -e 'select(.title | test(\"Alert: {name}\"))'",
+            timeout=900,
+        )
