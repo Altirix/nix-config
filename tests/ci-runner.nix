@@ -5,7 +5,7 @@
 # a runner that was there for another job. A job reaches nothing private and finds nothing of the last one. A deploy
 # leaves it running. The real GitHub is not covered.
 let
-  keys = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
+  keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
 
   listener = pkgs.writeShellApplication {
     name = "Runner.Listener";
