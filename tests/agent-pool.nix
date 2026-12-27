@@ -21,9 +21,10 @@ self:
 
       homelab.agentPool = {
         enable = true;
-        # The ones that the test leaves open: one of alpha, three of beta.
-        sessions.total = 4;
+        # The ones that the test leaves open: one of alpha, one of alpha2, five of beta.
+        sessions.total = 7;
         runs = { memory = 3; shortReserve = 1; longCores = 2; shortSeconds = 8; };
+        files.limit = 1;
         packages = [ pkgs.python3 ];
       };
 
@@ -43,7 +44,7 @@ self:
       boot.kernel.sysctl."vm.panic_on_oom" = lib.mkForce 0;
       virtualisation.memorySize = 4096;
       virtualisation.cores = 2;
-      virtualisation.diskSize = 4096;
+      virtualisation.diskSize = 8192;
     };
 
     client = {

@@ -46,7 +46,7 @@ machine.wait_for_unit("switchboard-gateway.service")
 machine.wait_for_unit("switchboard-runner.service")
 machine.wait_until_succeeds(
     "journalctl -u switchboard-gateway -o cat | grep -q '\"level\":\"INFO\",\"msg\":\"probe\",\"kind\":\"code\"'", timeout=600)
-for p in ["alpha", "beta"]:
+for p in ["alpha", "alpha2", "beta"]:
     add_project(p)
 
 try:
@@ -108,6 +108,34 @@ try:
             assert "exit code 0" not in text, text
         assert "alpha" not in out[0][0].replace("projects/alpha", ""), out[0][0]
         client.succeed(f"curl -fsS --max-time 5 http://{CLIENT_ADDRESS}/ -o /dev/null")
+
+    with subtest("sessions of one project share files, others don't see them"):
+        out = session("beta", [
+            shell("mkdir -p tools/bin && echo compiler > tools/bin/cc && ln -s cc tools/bin/gcc && agent-share put tools"),
+            shell("truncate -s 3G image && printf end >> image && agent-share put image drive.img && rm image"),
+            shell("agent-share put tools"),
+            shell("agent-share put tools ../escape; agent-share put tools/bin/cc .hidden"),
+            shell("head -c 1100M /dev/urandom > big; agent-run --mem 512M -- agent-share put big", 200),
+        ])
+        assert "shared as tools.tar" in out[0][0] and "shared as drive.img" in out[1][0]
+        assert "never changes" in out[2][0]
+        assert out[3][0].count("a name has letters") == 2
+        assert "over the 1.0G" in out[4][0]
+        out = session("beta", [
+            shell("agent-share get tools.tar && cat tools/bin/gcc"),
+            shell("agent-share get drive.img && stat -c '%s %b' drive.img && tail -c 3 drive.img"),
+            shell("head -c 600M /dev/urandom > one && agent-share put one && agent-share get tools.tar && sleep 1 && "
+                  "agent-share get drive.img && head -c 600M /dev/urandom > two && agent-share put two && agent-share list", 200),
+            shell("ls /var/lib/agent-files"),
+        ])
+        assert out[0][0].startswith("compiler\n")
+        size, blocks = out[1][0].split()[:2]
+        assert size == str(3 * GIB + 3) and int(blocks) < 10000 and "\nend\n" in out[1][0]
+        # The one used last stays, the one not used goes.
+        assert "drive.img" in out[2][0] and "two" in out[2][0] and "  one" not in out[2][0], out[2][0]
+        assert "exit code 0" not in out[3][0]
+        out = session("alpha2", [shell("agent-share list; agent-share get drive.img")])
+        assert "0.00G of 1G" in out[0][0] and "shares no drive.img" in out[0][0]
 
     with subtest("the scheduler may change a session's limits, and nothing else"):
         run = "runuser -u agent-runs -- systemctl --no-ask-password"

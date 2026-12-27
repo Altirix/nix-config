@@ -10,11 +10,12 @@ import asyncio
 import contextlib
 import json
 import os
-import re
 import socket
-import struct
+import subprocess
 import sys
 import time
+
+from caller import caller
 
 SHORT_WEIGHT = 1000
 CORE_WEIGHT = 20
@@ -41,20 +42,6 @@ async def systemctl(*args):
     if process.returncode:
         raise OSError(err.decode().strip())
     return out.decode()
-
-
-async def caller(connection):
-    """The unit and the project of the session at the other end."""
-    pid, _, _ = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    with open(f"/proc/{pid}/cgroup") as file:
-        found = re.fullmatch(r"0::/switchboard\.slice/(switchboard-[0-9a-z]{16}\.service)", file.read().strip())
-    if not found:
-        raise PermissionError("only a Switchboard session can ask for a run")
-    environment = await systemctl("show", "--property=Environment", "--value", "--", found[1])
-    project = re.search(r"(?:^|[ \"])SWITCHBOARD_PROJECT=([a-z0-9-]+)", environment)
-    if not project:
-        raise PermissionError("the session has no project")
-    return found[1], project[1]
 
 
 class Run:
@@ -184,7 +171,7 @@ async def serve(pool, reader, writer):
 
     gone = None
     try:
-        unit, project = await caller(writer.get_extra_info("socket"))
+        unit, project = await asyncio.to_thread(caller, writer.get_extra_info("socket"))
         request = json.loads(await asyncio.wait_for(reader.readline(), 10))
         if request.get("list"):
             await say(runs=pool.list(project))
@@ -213,7 +200,7 @@ async def serve(pool, reader, writer):
                 await gone
         finally:
             await pool.end(run)
-    except (PermissionError, FileNotFoundError) as error:
+    except (PermissionError, FileNotFoundError, subprocess.CalledProcessError) as error:
         await say(error=str(error))
     except (ValueError, KeyError, TypeError, AttributeError, TimeoutError):
         await say(error="not a request")
