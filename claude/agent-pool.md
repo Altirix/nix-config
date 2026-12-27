@@ -18,5 +18,4 @@
 
 - A real session from claude.ai: sign-in, a job of hours, the pull request from the session's branch.
 - Switchboard has no sign of a job that runs between two calls, so the idle limits are long (12 h, 2 h when others wait).
-- Files that sessions of a project share, such as toolchains and drive images: not built yet.
 - `relay.others`: its unit was only built, not run against a gateway.

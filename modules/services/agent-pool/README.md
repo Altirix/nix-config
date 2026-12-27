@@ -52,6 +52,25 @@ nothing else. A run stays in its session's unit, because Switchboard freezes tha
 A deploy leaves the service running. After a restart by hand, the memory that a session had then is free again when the
 session ends.
 
+## Shared files
+
+Sessions of one project share big files that can be made again, such as toolchains, drive images and save points.
+
+```sh
+agent-share list
+agent-share put .analysis/toolchains toolchains
+agent-share get toolchains.tar .analysis/toolchains
+```
+
+| Rule | Option |
+| --- | --- |
+| A project sees only its own files. `agent-files.service` hands them out over a socket, no session reaches the folder | |
+| A shared file never changes. A directory is one `.tar` | |
+| A full project loses its least recently used files | `files.limit`, 50 GiB for each project |
+| A file that nobody used goes when the project adds another | `files.idleDays`, 30 days |
+
+They are in `/var/lib/agent-files` and not in a backup.
+
 ## Sizes
 
 `sessions.total` × `sessions.memory` + `runs.memory` is what the sessions can use. Leave the VM about 2 GiB more. A

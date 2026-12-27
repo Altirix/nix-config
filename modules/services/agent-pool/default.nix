@@ -9,7 +9,46 @@ let
   gib = 1024 * 1024 * 1024;
 
   agentRun = pkgs.writers.writePython3Bin "agent-run" { flakeIgnore = [ "E501" "W503" ]; } (builtins.readFile ./scripts/agent-run.py);
+  agentShare = pkgs.writers.writePython3Bin "agent-share" { flakeIgnore = [ "E501" "W503" ]; } (builtins.readFile ./scripts/agent-share.py);
+  # What the services import (scripts/caller.py).
+  caller = pkgs.writeTextDir "caller.py" (builtins.readFile ./scripts/caller.py);
+  agentFiles = pkgs.writers.writePython3Bin "agent-files" { flakeIgnore = [ "E501" "W503" ]; } (builtins.readFile ./scripts/agent-files.py);
   agentRuns = pkgs.writers.writePython3Bin "agent-runs" { flakeIgnore = [ "E501" "W503" ]; } (builtins.readFile ./scripts/agent-runs.py);
+
+  # Where sessions reach a service: Switchboard's group of the sessions' units.
+  socketOf = path: {
+    wantedBy = [ "sockets.target" ];
+    socketConfig = {
+      ListenStream = path;
+      SocketMode = "0660";
+      SocketGroup = "switchboard-units";
+    };
+  };
+  sandbox = {
+    Restart = "on-failure";
+    ProtectSystem = "strict";
+    ProtectHome = true;
+    PrivateTmp = true;
+    PrivateDevices = true;
+    PrivateNetwork = true;
+    RestrictAddressFamilies = [ "AF_UNIX" ];
+    NoNewPrivileges = true;
+    CapabilityBoundingSet = "";
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectHostname = true;
+    RestrictNamespaces = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    SystemCallArchitectures = "native";
+    SystemCallFilter = [ "@system-service" "~@privileged" "~@resources" ];
+    UMask = "0077";
+  };
 in
 {
   imports = [ ../switchboard ];
@@ -54,6 +93,19 @@ in
       };
     };
 
+    files = {
+      limit = mkOption {
+        type = types.ints.positive;
+        default = 50;
+        description = "GiB of files that the sessions of one project can share. The least recently used go first.";
+      };
+      idleDays = mkOption {
+        type = types.ints.positive;
+        default = 30;
+        description = "Days without use after which a shared file is removed, when the project adds another.";
+      };
+    };
+
     packages = mkOption {
       type = types.listOf types.package;
       default = [ ];
@@ -86,6 +138,7 @@ in
             HOME = "{home}";
             PATH = lib.makeBinPath (with pkgs; [
               agentRun
+              agentShare
               bash
               coreutils
               curl
@@ -141,28 +194,17 @@ in
       enable = true;
       extraConfig = builtins.readFile ./config/runs.rules;
     };
-    users.users.agent-runs = {
-      isSystemUser = true;
-      group = "agent-runs";
-    };
-    users.groups.agent-runs = { };
+    users.users = lib.genAttrs [ "agent-runs" "agent-files" ] (name: { isSystemUser = true; group = name; });
+    users.groups = lib.genAttrs [ "agent-runs" "agent-files" ] (_: { });
 
-    systemd.sockets.agent-runs = {
-      description = "Where sessions ask for a run";
-      wantedBy = [ "sockets.target" ];
-      socketConfig = {
-        ListenStream = "/run/agent-runs.sock";
-        SocketMode = "0660";
-        # Switchboard's group of the sessions' units.
-        SocketGroup = "switchboard-units";
-      };
-    };
+    systemd.sockets.agent-runs = socketOf "/run/agent-runs.sock" // { description = "Where sessions ask for a run"; };
     systemd.services.agent-runs = {
       description = "Shares memory and cores between the sessions' runs";
       # It counts what sessions hold already when it starts again, but their runs' memory comes back only as each session
       # ends. So a deploy leaves it running.
       restartIfChanged = false;
       environment = {
+        PYTHONPATH = "${caller}";
         AGENT_RUNS_SESSION = toString cfg.sessions.memory;
         AGENT_RUNS_MEMORY = toString cfg.runs.memory;
         AGENT_RUNS_RESERVE = toString cfg.runs.shortReserve;
@@ -170,33 +212,32 @@ in
         AGENT_RUNS_SHORT_SECONDS = toString cfg.runs.shortSeconds;
       };
       path = lib.mkForce [ config.systemd.package ];
-      serviceConfig = {
+      serviceConfig = sandbox // {
         ExecStart = lib.getExe agentRuns;
         User = "agent-runs";
         Group = "agent-runs";
-        Restart = "on-failure";
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        PrivateTmp = true;
-        PrivateDevices = true;
-        PrivateNetwork = true;
-        RestrictAddressFamilies = [ "AF_UNIX" ];
-        NoNewPrivileges = true;
-        CapabilityBoundingSet = "";
-        ProtectKernelTunables = true;
-        ProtectKernelModules = true;
-        ProtectKernelLogs = true;
-        ProtectControlGroups = true;
-        ProtectClock = true;
-        ProtectHostname = true;
-        RestrictNamespaces = true;
-        RestrictRealtime = true;
-        RestrictSUIDSGID = true;
-        LockPersonality = true;
-        MemoryDenyWriteExecute = true;
-        SystemCallArchitectures = "native";
-        SystemCallFilter = [ "@system-service" "~@privileged" "~@resources" ];
-        UMask = "0077";
+      };
+    };
+
+    systemd.sockets.agent-files = socketOf "/run/agent-files.sock" // { description = "Where sessions share files"; };
+    systemd.services.agent-files = {
+      description = "Keeps the files that sessions of a project share";
+      environment = {
+        PYTHONPATH = "${caller}";
+        AGENT_FILES_LIMIT = toString cfg.files.limit;
+        AGENT_FILES_IDLE_DAYS = toString cfg.files.idleDays;
+      };
+      path = lib.mkForce [ config.systemd.package ];
+      serviceConfig = sandbox // {
+        ExecStart = lib.getExe agentFiles;
+        User = "agent-files";
+        Group = "agent-files";
+        StateDirectory = "agent-files";
+        StateDirectoryMode = "0700";
+        # What a crash left of a file that was being added.
+        ExecStartPre = "${pkgs.coreutils}/bin/rm -rf /var/lib/agent-files/incoming";
+        # The page cache of big copies counts too, and goes back first.
+        MemoryMax = "1G";
       };
     };
   };
