@@ -49,6 +49,15 @@ def busy(unit):
     return False
 
 
+def memory(unit):
+    """Bytes that a job holds, without the files that the kernel only caches."""
+    try:
+        lines = (SLICE / unit / "memory.stat").read_text().splitlines()
+    except OSError:
+        return 0
+    return sum(int(line.split()[1]) for line in lines if line.startswith(("anon ", "shmem ")))
+
+
 def list_jobs():
     units = loaded()
     jobs = []
@@ -59,7 +68,7 @@ def list_jobs():
             continue
         unit = f"ci-job-{job['size']}@{folder.name}.service"
         if unit in units:
-            job["busy"] = busy(unit)
+            job |= {"busy": busy(unit), "memory": memory(unit)}
             jobs.append(job)
         elif time.time() - job["started"] > 30:
             shutil.rmtree(folder, ignore_errors=True)

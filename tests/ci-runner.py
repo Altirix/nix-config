@@ -35,6 +35,10 @@ def wait_for(machine, unit, line):
     machine.wait_until_succeeds(f"journalctl -u '{unit}' -o cat | grep -F {shlex.quote(line)}", timeout=600)
 
 
+# As ci-control does, with its key.
+ssh = "ssh -4 -o BatchMode=yes -o StrictHostKeyChecking=no -i /etc/test-key"
+
+
 def done(number):
     wait_for(ci, "ci-job-*", f"job {number}: done")
 
@@ -129,6 +133,8 @@ with subtest("a deploy leaves a running job alone, the next one has the new conf
     wait_for(ci, "ci-job-*", f"job {waiting}: a step runs")
     unit = ci.succeed("systemctl list-units --plain --no-legend 'ci-job-*' | awk '{print $1}'").strip()
     pid = ci.get_unit_property(unit, "MainPID")
+    listed = json.loads(control.succeed(f"{ssh} ci-control@ci list"))["jobs"]
+    assert [(job["repo"], job["busy"], job["memory"] > 0) for job in listed] == [("octocat/two", True, True)], listed
     ci.succeed("/run/current-system/specialisation/changed/bin/switch-to-configuration test")
     assert ci.get_unit_property(unit, "MainPID") == pid
     # Not for a runner: it only ends the wait.
@@ -141,7 +147,6 @@ with subtest("a runner whose job was cancelled is taken back"):
     assert [runner["repo"] for runner in state()["runners"].values() if runner.get("removed")] == ["octocat/one"]
 
 with subtest("ci-control's key opens nothing else, and works from nowhere else"):
-    ssh = "ssh -4 -o BatchMode=yes -o StrictHostKeyChecking=no -i /etc/test-key"
     assert json.loads(control.succeed(f"{ssh} ci-control@ci list"))["kept"] != []
     for command in ["id", "start short x octocat/one", "stop ../../etc", "'list; id'", ""]:
         control.fail(f"{ssh} ci-control@ci {command} < /dev/null")
