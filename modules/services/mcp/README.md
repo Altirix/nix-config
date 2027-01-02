@@ -217,6 +217,7 @@ repo, so they call the tools from the shell, with `scripts/mcp-client.py` (Pytho
    This project's MCP tools are on a remote server. Reach them with the shell command mcp-client:
    mcp-client tools, mcp-client tools <tool> for its arguments, mcp-client call <tool> '<json>'.
    The server has its own working copy of the repo, not this clone. Save work there with workspace_save.
+   All calls share one session. When the work is done, run mcp-client end: a project has only 3 sessions.
    ```
 
 3. In the portal, on the scope's page: "Sign-in only" off and no sign-in users. Then remove the connector, if there is one.

@@ -4,7 +4,7 @@
 mcp-client tools                          lists the tools
 mcp-client tools <tool>                   one tool: its description and arguments
 mcp-client call <tool> ['<json>' | -]     calls it with a JSON object, `-` reads that from stdin
-mcp-client end                            ends the session
+mcp-client end                            ends the session, so that another one can have its place
 
 The endpoint is $MCP_URL, else the line in /etc/mcp-client.url. The calls share one session, so a tool sees what the one
 before it did. Text goes to stdout. Images and other files are saved in $MCP_FILES (/tmp/mcp-files), and their paths are
@@ -36,6 +36,10 @@ HINTS = {
     403: "The key's scope does not hold this project.",
     429: "Too many requests. Wait a minute.",
 }
+# Switchboard's code for a project with all its sessions in use, and what it does then.
+SESSION_LIMIT = -32005
+FULL = ("All sessions of this project are in use, nothing ran. A new one takes the place of one that was idle for 5"
+        " minutes, so try again then. Retrying sooner doesn't help.")
 
 
 class Failed(Exception):
@@ -102,8 +106,12 @@ class Client:
             with opener.open(request, timeout=TIMEOUT) as response:
                 return self.answer(response, message), response.headers.get("Mcp-Session-Id")
         except urllib.error.HTTPError as e:
-            text = e.read(2000).decode(errors="replace").strip()
-            raise Failed(f"HTTP {e.code} from {self.url}\n{HINTS.get(e.code, '')}\n{text}".strip(), e.code) from e
+            text, code = e.read(65536).decode(errors="replace").strip(), None
+            with contextlib.suppress(ValueError, KeyError, TypeError):
+                error = json.loads(text)["error"]
+                text, code = error["message"], error["code"]
+            hint = FULL if code == SESSION_LIMIT else HINTS.get(e.code, "")
+            raise Failed("\n".join(x for x in (f"HTTP {e.code} from {self.url}", hint, text[:2000]) if x), e.code) from e
         except (OSError, ValueError) as e:
             raise Failed(f"no answer from {self.url}: {e}") from e
 
@@ -126,10 +134,11 @@ class Client:
         answer, sid = self.send({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": params})
         result = self.result(answer)
         session = {"id": sid, "version": result.get("protocolVersion", VERSION)}
-        self.send({"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+        # Saved first: a session that the next call doesn't know of would hold one of the project's few places.
         fresh = self.state.with_suffix(".new")
         fresh.write_text(json.dumps(session))
         fresh.replace(self.state)
+        self.send({"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
         if result.get("instructions"):
             print(result["instructions"], file=sys.stderr)
         return session

@@ -10,7 +10,7 @@ import threading
 
 PNG = b"\x89PNG stand-in"
 sessions, calls = set(), []
-answers = {"status": None}
+answers = {"status": None, "full": False}
 
 
 class Server(http.server.BaseHTTPRequestHandler):
@@ -32,6 +32,9 @@ class Server(http.server.BaseHTTPRequestHandler):
         m = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if answers["status"]:
             return self.reply(answers["status"], b"refused", Location="/elsewhere")
+        if m["method"] == "initialize" and answers["full"]:
+            error = {"code": -32005, "message": "the project has 3 of 3 sessions: a, b, c"}
+            return self.reply(503, json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": error}).encode())
         if m["method"] == "initialize":
             sid = f"s{len(calls)}"
             calls.append(sid)
@@ -110,6 +113,14 @@ assert out == "streamed\n" and "new one" in err and len(calls) == 2
 run("end")
 assert not sessions
 run("end")
+
+# No session free: it says so with the server's reason, and the next call starts one.
+answers["full"] = True
+err = run("tools", code=2)[1]
+assert "5 minutes" in err and "a, b, c" in err, err
+answers["full"] = False
+run("tools")
+assert len(sessions) == 1
 
 # A refusal says what to look at, and a redirect is not followed.
 for status, text in ((401, "network secret"), (403, "scope"), (302, "HTTP 302")):

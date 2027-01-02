@@ -135,7 +135,7 @@ before the push, or on a branch against where it left `main`.
 | `vaultwarden` | Vaultwarden behind the edge's site: only the edge reaches its port, no account without an invitation and each one good once, a saved item comes back after a restore as its README says |
 | `storage` | a storage server: the shares' datasets and snapshots, an Incus of its own that gives a VM its shares and no other directory, a power cut, a missing pool |
 | `ci-control` | which CI job goes to which VM and which goes first, which jobs count as outside code |
-| `mcp-client` | the MCP client for cloud sessions: one session for all its calls and a new one when it ended, event streams, images and files, what it says when it is refused |
+| `mcp-client` | the MCP client for cloud sessions: one session for all its calls and a new one when it ended, event streams, images and files, what it says when it is refused or no session is free |
 | `ci-runner` | the CI controller and a CI VM against a stand-in for GitHub: a waiting job of any repo gets a runner, a fork's job gets none and is stopped before its first step if it meets one, a job reaches nothing private, the next one starts clean, a deploy leaves it running |
 | `github-mirror` | the copy of the GitHub repos against a stand-in for GitHub: a force push, a deleted branch or repo loses nothing, one broken repo does not stop the others, nothing is written without the share |
 | `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address; Finance beside it: neither reaches the other's database, port or keys, nor Caddy's admin port or a private address |
