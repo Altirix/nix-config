@@ -120,16 +120,17 @@ values: it would stop the dashboard.
 
 ## Set up the dashboard
 
-1. Add the trap zone to the router, in Altirix/Mikrotik. `homelab-router` writes the third, not the
-   others.
+1. Give the trap zone its rules on the router:
 
-   | From | To | Rule |
-   |---|---|---|
-   | home | `10.100.4.0/24`, TCP 22 | accept |
-   | `10.100.4.0/24` | the router, UDP 123 | accept |
-   | `10.100.0.11` | `10.100.4.10`, TCP 9100 | accept, for the alerts |
-   | `10.100.4.0/24` | the trap's address, TCP 52022 | accept, when there is a trap |
-   | `10.100.4.0/24` | everything else | drop |
+   | From | To | Rule | Made by |
+   |---|---|---|---|
+   | home | `10.100.4.0/24`, TCP 22 | accept | there, `labs: home ssh, rdp` |
+   | `10.100.4.0/24` | the router, UDP 123 | accept | there, `labs: time from the router` |
+   | `10.100.0.11` | `10.100.4.10`, TCP 9100 | accept, for the alerts | `homelab-router apply` |
+   | `10.100.4.0/24` | the trap's address, TCP 52022 | accept, when there is a trap | a patch in Altirix/Mikrotik |
+   | `10.100.4.0/24` | everything else | drop | a patch in Altirix/Mikrotik |
+
+   The last two go above `labs: logs in`. That rule and `labs: dls in` let every zone reach monitoring and dls.
 
 2. Deploy the hypervisors, one for each run. Install the VM ([hosts/README.md](../../../hosts/README.md#add-a-vm)).
    Run `homelab-router apply` for its name.
@@ -154,7 +155,8 @@ What somebody with root can still do:
 - Send hostile text to the dashboard. It treats the log as hostile, and its machine reaches only the trap.
 - Answer visitors as they like, from the trap's address. That includes malware or phishing on the open ports.
 - Use the processor and the disk.
-- See the public address that the dashboard fetches the log from. That is the lab's address.
+- See the public address that the dashboard fetches the log from. That is the edge's (`ionos-de`), not the home's: labs
+  goes out through its tunnel.
 - Read the names in ContextHole's program. They lead to its public repository.
 - On Oracle: read the server's metadata, ask Oracle's clock and DNS server at `169.254.169.254`, and list the names
   of the account's compartments. Oracle's firewall does not cover `169.254.0.0/16`. DNS questions can carry data out
@@ -168,6 +170,10 @@ The steps are for Oracle's free AMD server (`VM.Standard.E2.1.Micro`: a share of
 install, the update and the reboot ran on a test VM with 1 GB. Nobody has run them at Oracle yet. Another
 provider works the same way if it has a firewall outside the server that can block outbound traffic. Ask the provider
 first if it allows honeypots.
+
+Oracle may take back an Always Free server that it finds idle: for 7 days, the processor and the network are each under
+20% for the 95th percentile. A quiet trap is idle by that rule
+([Always Free Resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)).
 
 ### 1. The keys and the host
 
@@ -249,7 +255,8 @@ nixos-anywhere --flake .#trap --build-on local --no-disko-deps --no-substitute-o
 Do it in this order.
 
 1. Delete **every** outbound rule of the security list.
-2. Let in TCP 52022 from your own address and from the lab's. Remove TCP 22 from your own address.
+2. Let in TCP 52022 from your own address and from the public address of `ionos-de`, which the dashboard's connection
+   comes from. Remove TCP 22 from your own address.
    Away from home the laptop has another address, let that in for as long as you need it.
 3. Put this in `~/.ssh/config` on both devices:
 
