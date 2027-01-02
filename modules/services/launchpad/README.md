@@ -20,7 +20,8 @@ Two hosts are not deployed from the page, and it does not ask them what they run
 | `launchpad` | It would restart the page in the middle of its run. Deploy it from the WSL box, while no run is on. |
 | `contexthole` | Its values are in a private flake. A deploy from this repository would stop the dashboard. |
 
-A deploy from the WSL box and one from the page do not know of each other.
+The page and the WSL box can't deploy one host at the same time: `homelab-deploy` locks it for both. `nixos-rebuild` does
+not look at the lock.
 
 ## What it can reach
 
@@ -33,6 +34,8 @@ of its own.
 | The VM's firewall takes the port from the edge alone, and the service checks the address again | Other VMs that name themselves in a header |
 | A change needs the page's own `Origin` | Other sites in your browser |
 | The key is in sops, for this VM alone | Reading it from the repository |
+| The page takes a host only with its key in `modules/system/deploy/host-keys.json` | Another machine that answers in its place |
+| The router opens ssh from this VM to the hosts it deploys, to nothing else in the lab | The rest of management and the home |
 
 Whoever takes over the edge or this VM can deploy to every host. The VM trusts CI's cache, as the WSL box does
 ([cache](../cache/README.md)).
@@ -70,7 +73,16 @@ Making new VMs from the page (`services.launchpad.newVMs`) is off. It needs a Gi
    rm ~/launchpad-key
    ```
 
-3. Let the VM reach the hypervisors and the edge, on the router. `homelab-router` makes the rules to the VMs and from the
+3. Pin the hosts' keys, from the ones that the WSL box knows. A host without its key there shows as unreachable. Look at
+   the change and commit it:
+
+   ```sh
+   homelab-deploy host-keys > /tmp/host-keys.json
+   mv /tmp/host-keys.json modules/system/deploy/host-keys.json
+   git diff modules/system/deploy
+   ```
+
+4. Let the VM reach the hypervisors and the edge, on the router. `homelab-router` makes the rules to the VMs and from the
    edge, not these. Home's ssh, the time, the logs and the internet are open to every zone already.
 
    ```routeros
@@ -78,7 +90,6 @@ Making new VMs from the page (`services.launchpad.newVMs`) is off. It needs a Gi
    /ip firewall filter add chain=forward action=accept connection-state=new protocol=tcp dst-port=22 src-address=10.100.5.10 dst-address=10.0.0.1 comment="labs: deploy to the edge" place-before=[find comment="labs: nothing private"]
    ```
 
-4. Point `launchpad.peacocks.me`'s A record at ionos-de.
 5. Deploy the hypervisors, one per run, so they pin `10.100.5.10` and take the page's key. Install the VM
    ([hosts/README.md](../../../hosts/README.md#add-a-vm)) with `--extra-files ~/launchpad-vm`, then:
 
