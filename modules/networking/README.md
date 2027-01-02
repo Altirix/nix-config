@@ -13,12 +13,12 @@ Incus project ([incus README](../services/incus/README.md#projects)), a new zone
 | Range | Zone | For |
 |---|---|---|
 | `10.100.0.0/24` | shared | the router (`10.100.0.1`), what every VM may reach on its ports, and what must not reach out: auth `.10`, monitoring `.11`, dls `.12`, vault `.13`. They open nothing themselves |
-| `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp-data `.11`, mcp-sandbox `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md), fw-ig5236 `.15` (modules/services/agent-host/README.md), agent-store `.16` (modules/services/agent-share/README.md) |
+| `10.100.1.0/24` | agents | MCP and agent VMs, untrusted: mcp-data `.11`, mcp-sandbox `.12`, mcp-web `.13` (modules/services/mcp/README.md), dev `.14` (modules/services/code/README.md) |
 | `10.100.2.0/24` | apps | everything else serving something: partdb `.10`, paperless `.11`, inventree `.12`, balance `.14`, llm `.15`, github-mirror `.21` |
 | `10.100.3.0/24` | work | VMs you work in (Windows, vGPU guests, dev boxes), home reaches every port |
 | `10.100.4.0/24` | trap | the dashboard of the ContextHole trap: contexthole `.10`. Home reaches it on ssh, it reaches the trap's ssh and its time, monitoring reads its port 9100 (modules/services/contexthole/README.md) |
 | `10.100.5.0/24` | | free, planned for a deployment VM |
-| `10.100.6.0/24` | ci | GitHub Actions runners: ci-1 `.10`, ci-2 `.11`, ci-public `.12`, ci-3 `.13`. The internet and nothing private, home reaches them on ssh (modules/services/ci-runner/README.md) |
+| `10.100.6.0/24` | ci | GitHub Actions jobs: ci-1 `.10`, ci-2 `.11`, ci-3 `.13`, and ci-control `.12`, which reaches their ssh. The internet and nothing private, home reaches them on ssh (modules/services/ci-runner/README.md) |
 | `10.100.7.0/24`-`10.100.254.0/24` | | free, e.g. Kubernetes nodes |
 | `10.100.255.0/24` | | unused: the router's old DHCP pool, nothing on labs can take a lease (below) |
 

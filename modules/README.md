@@ -34,8 +34,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          web/ (nginx: static or proxied sites, sites `from` what other hosts publish, optional ACME, Kanidm sign-in,
                          MCP auth with Kanidm tokens or Switchboard scope keys), klipper/ (Klipper, Moonraker and Mainsail, metrics, webcam),
                          vgpu/ (NVIDIA vGPU: host.nix on compute, guest.nix on virtual, releases.nix pins both)
-                         agent-host/ (Claude Code Remote Control: a server per repo, a worktree per session, limits for their runs),
-                         agent-share/ (big generated files between the agent VMs over NFS, read-only once added),
+                         agent-pool/ (agents of any project behind Switchboard, memory and cores shared between their runs),
                          mcp/ (MCP servers for agents, one sandboxed unit each, servers/: presets, REA, KiCad and the playwrights behind Switchboard;
                          what nixpkgs lacks is built in Altirix/nix-packages), sso/ (Kanidm server + the gateway in front of it),
                          switchboard/ (Switchboard: one MCP address per project, a session each, projects in its portal),
@@ -47,9 +46,10 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          balance/ (Balance, bill splitting: Altirix/nix-packages' module behind the edge),
                          contexthole/ (the dashboard of the trap: Altirix/nix-packages' module, locked down),
                          finance/ (Finance, investments over time: the same, on Balance's VM),
+                         isolate/ (keeps apps apart that share a VM, its Caddy and its PostgreSQL),
                          bifrost/ (Bifrost LLM gateway with a virtual key per client), open-webui/ (chat on top of it),
                          code/ (T3 Code and the coding agents),
-                         ci-runner/ (GitHub Actions runners),
+                         ci-runner/ (a VM that runs GitHub Actions jobs), ci-control/ (hands them out),
                          github-mirror/ (a copy of the GitHub repos, read over ssh),
                          cache/ (attic binary cache, CI's, on the edge), ntfy/ (push to the phone, on the edge),
                          status/ (the public status page, Gatus, on the edge),
@@ -67,7 +67,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
 Details: [networking/README.md](networking/README.md), [system/agents/README.md](system/agents/README.md), [disks/README.md](disks/README.md),
 [desktop/README.md](desktop/README.md),
 [hardware/chromebook/README.md](hardware/chromebook/README.md), and a README in each of `services/`
-[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [ci-runner](services/ci-runner/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
+[backup](services/backup/README.md), [balance](services/balance/README.md), [bifrost](services/bifrost/README.md), [blog](services/blog/README.md), [cache](services/cache/README.md), [ci-control](services/ci-control/README.md), [ci-runner](services/ci-runner/README.md), [code](services/code/README.md), [contexthole](services/contexthole/README.md), [finance](services/finance/README.md),
 [github-mirror](services/github-mirror/README.md), [incus](services/incus/README.md),
-[inventree](services/inventree/README.md), [klipper](services/klipper/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
+[inventree](services/inventree/README.md), [isolate](services/isolate/README.md), [klipper](services/klipper/README.md), [mcp](services/mcp/README.md), [monitoring](services/monitoring/README.md),
 [ntfy](services/ntfy/README.md), [vulnerabilities](services/vulnerabilities/README.md), [status](services/status/README.md), [home](services/home/README.md), [immich](services/immich/README.md), [paperless](services/paperless/README.md), [shares](services/shares/README.md), [partdb](services/partdb/README.md), [sso](services/sso/README.md), [switchboard](services/switchboard/README.md), [vaultwarden](services/vaultwarden/README.md).

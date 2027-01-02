@@ -15,11 +15,11 @@ in the VM's `networking.nix` decides it, `zones` in `modules/compute.nix` has th
 | Project | Zone | VMs |
 |---|---|---|
 | `internal` | `10.100.0` shared | auth, vault, monitoring, dls |
-| `agents` | `10.100.1` | mcp-data, mcp-sandbox, mcp-web, dev, fw-ig5236, agent-store |
+| `agents` | `10.100.1` | mcp-data, mcp-sandbox, mcp-web, dev |
 | `web` | `10.100.2` apps | balance, inventree, llm, paperless, partdb |
 | `work` | `10.100.3` | Windows-11 |
 | `trap` | `10.100.4` | contexthole |
-| `ci` | `10.100.6` | the CI runners |
+| `ci` | `10.100.6` | ci-1, ci-2, ci-3, ci-control |
 
 `incus` only looks at one project, `default` if you name none, and no VM belongs in that one:
 
@@ -224,7 +224,7 @@ the `default` profile (`labs.nix`), on the hypervisors and on the storage server
 |---|---|
 | Name | `daily-<date>` |
 | Kept | 7 days. One made by hand stays until you delete it |
-| Left out | VMs with `homelab.vm.snapshots = false`: `mcp-sandbox` (reset from its own `clean`), `ci-1`, `ci-2`, `ci-3`, `ci-public` |
+| Left out | VMs with `homelab.vm.snapshots = false`: `mcp-sandbox` (reset from its own `clean`), `ci-1`, `ci-2`, `ci-3` |
 | Alerts | `SnapshotStale`, `IncusPoolFilling`, `IncusPoolFull` ([monitoring README](../monitoring/README.md#alerts)) |
 
 - A snapshot is on the same disks as the VM. It is not a backup ([backup README](../backup/README.md)).

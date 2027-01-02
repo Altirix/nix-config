@@ -8,9 +8,9 @@
     ./networking/labs-mesh.nix
     ./services/vgpu/guest.nix
     ./services/mcp
-    ./services/agent-host
-    ./services/agent-share
+    ./services/agent-pool
     ./services/balance
+    ./services/ci-control
     ./services/ci-runner
     ./services/contexthole
     ./services/finance

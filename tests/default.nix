@@ -30,9 +30,11 @@ in
   memory = vmTest (import ./memory.nix self);
   snapshots = vmTest (import ./snapshots.nix self);
   projects = vmTest (import ./projects.nix self);
+  ci-control = pkgs.runCommand "ci-control-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+    python3 ${./ci-control.py} ${../modules/services/ci-control/scripts/ci-control.py} > "$out"
+  '';
   ci-runner = vmTest ./ci-runner.nix;
-  agent-host = vmTest ./agent-host.nix;
-  agent-share = vmTest ./agent-share.nix;
+  agent-pool = vmTest (import ./agent-pool.nix self);
   vaultwarden = vmTest (import ./vaultwarden.nix self);
   github-mirror = vmTest ./github-mirror.nix;
   storage = vmTest (import ./storage.nix self);

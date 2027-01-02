@@ -1,0 +1,10 @@
+# Sessions reach the proxy on loopback and nothing outside, no DNS either: names are an open door too. The proxy itself
+# reaches no private address, whatever a name says.
+chain output {
+  type filter hook output priority filter; policy accept;
+  meta skuid "@session@" oifname "lo" accept
+  meta skuid "@session@" reject
+  meta skuid "@proxy@" oifname "lo" ct state established,related accept
+  meta skuid "@proxy@" ip daddr { @private4@ } reject
+  meta skuid "@proxy@" ip6 daddr { @private6@ } reject
+}

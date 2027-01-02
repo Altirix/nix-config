@@ -49,9 +49,9 @@ claude/        their working notes, not for humans
 | [modules/services/bifrost/README.md](modules/services/bifrost/README.md) | Bifrost, one API for every model provider |
 | [modules/system/agents/README.md](modules/system/agents/README.md) | Claude Code on dev: agent-config hook, skills, delegate-mcp |
 | [modules/services/open-webui/README.md](modules/services/open-webui/README.md) | Open WebUI, chat in the browser |
-| [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the lab's GitHub Actions runners: which repos, what keeps a fork's code out, set up, what a workflow says |
-| [modules/services/agent-host/README.md](modules/services/agent-host/README.md) | agent sessions on lab VMs for any repo, steered from claude.ai, with limits for their runs |
-| [modules/services/agent-share/README.md](modules/services/agent-share/README.md) | the share for the big files that agents generate, a part for each project |
+| [modules/services/ci-control/README.md](modules/services/ci-control/README.md) | hands GitHub's waiting jobs to the CI VMs: its token, set up, why a job waits |
+| [modules/services/ci-runner/README.md](modules/services/ci-runner/README.md) | the CI VMs, one pool for all repos: job sizes, what keeps outside code out, what repos share, what a workflow says |
+| [modules/services/agent-pool/README.md](modules/services/agent-pool/README.md) | VMs where agents of any project work: a checkout per session, no key, memory and cores shared between their runs |
 | [modules/services/github-mirror/README.md](modules/services/github-mirror/README.md) | the copy of the GitHub repos: what it keeps, setting it up, getting a repo back |
 | [modules/services/code/README.md](modules/services/code/README.md) | T3 Code and the coding agents on dev |
 | [modules/services/vaultwarden/README.md](modules/services/vaultwarden/README.md) | Vaultwarden, passwords: what protects it, set up, what works when the lab is down |
@@ -93,7 +93,7 @@ gh workflow run release.yml --ref <branch>
 The flake.lock pull request starts `release.yml` itself.
 
 With the Actions variable `LAB_RUNNERS` on `on`, pull requests from this repo's branches and runs on a branch use the lab's
-runners ([ci-runner](modules/services/ci-runner/README.md)). A fork's pull request and `main` always use GitHub's.
+runners ([ci-runner](modules/services/ci-runner/README.md)). A fork's pull request, `main` and the job `eval` always use GitHub's.
 
 A run on a branch pulls from the cache and pushes nothing to it. A failed push is a warning, the job keeps the result
 of its build.
@@ -123,8 +123,7 @@ before the push, or on a branch against where it left `main`.
 | `deploy` | `homelab-deploy`: a healthy switch is kept, a failing unit or a host cut off is rolled back |
 | `router` | `homelab-router` against a stand-in for the router: it adds what is missing, adopts what is there, leaves the rest alone |
 | `monitoring` | a host's journal and metrics reach the collector, a sender can only write and is named by its address, vmalert's rules, Grafana's user only from a front door, the other UIs read only and silences only from a front door's user, its datasources and dashboards, the Edge traffic queries read access lines, site checks tell up from down, PostgreSQL reports and its exporter reads no table, a broken ZFS mirror and a disk without SMART raise their alerts, alerts reach ntfy and only the phone reads them, the heartbeat stops and the watchdog tells the phone, the status page shows up and down, each MCP and LLM panel and the MCP alerts read what agentgateway, Bifrost and the probe write |
-| `agent-host` | a Remote Control server starts after its set-up and comes back when it dies, `agent-run` keeps memory and core limits and lets short runs go first, `agent-tidy` removes merged worktrees only, the user reaches no private address |
-| `agent-share` | a VM adds files for its own projects and reads those of all, nobody changes one afterwards, unused and least recently used files go, a full part refuses |
+| `agent-pool` | agents of two projects work in their own checkouts, `agent-run` gives each session the memory of its runs and lets short ones go first, a run over its memory dies alone, a session reaches no other project, no private address and not the nix daemon, the scheduler can change nothing but a session's limits |
 | `vulnerabilities` | the weekly scan: hosts list their packages, the edge serves the public data to the collector alone, the phone hears of what is urgent and of hosts without a list, not of other software with the same name, patched or ignored CVEs |
 | `code` | T3 Code as dev runs it: a browser that is not paired gets nothing, a pairing token opens its websocket through the front door and on the LAN, the agents are on the `PATH` |
 | `contexthole` | the ContextHole trap and its dashboard: a visit arrives, the dashboard's machine reaches the trap's ssh and nothing else, only the monitoring VM reads its numbers, a break-in on the trap reaches no other machine |
@@ -136,9 +135,10 @@ before the push, or on a branch against where it left `main`.
 | `restore-paperless`, `restore-kanidm`, `restore-balance` | the service backed up, its machine lost, and restored onto a fresh install as the backup README says: documents, passwords and ids of people, groups and receipts are back, and still there after a reboot |
 | `vaultwarden` | Vaultwarden behind the edge's site: only the edge reaches its port, no account without an invitation and each one good once, a saved item comes back after a restore as its README says |
 | `storage` | a storage server: the shares' datasets and snapshots, an Incus of its own that gives a VM its shares and no other directory, a power cut, a missing pool |
-| `ci-runner` | the CI runners against a stand-in for GitHub: none without a token, a fork's job is stopped before its first step, a job reads no token and reaches nothing private, the next job starts clean |
+| `ci-control` | which CI job goes to which VM and which goes first, which jobs count as outside code |
+| `ci-runner` | the CI controller and a CI VM against a stand-in for GitHub: a waiting job of any repo gets a runner, a fork's job gets none and is stopped before its first step if it meets one, a job reaches nothing private, the next one starts clean, a deploy leaves it running |
 | `github-mirror` | the copy of the GitHub repos against a stand-in for GitHub: a force push, a deleted branch or repo loses nothing, one broken repo does not stop the others, nothing is written without the share |
-| `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address |
+| `balance` | Balance behind the edge's site: the web app and API through it, a group opened with its link, the live stream, each client limited by its own address; Finance beside it: neither reaches the other's database, port or keys, nor Caddy's admin port or a private address |
 
 Every Monday Dependabot bumps the pinned actions (releases at least a week old) and `.github/workflows/update-flake-lock.yml` opens (or refreshes) a pull request from `update-flake-lock`
 updating every input, and runs the checks on it.
