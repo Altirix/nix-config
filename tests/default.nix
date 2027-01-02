@@ -29,6 +29,7 @@ in
   code = vmTest (import ./code.nix self);
   memory = vmTest (import ./memory.nix self);
   snapshots = vmTest (import ./snapshots.nix self);
+  projects = vmTest (import ./projects.nix self);
   ci-control = pkgs.runCommand "ci-control-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     python3 ${./ci-control.py} ${../modules/services/ci-control/scripts/ci-control.py} > "$out"
   '';

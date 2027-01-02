@@ -111,6 +111,13 @@ let
     text = builtins.readFile ./scripts/incus-oom-priority.sh;
   };
 
+  toProjectScript = pkgs.writeShellApplication {
+    name = "incus-to-project";
+    runtimeInputs = [ config.virtualisation.incus.package pkgs.jq ];
+    runtimeEnv.PROJECTS = toString (lib.mapAttrsToList (name: project: "${name}=${project}") cfg.instanceProjects);
+    text = builtins.readFile ./scripts/incus-to-project.sh;
+  };
+
   # Other members reach this member's VMs through the relay, see incus-ssh-proxy.sh.
   relayPort = 2222;
   peers = lib.optionalAttrs clustered (lib.filterAttrs (name: _: name != host) cfg.cluster.members);
@@ -217,6 +224,16 @@ in
       '';
     };
 
+    instanceProjects = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      example = { build = "ci"; };
+      description = ''
+        Instance name to the project it belongs in. Nothing moves by itself: `incus-to-project <vm>` does it, with the
+        VM off meanwhile (README.md, Projects).
+      '';
+    };
+
     windows = {
       pool = mkOption {
         type = types.nullOr types.str;
@@ -294,12 +311,16 @@ in
         message = "incus: members.* names a network or storage pool that isn't defined";
       }
       {
-        assertion = lib.allUnique (map (p: p.name) cfg.profiles);
-        message = "incus: profile names must be unique";
+        assertion = lib.allUnique (map (p: "${p.project or "default"}/${p.name}") cfg.profiles);
+        message = "incus: profile names must be unique in a project";
       }
       {
         assertion = lib.all (name: lib.elem name (map (p: p.name) cfg.profiles)) (lib.concatLists (lib.attrValues cfg.instanceProfiles));
         message = "incus: instanceProfiles names a profile that isn't defined";
+      }
+      {
+        assertion = lib.all (project: lib.elem project (map (p: p.name) cfg.projects)) (lib.attrValues cfg.instanceProjects);
+        message = "incus: instanceProjects names a project that isn't defined";
       }
       {
         assertion = cfg.windows.pool == null || lib.elem cfg.windows.pool (map (p: p.name) cfg.storagePools);
@@ -432,7 +453,7 @@ in
     # works from other machines through a member (README.md).
     # On PATH so other machines can use it as `ProxyCommand ssh admin@<member> incus-ssh-proxy %h %p`.
     # Host keys aren't pinned, an installer makes new ones every boot and vsock never leaves the cluster.
-    environment.systemPackages = [ sshProxyScript ];
+    environment.systemPackages = [ sshProxyScript ] ++ lib.optional (cfg.instanceProjects != { }) toProjectScript;
     programs.ssh.extraConfig = ''
       Host *.incus
         ProxyCommand ${lib.getExe sshProxyScript} %h %p

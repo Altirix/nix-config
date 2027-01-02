@@ -295,8 +295,8 @@ Remove or disable the `public` community if it is there (`/snmp community print`
    ```sh
    incus storage volume create ceph logs-data --type=block size=200GiB
    incus storage volume create ceph metrics-data --type=block size=50GiB
-   incus config device add monitoring data disk pool=ceph source=logs-data
-   incus config device add monitoring metrics disk pool=ceph source=metrics-data
+   incus config device add --project internal monitoring data disk pool=ceph source=logs-data
+   incus config device add --project internal monitoring metrics disk pool=ceph source=metrics-data
    ssh admin@monitoring.labs.internal lsblk                      # the new, empty disks, e.g. sdb and sdc
    ssh admin@monitoring.labs.internal 'sudo mkfs.ext4 -L logs-data /dev/sdb && sudo mkfs.ext4 -L metrics-data /dev/sdc'
    ssh admin@monitoring.labs.internal 'sudo systemctl restart victorialogs victoriametrics'

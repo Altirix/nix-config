@@ -7,7 +7,8 @@ Where incus instances live. labs only reaches the router: instance ports are iso
 hypervisors never talk to or route for it (`services/incus/config/instance-isolation.nft`).
 
 Every address is a pinned /32 routed through the router, so the /24 a VM sits in is its trust zone: router
-rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address range.
+rules name zones, not hosts. Same VLAN, same bridge, a zone is only an address range. The cluster's VMs of a zone share an
+Incus project ([incus README](../services/incus/README.md#projects)), a new zone needs one in `zones` (`modules/compute.nix`).
 
 | Range | Zone | For |
 |---|---|---|
@@ -44,8 +45,8 @@ hypervisor ports from each other (protected ports), otherwise VMs on different h
 ## labs-mesh
 
 A VXLAN overlay across the hypervisors (`homelab.mesh.overlay`), so VMs reach each other directly, past the router
-and every rule on it: only for VMs that trust each other, nothing uses it now. Opt in with `-p default -p labs-mesh`,
-the bridge hands out no addresses so each VM sets a static one in `10.254.0.0/24` (`homelab.labsMesh.address`).
+and every rule on it: only for VMs that trust each other, nothing uses it now. The projects do not allow it: a zone
+that needs it gets the network and the profile in `modules/compute.nix`. The bridge hands out no addresses so each VM sets a static one in `10.254.0.0/24` (`homelab.labsMesh.address`).
 
 ## Router (MikroTik)
 

@@ -46,7 +46,7 @@ Before it, deploy the hypervisors, which make the VMs' pin profiles.
    `--extra-files`. Then give the VMs their names and `ci-control` its way to them on the router:
 
    ```sh
-   incus init ci-control --empty --vm -p default -p ci-control
+   incus init ci-control --project ci --empty --vm -p default -p ci-control
    ```
 
    ```sh
@@ -64,9 +64,9 @@ Before it, deploy the hypervisors, which make the VMs' pin profiles.
 4. Install the CI VMs, one on each hypervisor, also without `--extra-files`:
 
    ```sh
-   incus init ci-1 --empty --vm -p default -p ci-1 --target bode
-   incus init ci-2 --empty --vm -p default -p ci-2 --target centaurus
-   incus init ci-3 --empty --vm -p default -p ci-3 --target andromeda
+   incus init ci-1 --project ci --empty --vm -p default -p ci-1 --target bode
+   incus init ci-2 --project ci --empty --vm -p default -p ci-2 --target centaurus
+   incus init ci-3 --project ci --empty --vm -p default -p ci-3 --target andromeda
    ```
 
 5. Make a fine-grained token at <https://github.com/settings/personal-access-tokens/new>:

@@ -33,15 +33,17 @@ with subtest("the hypervisors' config names the VMs' scores"):
     assert "balance" not in scores, scores
 
 with subtest("each running VM gets its score, nothing else does"):
-    host.succeed("mkdir -p /run/incus/{ci,auth,other,stale}")
+    host.succeed("mkdir -p /run/incus/{ci,internal_auth,other,stale}")
+    # auth is in a project, its directory says so.
+    paths = {"auth": "internal_auth"}
     for name, size in (("ci", 300), ("auth", 100), ("other", 150)):
         host.succeed(f"systemd-run --unit=vm-{name} -p Type=exec $(readlink -f $(which qemu-system-x86_64)) {size}")
-        host.succeed(f"systemctl show -P MainPID vm-{name} > /run/incus/{name}/qemu.pid")
+        host.succeed(f"systemctl show -P MainPID vm-{name} > /run/incus/{paths.get(name, name)}/qemu.pid")
     host.succeed("systemd-run --unit=not-a-vm -p Type=exec sleep 100000")
     host.succeed("systemctl show -P MainPID not-a-vm > /run/incus/stale/qemu.pid")
     host.succeed("systemctl start incus-oom-priority")
     for name, score in (("ci", "500"), ("auth", "-300"), ("other", "0"), ("stale", "0")):
-        got = host.succeed(f"cat /proc/$(cat /run/incus/{name}/qemu.pid)/oom_score_adj").strip()
+        got = host.succeed(f"cat /proc/$(cat /run/incus/{paths.get(name, name)}/qemu.pid)/oom_score_adj").strip()
         assert got == score, (name, got)
     host.succeed("journalctl -u incus-oom-priority | grep 'ci: 500'")
     host.fail("journalctl -u incus-oom-priority | grep 'Finished'")

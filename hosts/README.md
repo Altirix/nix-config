@@ -88,19 +88,20 @@ or `storage.nix`. Add a `storage.nix` only for data volumes (see `virtual/monito
 Pick its address in a zone ([modules/networking/README.md](../modules/networking/README.md)) and set it in
 `networking.nix`, then deploy the hypervisors (`homelab-deploy switch <hypervisor>`, one per run). They make its pin profile; an instance without a pin can't send
 anything on labs. They only add pins to instances that already exist, so create it with the profile, booting the
-installer ISO (import it once, under its own name per build):
+installer ISO (import it once, under its own name per build). Its Incus project is its zone's
+([incus README](../modules/services/incus/README.md#projects)), the profile only exists there:
 
 ```sh
 incus storage volume import ceph <installer>.iso <installer> --type=iso
-incus init <name> --empty --vm -p default -p <name>
-incus config device add <name> install disk pool=ceph source=<installer> boot.priority=10
-incus start <name>
+incus init <name> --project <project> --empty --vm -p default -p <name>
+incus config device add --project <project> <name> install disk pool=ceph source=<installer> boot.priority=10
+incus start --project <project> <name>
 ```
 
 Install it from the hypervisor it runs on, over vsock: the installer has no network (labs has no DHCP), so this is
 the one place `<name>.incus` is the way in, afterwards it's `<name>.labs.internal` (see
 [modules/services/incus/README.md](../modules/services/incus/README.md)). The stock installer has no key: set a root
-password from its console first (`incus console <name> --type=vga`, `sudo passwd root`). Everything comes from the
+password from its console first (`incus console --project <project> <name> --type=vga`, `sudo passwd root`). Everything comes from the
 hypervisor over vsock, the installer downloads nothing; with 1 GiB, give it zram so what's copied fits:
 
 ```sh
@@ -112,7 +113,7 @@ nixos-anywhere --flake .#<name> --target-host root@<name>.incus --no-substitute-
 Then detach the ISO, so it boots its own disk:
 
 ```sh
-incus config device remove <name> install
+incus config device remove --project <project> <name> install
 ```
 
 The router gives it that name, and lets the edge reach the ports it publishes, after
