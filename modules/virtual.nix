@@ -13,6 +13,7 @@
     ./services/ci-control
     ./services/ci-runner
     ./services/contexthole
+    ./services/launchpad
     ./services/finance
     ./services/github-mirror
     ./services/immich

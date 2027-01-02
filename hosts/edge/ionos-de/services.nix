@@ -1,7 +1,7 @@
 # This host's sites: static ones from the old box (copy /var/www/<site>/public over after install), and the lab's
 # services it fronts (`from`). Each service's README has its secrets and router rules, every domain's A record points
 # here before the first deploy (ACME).
-{ config, nodes, ... }:
+{ config, lib, nodes, ... }:
 
 let
   monitoring = nodes.monitoring.config;
@@ -95,6 +95,12 @@ in
         title = "Vault";
         description = "Passwords";
         icon = "/icons/vaultwarden.svg";
+      };
+      launchpad = lib.mkIf nodes.launchpad.config.homelab.launchpad.ready {
+        title = "Launchpad";
+        description = "Hosts, branches, VMs";
+        icon = "/icons/mdi-rocket-launch.svg";
+        group = "Tools";
       };
       status = {
         title = "Status";
@@ -264,6 +270,15 @@ in
       domains = [ "vault.peacocks.me" ];
       https = true;
       from = [ "vault" ];
+    };
+
+    # modules/services/launchpad: it deploys every host, so its own group. Off until the page is set up (its README.md):
+    # without its secret in secrets/sso.yaml this host would not build.
+    launchpad = lib.mkIf nodes.launchpad.config.homelab.launchpad.ready {
+      domains = [ "launchpad.peacocks.me" ];
+      https = true;
+      from = [ "launchpad" ];
+      sso = { title = "Launchpad"; groups = [ "launchpad_admins" ]; };
     };
 
     # modules/services/partdb

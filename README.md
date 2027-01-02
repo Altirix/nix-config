@@ -194,6 +194,9 @@ homelab-deploy status                     # what every host runs against origin/
 homelab-deploy status --rev HEAD --no-fetch
 ```
 
+Launchpad, the deployment page, does the same from a browser, and tries branches out on a host for a while
+([modules/services/launchpad/README.md](modules/services/launchpad/README.md)).
+
 Where a host is reached and built comes from its config (`homelab.deploy`, modules/system/deploy): VMs at
 `<name>.labs.internal`, built here and copied over; the hypervisors at `<name>.mgmt.internal`, each building its own
 closure. ionos-de is at `ionos.wg` (the router's DNS, through the
