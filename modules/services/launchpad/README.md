@@ -82,13 +82,14 @@ Making new VMs from the page (`services.launchpad.newVMs`) is off. It needs a Gi
    git diff modules/system/deploy
    ```
 
-4. Let the VM reach the hypervisors and the edge, on the router. `homelab-router` makes the rules to the VMs and from the
-   edge, not these. Home's ssh, the time, the logs and the internet are open to every zone already.
+4. Let the VM reach the hypervisors and the edge: paste the patch of Altirix/Mikrotik that has these rules into the router.
+   `homelab-router` makes the rules to the VMs and from the edge, not these. Home's ssh, the time, the logs and the
+   internet are open to every zone already.
 
-   ```routeros
-   /ip firewall filter add chain=forward action=accept connection-state=new protocol=tcp dst-port=22 src-address=10.100.5.10 dst-address=10.90.0.0/24 comment="labs: deploy to the hypervisors" place-before=[find comment="labs: nothing private"]
-   /ip firewall filter add chain=forward action=accept connection-state=new protocol=tcp dst-port=22 src-address=10.100.5.10 dst-address=10.0.0.1 comment="labs: deploy to the edge" place-before=[find comment="labs: nothing private"]
-   ```
+   | Rule | Opens |
+   |---|---|
+   | `labs: launchpad to andromeda`, `labs: launchpad to bode`, `labs: launchpad to centaurus` | ssh of each hypervisor, from `10.100.5.10` |
+   | `labs: launchpad to the edge` | ssh of `10.0.0.1`, from `10.100.5.10` |
 
 5. Deploy the hypervisors, one per run, so they pin `10.100.5.10` and take the page's key. Install the VM
    ([hosts/README.md](../../../hosts/README.md#add-a-vm)) with `--extra-files ~/launchpad-vm`, then:
