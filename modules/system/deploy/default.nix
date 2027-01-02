@@ -40,6 +40,16 @@ in
       '';
     };
 
+    hostKey = mkOption {
+      type = types.nullOr (types.strMatching "ssh-ed25519 [A-Za-z0-9+/=]+");
+      default = (lib.importJSON ./host-keys.json).${config.networking.hostName} or null;
+      defaultText = lib.literalExpression "this host's entry in modules/system/deploy/host-keys.json";
+      description = ''
+        The host's public ssh key. homelab-deploy takes no other for it. null: the deploy box keeps the key that it
+        meets first. `homelab-deploy host-keys` fills the file.
+      '';
+    };
+
     settleTimeout = mkOption {
       type = types.ints.positive;
       default = 120;
