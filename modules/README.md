@@ -58,6 +58,7 @@ services/                ceph/, incus/ (+ unattended Windows VMs), wireguard/ (+
                          blog/ (the personal site on the edge, its pages synced from Altirix/web without a deploy),
                          vulnerabilities/ (the weekly scan: each host's package list, the public data on the edge, the scan on monitoring),
                          shares/ (directories of a storage server's big pool for its VMs, with snapshots),
+                         launchpad/ (the deployment page: what each host runs, deploys, trials of branches, the VMs),
                          backup/ (restic to an off-host repository, every service adds its data, off until a host turns it on)
 */config/                real config files (frr.conf, nftables tables, autounattend.xml) with @name@ placeholders
 */scripts/               bootstrap scripts, wrapped with writeShellApplication (shellcheck at build), and the

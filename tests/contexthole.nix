@@ -35,7 +35,7 @@ in
     };
 
     dashboard = { nodes, ... }: {
-      imports = common ++ [ ../modules/services/contexthole ];
+      imports = common ++ [ ../modules/services/contexthole ../modules/system/deploy ];
       environment.etc.pull-key = { source = keys.snakeOilEd25519PrivateKey; mode = "0600"; };
       homelab.contexthole = {
         enable = true;
