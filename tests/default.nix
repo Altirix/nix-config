@@ -32,6 +32,9 @@ in
   ci-control = pkgs.runCommand "ci-control-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     python3 ${./ci-control.py} ${../modules/services/ci-control/scripts/ci-control.py} > "$out"
   '';
+  mcp-client = pkgs.runCommand "mcp-client-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+    python3 ${./mcp-client.py} ${../modules/services/mcp/scripts/mcp-client.py} > "$out"
+  '';
   ci-runner = vmTest ./ci-runner.nix;
   agent-pool = vmTest (import ./agent-pool.nix self);
   vaultwarden = vmTest (import ./vaultwarden.nix self);

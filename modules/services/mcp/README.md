@@ -191,11 +191,37 @@ do.
 nix build .#mcp-json && install -m 644 result/.mcp*.json .
 ```
 
-Claude Code cloud sessions read `.mcp.json` too. They can't sign in, so they use a scope key: in the cloud
+Claude Code cloud sessions read `.mcp.json` too, but not the threads of a Claude project (next section). They can't sign in, so they use a scope key: in the cloud
 environment's settings, allow `mcp.peacocks.me` under Network access, and add the key as a network secret for
 `mcp.peacocks.me`. The agent proxy adds `Authorization: Bearer sbk_...` outside the VM, and the key never reaches
 the session. Check that its calls show up as `mcp.client` `scope:<name>` in ionos-de's agentgateway log
 (`journalctl -u agentgateway`).
+
+### One Claude project, one Switchboard project
+
+A claude.ai connector belongs to the account, so every Claude project gets it. To open a Switchboard project to one Claude
+project only, give that one a cloud environment of its own with the scope's key. Its threads load no MCP server from a
+repo, so they call the tools from the shell, with `scripts/mcp-client.py` (Python, no packages).
+
+1. In the environment: the scope key as a network secret (Bearer) for `mcp.peacocks.me`, and this setup script:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/Altirix/nix-config/main/modules/services/mcp/scripts/mcp-client.py -o /usr/local/bin/mcp-client
+   chmod 755 /usr/local/bin/mcp-client
+   echo https://mcp.peacocks.me/sb/<project>/mcp > /etc/mcp-client.url
+   ```
+
+2. In the Claude project: select that environment, and add to its instructions:
+
+   ```text
+   This project's MCP tools are on a remote server. Reach them with the shell command mcp-client:
+   mcp-client tools, mcp-client tools <tool> for its arguments, mcp-client call <tool> '<json>'.
+   The server has its own working copy of the repo, not this clone. Save work there with workspace_save.
+   ```
+
+3. In the portal, on the scope's page: "Sign-in only" off and no sign-in users. Then remove the connector, if there is one.
+
+Changes reach new threads only. One environment holds one key: two secrets for the same host don't both get sent.
 
 ## Usage
 
